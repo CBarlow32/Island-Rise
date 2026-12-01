@@ -391,6 +391,28 @@ router.get("/university-projects", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // Get involved + inquiry form (saves to srca.contact and srca.inquiry)
 // ---------------------------------------------------------------------
+
+// Currency converter on Get involved: USD -> Solomon dollars (external API)
+const { getUsdToSbd } = require("../services/exchange-rate");
+
+// Builds what the converter box shows. "usd" comes from ?usd= so the
+// converter also works with JavaScript turned off.
+async function converterData(usdInput) {
+    const exchange = await getUsdToSbd();
+    if (!exchange) return null; // API unavailable and no saved rate: hide the box
+
+    let usd = Number.parseFloat(String(usdInput == null ? "" : usdInput).replace(/[$,\s]/g, ""));
+    if (!Number.isFinite(usd) || usd <= 0) usd = 50;     // default example gift
+    usd = Math.min(Math.round(usd * 100) / 100, 1000000); // cents, with a sensible cap
+
+    return {
+        rate: exchange.rate,
+        updatedAt: exchange.updatedAt,
+        usd,
+        sbd: Math.round(usd * exchange.rate)
+    };
+}
+
 async function formOptions() {
     const [types, ranges, pillarRows, supports] = await Promise.all([
         db("srca.inquiry_type").select("inquiry_type_id", "type_name").orderBy("inquiry_type_id"),
@@ -547,14 +569,15 @@ async function initialFormValues(req) {
 }
 
 router.get("/get-involved", page(async (req, res) => {
-    const [options, values] = await Promise.all([formOptions(), initialFormValues(req)]);
+    const [options, values, converter] = await Promise.all([formOptions(), initialFormValues(req), converterData(req.query.usd)]);
     await renderPage(req, res, "get-involved", {
         title: "Get involved",
         paths: PATHS,
         activePath: PATHS[values.inquiry_type] ? values.inquiry_type : "donor",
         options,
         values,
-        errors: {}
+        errors: {},
+        converter
     });
 }));
 
@@ -582,7 +605,8 @@ async function handleInquiry(req, res, view) {
             activePath: PATHS[values.inquiry_type] ? values.inquiry_type : "donor",
             options,
             values,
-            errors
+            errors,
+            converter: view === "get-involved" ? await converterData() : null
         });
     }
 

@@ -27,6 +27,38 @@
         </div>
     </section>
 
+    <%# Currency converter: rate comes from an external API through the server (services/exchange-rate.js) %>
+    <% if (typeof converter !== "undefined" && converter) { %>
+    <link rel="stylesheet" href="/site/converter.css">
+    <section class="section-sm" id="converter" aria-labelledby="converter-title">
+        <div class="container split center">
+            <div class="side">
+                <p class="eyebrow">What your gift means</p>
+                <h2 id="converter-title">Your gift in Solomon dollars</h2>
+                <p class="muted">Most of what SRCA pays for, from school fees to water tanks, is priced in Solomon Islands dollars (SBD). See what a gift in US dollars is worth there.</p>
+            </div>
+            <form class="grow converter" method="get" action="/get-involved#converter" data-rate="<%= converter.rate %>">
+                <% if (values.inquiry_type) { %><input type="hidden" name="type" value="<%= values.inquiry_type %>"><% } %>
+                <label for="usd">Gift in US dollars</label>
+                <div class="converter-row">
+                    <span class="converter-prefix" aria-hidden="true">US$</span>
+                    <input id="usd" name="usd" type="number" min="1" max="1000000" step="any" inputmode="decimal" value="<%= converter.usd %>">
+                    <button class="btn btn-navy" type="submit">Convert</button>
+                </div>
+                <p class="converter-result" aria-live="polite">
+                    <span class="converter-sbd" data-field="sbd">SI$<%= converter.sbd.toLocaleString("en-US") %></span>
+                    <span class="muted">in Solomon Islands dollars</span>
+                </p>
+                <p class="muted small converter-note">
+                    1 US$ = <%= converter.rate.toFixed(2) %> SI$ · updated <%= formatDate(converter.updatedAt) %> ·
+                    <a href="https://www.exchangerate-api.com" rel="noopener">Rates By Exchange Rate API</a>.
+                    An estimate only: bank fees and the rate on the day you give will change the final amount.
+                </p>
+            </form>
+        </div>
+    </section>
+    <% } %>
+
     <section class="section" id="inquiry">
         <div class="container split">
             <div class="side">
@@ -45,4 +77,4 @@
     </section>
 </main>
 
-<%- include("partials/footer", { scripts: ["/site/js/inquiry-form.js"] }) %>
+<%- include("partials/footer", { scripts: ["/site/js/inquiry-form.js", "/site/js/converter.js"] }) %>
