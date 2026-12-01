@@ -338,40 +338,95 @@ router.get("/businesses", page(async (req, res) => {
 
 // ---------------------------------------------------------------------
 // Impact map
-// Locations are rounded to about 1 km so exact family homes are never shown.
+// Pins mark a PROVINCE, never a project site or a home: each area uses the
+// fixed point below, not field GPS. views/public/impact.ejs lists the areas
+// and public/site/js/impact-map.js draws the pins (Leaflet + OpenStreetMap).
 // ---------------------------------------------------------------------
+
+// Approximate centre of each province (fixed public geography, not field data).
+// An area missing here is still listed, just without a pin.
+const AREA_POINTS = {
+    "Honiara": [-9.43, 159.95],
+    "Guadalcanal": [-9.62, 160.18],
+    "Central": [-9.05, 160.12],
+    "Malaita": [-9.0, 160.95],
+    "Makira-Ulawa": [-10.55, 161.85],
+    "Western": [-8.1, 157.2],
+    "Isabel": [-8.1, 159.3],
+    "Choiseul": [-7.05, 157.0],
+    "Temotu": [-10.7, 165.85],
+    "Rennell and Bellona": [-11.65, 160.25]
+};
+
 router.get("/impact", page(async (req, res) => {
-    const rows = await safe(
-        db("srca.v_impact_map")
-            .select("place_name", "pillar_name")
-            .select(db.raw("ROUND(AVG(latitude)::numeric, 2) AS lat"))
-            .select(db.raw("ROUND(AVG(longitude)::numeric, 2) AS lng"))
-            .count("entry_id as visits")
-            .max("entry_date as last_visit")
-            .groupBy("place_name", "pillar_name")
-            .orderBy("pillar_name")
-            .orderBy("place_name"),
-        []
+    // Every public project and open business with at least one APPROVED field report
+    const result = await safe(
+        db.raw(`
+            SELECT 'project' AS kind, p.project_id AS id, p.project_name AS name, p.description,
+                   prog.program_name AS type, pl.pillar_name AS pillar, pr.province_name AS area,
+                   COUNT(fe.entry_id)::int AS visits, MAX(fe.entry_date) AS last_visit
+            FROM srca.project p
+            JOIN srca.program prog ON prog.program_id = p.program_id
+            JOIN srca.pillar pl    ON pl.pillar_id = p.pillar_id
+            JOIN srca.province pr  ON pr.province_id = p.province_id
+            JOIN srca.field_entry fe ON fe.project_id = p.project_id AND fe.review_status = 'approved'
+            WHERE p.is_public
+            GROUP BY p.project_id, prog.program_name, pl.pillar_name, pr.province_name
+            UNION ALL
+            SELECT 'business', b.business_id, b.business_name, b.description,
+                   'Business', pl.pillar_name, pr.province_name,
+                   COUNT(fe.entry_id)::int, MAX(fe.entry_date)
+            FROM srca.business b
+            JOIN srca.pillar pl   ON pl.pillar_id = b.pillar_id
+            JOIN srca.province pr ON pr.province_id = b.province_id
+            JOIN srca.field_entry fe ON fe.business_id = b.business_id AND fe.review_status = 'approved'
+            WHERE b.status <> 'closed'
+            GROUP BY b.business_id, pl.pillar_name, pr.province_name
+            ORDER BY area, name
+        `),
+        { rows: [] }
     );
 
-    // Place each point on the simple SVG map (bounding box around the Solomon Islands)
-    const box = { west: 155.5, east: 162.5, north: -6.5, south: -11.0 };
-    const places = rows.map((r) => {
-        const lat = Number(r.lat);
-        const lng = Number(r.lng);
-        return {
-            place_name: r.place_name,
-            pillar_name: r.pillar_name,
-            visits: Number(r.visits) || 0,
-            last_visit: r.last_visit,
-            lat,
-            lng,
-            x: Math.round(((lng - box.west) / (box.east - box.west)) * 700),
-            y: Math.round(((box.north - lat) / (box.north - box.south)) * 450)
-        };
+    // One consented, public photo per project/business (only when S3 is configured)
+    const photoRows = MEDIA_BASE_URL
+        ? await safe(
+            db("srca.v_public_photos as ph")
+                .leftJoin("srca.field_entry as fe", "fe.entry_id", "ph.entry_id")
+                .select(
+                    db.raw("COALESCE(ph.project_id, fe.project_id) AS project_id"),
+                    db.raw("COALESCE(ph.business_id, fe.business_id) AS business_id"),
+                    "ph.storage_key", "ph.alt_text"
+                )
+                .orderBy("ph.uploaded_at", "desc"),
+            []
+        )
+        : [];
+    const photoFor = {};
+    photoRows.forEach((ph) => {
+        const key = ph.project_id ? "project:" + ph.project_id : ph.business_id ? "business:" + ph.business_id : null;
+        if (key && !photoFor[key]) photoFor[key] = { url: mediaUrl(ph.storage_key), alt: ph.alt_text };
     });
 
-    await renderPage(req, res, "impact", { title: "Impact map", places });
+    // Group into areas, in the shape impact.ejs expects:
+    // { name, coordinates: [lat, lng] | null, programs: [{ type, pillar, name, description, visits, lastVisit, photo }] }
+    const byArea = new Map();
+    result.rows.forEach((r) => {
+        if (!byArea.has(r.area)) {
+            byArea.set(r.area, { name: r.area, coordinates: AREA_POINTS[r.area] || null, programs: [] });
+        }
+        byArea.get(r.area).programs.push({
+            type: r.type,
+            pillar: r.pillar,
+            name: r.name,
+            description: r.description,
+            visits: Number(r.visits) || 0,
+            lastVisit: r.last_visit,
+            photo: photoFor[r.kind + ":" + r.id] || null
+        });
+    });
+    const areas = [...byArea.values()];
+
+    await renderPage(req, res, "impact", { title: "Impact map", areas });
 }));
 
 // ---------------------------------------------------------------------
