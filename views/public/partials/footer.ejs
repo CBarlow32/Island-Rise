@@ -1,0 +1,19 @@
+<%# Shared bottom of every public page. Pass "scripts" (array of /site/js/... paths) if a page needs JavaScript. %>
+<footer class="site-footer">
+    <div class="container footer-inner">
+        <div>
+            <p><strong>Solomon Rise &amp; Care Association</strong> · CT 134 of 2026, Charitable Trust Act</p>
+            <p>Unit F, ACE Compound, Kukum Highway, Honiara · +677 715 0132 · <a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a></p>
+        </div>
+        <nav class="footer-nav" aria-label="Footer">
+            <a href="/university-projects">University projects</a>
+            <a href="/contact">Contact</a>
+        </nav>
+    </div>
+</footer>
+
+<% (typeof scripts !== "undefined" ? scripts : []).forEach((src) => { %>
+<script src="<%= src %>" defer></script>
+<% }) %>
+</body>
+</html>

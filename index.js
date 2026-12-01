@@ -11,9 +11,8 @@ app.set("views", path.join(__dirname, "views"));
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
 
-app.get("/", (req, res) => {
-    res.render("index");
-});
+// PUBLIC WEBSITE ROUTES (home, about, our work, get involved, ...) live in routes/public.js
+app.use(require("./routes/public"));
 
 // FIELD APPLICATION ROUTES
 
@@ -83,6 +82,16 @@ app.get("/health/ready", async (req, res) => {
             database: "disconnected"
         });
     }
+});
+
+// Friendly "page not found" for anything no route above handled (keep this last)
+app.use((req, res) => {
+    res.status(404).render("public/404", {
+        title: "Page not found",
+        currentPath: req.path,
+        showDemoNotice: process.env.PUBLIC_DEMO_NOTICE !== "false",
+        siteAsOf: null
+    });
 });
 
 app.listen(port, "0.0.0.0", () => {

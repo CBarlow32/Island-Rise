@@ -1,0 +1,601 @@
+// PUBLIC WEBSITE ROUTES
+// All public pages live in this router so they stay separate from the
+// field application routes in index.js (fewer merge conflicts).
+//
+// Data rules (from the brief):
+//  * Impact numbers come only from views that read APPROVED field entries.
+//  * Only published stories/documents and active-consent photos are shown.
+//  * No CRM records, staff details, or beneficiary names are ever rendered.
+
+const express = require("express");
+const db = require("../db");
+
+const router = express.Router();
+
+// ---------------------------------------------------------------------
+// Settings from environment variables (work locally and on AWS)
+// ---------------------------------------------------------------------
+
+// The seed data is sample data. Keep this notice on until real data is loaded.
+const SHOW_DEMO_NOTICE = process.env.PUBLIC_DEMO_NOTICE !== "false";
+
+// Where photos and PDFs live (S3 / CloudFront). Set by the AWS teammate.
+// When it is empty, the site hides photo and PDF links instead of breaking.
+const MEDIA_BASE_URL = (process.env.MEDIA_BASE_URL || "").replace(/\/+$/, "");
+
+function mediaUrl(storageKey) {
+    if (!MEDIA_BASE_URL || !storageKey) return null;
+    return MEDIA_BASE_URL + "/" + String(storageKey).split("/").map(encodeURIComponent).join("/");
+}
+
+// ---------------------------------------------------------------------
+// Fixed page copy for each pillar (wording, photos). Numbers come from the DB.
+// Keyed by srca.pillar.slug.
+// ---------------------------------------------------------------------
+const PILLAR_COPY = {
+    "education": {
+        title: "Education",
+        summary: "School fees from nursery through Form 7, uniforms, books, and mentoring.",
+        photo: "/site/img/photos/education.webp",
+        photoAlt: "Students in green school uniforms gathered outside their school with visitors",
+        resultLabel: "children and youth reached through approved education reports"
+    },
+    "basic-needs": {
+        title: "Basic human needs",
+        summary: "Clean water at home, cyclone-ready shelter, and food for families with no other support.",
+        photo: "/site/img/photos/wash-station.webp",
+        photoAlt: "Three people beside a new water tank and concrete washing sink at a family home",
+        resultLabel: "people reached through approved water and shelter reports"
+    },
+    "job-creation": {
+        title: "Job creation",
+        summary: "Local businesses that hire first-time workers and grow toward running on their own.",
+        photo: "/site/img/photos/local-crew.webp",
+        photoAlt: "A local building crew in work shirts beside a newly built washroom and water tank",
+        resultLabel: "approved reports from SRCA businesses"
+    }
+};
+
+// Labels for inquiry types shown on the form (keys match srca.inquiry_type.type_name)
+const TYPE_LABELS = {
+    "donor": "Individual donor",
+    "funder": "Foundation or institutional funder",
+    "university": "University or student team",
+    "business": "Business",
+    "volunteer/mentor": "Volunteer or mentor",
+    "other": "Something else"
+};
+
+// Intro text for each Get involved path
+const PATHS = {
+    donor: {
+        title: "Give",
+        text: "Fund school fees, clean water, and new local jobs. Tell us what you'd like to support and a real person will follow up.",
+        cta: "Start a donor inquiry"
+    },
+    university: {
+        title: "Partner as a university",
+        text: "Browse open, funded projects your students can take on for class credit, then tell us about your team.",
+        cta: "See the project board"
+    },
+    business: {
+        title: "Partner as a business",
+        text: "Share expertise, mentoring, or supplies with our local businesses.",
+        cta: "Start a business inquiry"
+    }
+};
+
+// ---------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------
+
+// Run a query, but fall back to a default if the database is unavailable,
+// so a page section is hidden instead of the whole page failing.
+async function safe(promise, fallback) {
+    try {
+        return await promise;
+    } catch (error) {
+        console.error("Public site query failed:", error.message);
+        return fallback;
+    }
+}
+
+// The newest approved entry date, shown in the top bar. Cached for 60 seconds
+// so every page view does not hit the database for it.
+let asOfCache = { value: null, at: 0 };
+async function latestAsOf() {
+    if (Date.now() - asOfCache.at < 60 * 1000) return asOfCache.value;
+    const row = await safe(db("srca.v_public_results").max("as_of_date as as_of").first(), null);
+    asOfCache = { value: row ? row.as_of : null, at: Date.now() };
+    return asOfCache.value;
+}
+
+function formatDate(value) {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+function formatMonthYear(value) {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" });
+}
+
+// Render a public page with the shared values every layout needs.
+async function renderPage(req, res, view, data = {}) {
+    res.render("public/" + view, {
+        currentPath: req.path,
+        showDemoNotice: SHOW_DEMO_NOTICE,
+        siteAsOf: formatDate(await latestAsOf()),
+        formatDate,
+        formatMonthYear,
+        ...data
+    });
+}
+
+// Wrap async route handlers so errors show a friendly page.
+function page(handler) {
+    return async (req, res) => {
+        try {
+            await handler(req, res);
+        } catch (error) {
+            console.error("Public page error:", error);
+            res.status(500);
+            await renderPage(req, res, "error", { title: "Something went wrong" });
+        }
+    };
+}
+
+// Approved results per pillar, keyed by slug: { education: { people_served, approved_entries, as_of_date } }
+async function resultsBySlug() {
+    const rows = await safe(
+        db("srca.v_public_results as r")
+            .join("srca.pillar as p", "p.pillar_name", "r.pillar_name")
+            .select("p.slug", "p.pillar_id", "r.pillar_name", "r.approved_entries", "r.people_served", "r.as_of_date"),
+        []
+    );
+    const out = {};
+    rows.forEach((r) => {
+        out[r.slug] = {
+            pillar_id: r.pillar_id,
+            pillar_name: r.pillar_name,
+            approved_entries: Number(r.approved_entries) || 0,
+            people_served: Number(r.people_served) || 0,
+            as_of_date: r.as_of_date
+        };
+    });
+    return out;
+}
+
+// Businesses with their latest APPROVED monthly numbers (closed ones hidden)
+async function businessProgress() {
+    const rows = await safe(
+        db("srca.v_business_progress as v")
+            .join("srca.business as b", "b.business_id", "v.business_id")
+            .join("srca.province as pr", "pr.province_id", "b.province_id")
+            .whereNot("v.status", "closed")
+            .select(
+                "v.business_id", "v.business_name", "v.status", "v.start_date",
+                "v.employees", "v.pct_self_sustaining", "v.as_of_date",
+                "b.description", "pr.province_name"
+            )
+            .orderBy("v.start_date", "asc"),
+        []
+    );
+    return rows.map((b) => ({
+        ...b,
+        employees: b.employees == null ? null : Number(b.employees),
+        // Cap the bar at 100% even if revenue is above cost
+        pct: b.pct_self_sustaining == null ? null : Math.max(0, Math.min(100, Number(b.pct_self_sustaining)))
+    }));
+}
+
+async function pillars() {
+    return safe(db("srca.pillar").select("pillar_id", "pillar_name", "slug").orderBy("pillar_id"), []);
+}
+
+// ---------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------
+router.get("/", page(async (req, res) => {
+    const [results, businesses, pillarRows] = await Promise.all([resultsBySlug(), businessProgress(), pillars()]);
+
+    const employees = businesses.reduce((sum, b) => sum + (b.employees || 0), 0);
+
+    await renderPage(req, res, "home", {
+        title: null,
+        results,
+        businesses: businesses.slice(0, 3),
+        employees,
+        businessCount: businesses.length,
+        pillars: pillarRows.filter((p) => PILLAR_COPY[p.slug]).map((p) => ({ ...p, ...PILLAR_COPY[p.slug] })),
+        paths: PATHS
+    });
+}));
+
+// ---------------------------------------------------------------------
+// About
+// ---------------------------------------------------------------------
+router.get("/about", page(async (req, res) => {
+    const [partners, businesses] = await Promise.all([
+        safe(db("srca.organization").where({ is_partner: true }).select("org_name", "website").orderBy("org_name"), []),
+        businessProgress()
+    ]);
+    const employees = businesses.reduce((sum, b) => sum + (b.employees || 0), 0);
+
+    await renderPage(req, res, "about", { title: "About", partners, employees });
+}));
+
+// ---------------------------------------------------------------------
+// Accountability
+// ---------------------------------------------------------------------
+const DOC_TYPE_LABELS = {
+    annual_report: "Annual report",
+    governance: "Governance",
+    financial: "Financial",
+    other: "Other"
+};
+
+router.get("/accountability", page(async (req, res) => {
+    const docs = await safe(
+        db("srca.document")
+            .where({ is_published: true })
+            .select("document_id", "doc_type", "title", "doc_year", "storage_key", "size_bytes", "uploaded_at")
+            .orderBy([{ column: "doc_year", order: "desc" }, { column: "uploaded_at", order: "desc" }]),
+        []
+    );
+
+    await renderPage(req, res, "accountability", {
+        title: "Accountability",
+        documents: docs.map((d) => ({
+            ...d,
+            typeLabel: DOC_TYPE_LABELS[d.doc_type] || "Other",
+            url: mediaUrl(d.storage_key),
+            sizeKb: d.size_bytes ? Math.round(d.size_bytes / 1024) : null
+        }))
+    });
+}));
+
+// ---------------------------------------------------------------------
+// Our work (overview + one page per pillar)
+// ---------------------------------------------------------------------
+router.get("/our-work", page(async (req, res) => {
+    const [results, pillarRows] = await Promise.all([resultsBySlug(), pillars()]);
+    await renderPage(req, res, "our-work", {
+        title: "Our work",
+        results,
+        pillars: pillarRows.filter((p) => PILLAR_COPY[p.slug]).map((p) => ({ ...p, ...PILLAR_COPY[p.slug] }))
+    });
+}));
+
+router.get("/our-work/:slug", page(async (req, res) => {
+    const slug = String(req.params.slug);
+    const pillar = await db("srca.pillar").where({ slug }).first();
+    if (!pillar || !PILLAR_COPY[slug]) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+
+    const [results, projects, stories, photos, businesses] = await Promise.all([
+        resultsBySlug(),
+        safe(
+            db("srca.project as p")
+                .join("srca.province as pr", "pr.province_id", "p.province_id")
+                .where({ "p.pillar_id": pillar.pillar_id, "p.is_public": true })
+                .select("p.project_id", "p.project_name", "p.description", "p.start_date", "pr.province_name")
+                .orderBy("p.start_date", "asc"),
+            []
+        ),
+        // Published stories whose consent is still active, from approved entries
+        safe(
+            db("srca.story as s")
+                .join("srca.consent as c", "c.consent_id", "s.consent_id")
+                .join("srca.v_entry_pillar as e", "e.entry_id", "s.entry_id")
+                .where({ "s.status": "published", "e.review_status": "approved", "e.pillar_id": pillar.pillar_id })
+                .whereNull("c.withdrawn_at")
+                .select("s.story_id", "s.title", "s.body", "s.published_at")
+                .orderBy("s.published_at", "desc")
+                .limit(6),
+            []
+        ),
+        // Photos are only shown when the S3 location is configured
+        MEDIA_BASE_URL
+            ? safe(
+                db("srca.v_public_photos as ph")
+                    .join("srca.v_entry_pillar as e", "e.entry_id", "ph.entry_id")
+                    .where({ "e.pillar_id": pillar.pillar_id })
+                    .select("ph.photo_id", "ph.storage_key", "ph.alt_text", "ph.width_px")
+                    .orderBy("ph.uploaded_at", "desc")
+                    .limit(6),
+                []
+            )
+            : [],
+        slug === "job-creation" ? businessProgress() : []
+    ]);
+
+    await renderPage(req, res, "pillar", {
+        title: PILLAR_COPY[slug].title,
+        pillar: { ...pillar, ...PILLAR_COPY[slug] },
+        result: results[slug] || { approved_entries: 0, people_served: 0, as_of_date: null },
+        projects,
+        stories,
+        photos: photos.map((p) => ({ ...p, url: mediaUrl(p.storage_key) })),
+        businesses
+    });
+}));
+
+// ---------------------------------------------------------------------
+// Our businesses
+// ---------------------------------------------------------------------
+router.get("/businesses", page(async (req, res) => {
+    const businesses = await businessProgress();
+    await renderPage(req, res, "businesses", { title: "Our businesses", businesses });
+}));
+
+// ---------------------------------------------------------------------
+// Impact map
+// Locations are rounded to about 1 km so exact family homes are never shown.
+// ---------------------------------------------------------------------
+router.get("/impact", page(async (req, res) => {
+    const rows = await safe(
+        db("srca.v_impact_map")
+            .select("place_name", "pillar_name")
+            .select(db.raw("ROUND(AVG(latitude)::numeric, 2) AS lat"))
+            .select(db.raw("ROUND(AVG(longitude)::numeric, 2) AS lng"))
+            .count("entry_id as visits")
+            .max("entry_date as last_visit")
+            .groupBy("place_name", "pillar_name")
+            .orderBy("pillar_name")
+            .orderBy("place_name"),
+        []
+    );
+
+    // Place each point on the simple SVG map (bounding box around the Solomon Islands)
+    const box = { west: 155.5, east: 162.5, north: -6.5, south: -11.0 };
+    const places = rows.map((r) => {
+        const lat = Number(r.lat);
+        const lng = Number(r.lng);
+        return {
+            place_name: r.place_name,
+            pillar_name: r.pillar_name,
+            visits: Number(r.visits) || 0,
+            last_visit: r.last_visit,
+            lat,
+            lng,
+            x: Math.round(((lng - box.west) / (box.east - box.west)) * 700),
+            y: Math.round(((box.north - lat) / (box.north - box.south)) * 450)
+        };
+    });
+
+    await renderPage(req, res, "impact", { title: "Impact map", places });
+}));
+
+// ---------------------------------------------------------------------
+// University project board
+// ---------------------------------------------------------------------
+router.get("/university-projects", page(async (req, res) => {
+    const problems = await safe(
+        db("srca.university_problem as u")
+            .join("srca.pillar as p", "p.pillar_id", "u.pillar_id")
+            .where({ "u.is_open": true })
+            .select("u.problem_id", "u.title", "u.description", "u.budget_usd", "p.pillar_name", "p.slug")
+            .orderBy("u.problem_id"),
+        []
+    );
+    await renderPage(req, res, "university-projects", { title: "University project board", problems });
+}));
+
+// ---------------------------------------------------------------------
+// Get involved + inquiry form (saves to srca.contact and srca.inquiry)
+// ---------------------------------------------------------------------
+async function formOptions() {
+    const [types, ranges, pillarRows, supports] = await Promise.all([
+        db("srca.inquiry_type").select("inquiry_type_id", "type_name").orderBy("inquiry_type_id"),
+        db("srca.giving_range").select("giving_range_id", "range_label").orderBy("giving_range_id"),
+        db("srca.pillar").select("pillar_id", "pillar_name").orderBy("pillar_id"),
+        db("srca.support_type").select("support_type_id", "support_name").orderBy("support_type_id")
+    ]);
+    return {
+        types: types.map((t) => ({ ...t, label: TYPE_LABELS[t.type_name] || t.type_name })),
+        ranges,
+        pillars: pillarRows,
+        supports
+    };
+}
+
+function asArray(value) {
+    if (value == null) return [];
+    return Array.isArray(value) ? value : [value];
+}
+
+function clean(value, max) {
+    return String(value == null ? "" : value).trim().slice(0, max);
+}
+
+// Server-side validation. Returns { values, errors }.
+function validateInquiry(body, options) {
+    const errors = {};
+    const values = {
+        inquiry_type: clean(body.inquiry_type, 30),
+        first_name: clean(body.first_name, 50),
+        last_name: clean(body.last_name, 50),
+        email: clean(body.email, 255).toLowerCase(),
+        phone: clean(body.phone, 30),
+        organization: clean(body.organization, 150),
+        org_role: clean(body.org_role, 100),
+        country: clean(body.country, 60),
+        state_region: clean(body.state_region, 60),
+        giving_range_id: clean(body.giving_range_id, 6),
+        university_program: clean(body.university_program, 150),
+        pillars: asArray(body.pillars).map((v) => Number(v)),
+        supports: asArray(body.supports).map((v) => Number(v)),
+        message: clean(body.message, 5000),
+        newsletter_opt_in: body.newsletter_opt_in === "yes",
+        consent_to_contact: body.consent_to_contact === "yes",
+        source_page: clean(body.source_page, 200) || "/get-involved"
+    };
+
+    const type = options.types.find((t) => t.type_name === values.inquiry_type);
+    if (!type) errors.inquiry_type = "Choose who you are.";
+    if (!values.first_name) errors.first_name = "Enter your first name.";
+    if (!values.last_name) errors.last_name = "Enter your last name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = "Enter a valid email address, like name@example.com.";
+    if (values.phone && !/^[0-9+()\-.\s]{6,30}$/.test(values.phone)) errors.phone = "Use only numbers, spaces, and + ( ) - in the phone number.";
+    if (!values.country) errors.country = "Enter your country.";
+    if (values.message.length < 10) errors.message = "Tell us a little more (at least 10 characters).";
+    if (!values.consent_to_contact) errors.consent_to_contact = "Please agree so we can reply to you.";
+
+    // Only accept ids that exist in the lookup tables
+    const pillarIds = new Set(options.pillars.map((p) => p.pillar_id));
+    const supportIds = new Set(options.supports.map((s) => s.support_type_id));
+    values.pillars = [...new Set(values.pillars.filter((id) => pillarIds.has(id)))];
+    values.supports = [...new Set(values.supports.filter((id) => supportIds.has(id)))];
+
+    // Giving range only for donors and funders; program only for universities
+    const isGiver = type && (type.type_name === "donor" || type.type_name === "funder");
+    const range = options.ranges.find((r) => String(r.giving_range_id) === values.giving_range_id);
+    values.giving_range_id = isGiver && range ? range.giving_range_id : null;
+    if (!(type && type.type_name === "university")) values.university_program = "";
+
+    // Only keep same-site paths as the source page
+    if (!values.source_page.startsWith("/") || values.source_page.startsWith("//")) values.source_page = "/get-involved";
+
+    return { values, errors, type };
+}
+
+async function saveInquiry(values, type) {
+    return db.transaction(async (trx) => {
+        const newStatus = await trx("srca.crm_status").where({ status_name: "New" }).first("status_id");
+        if (!newStatus) throw new Error('crm_status "New" is missing');
+
+        // Organization: reuse an existing one with the same name, or add it (not as a public partner)
+        let organizationId = null;
+        if (values.organization) {
+            const existingOrg = await trx("srca.organization")
+                .whereRaw("lower(org_name) = ?", [values.organization.toLowerCase()])
+                .first("organization_id");
+            if (existingOrg) {
+                organizationId = existingOrg.organization_id;
+            } else {
+                const [org] = await trx("srca.organization")
+                    .insert({ org_name: values.organization, is_partner: false })
+                    .onConflict("org_name").ignore()
+                    .returning("organization_id");
+                organizationId = org ? org.organization_id
+                    : (await trx("srca.organization").where({ org_name: values.organization }).first("organization_id")).organization_id;
+            }
+        }
+
+        // Contact: the same email always matches the same contact (dedupe)
+        let contact = await trx("srca.contact").whereRaw("lower(email) = ?", [values.email]).first("contact_id");
+        if (!contact) {
+            [contact] = await trx("srca.contact")
+                .insert({
+                    organization_id: organizationId,
+                    first_name: values.first_name,
+                    last_name: values.last_name,
+                    email: values.email,
+                    phone: values.phone || null,
+                    org_role: values.org_role || null,
+                    country: values.country,
+                    state_region: values.state_region || null,
+                    newsletter_opt_in: values.newsletter_opt_in,
+                    status_id: newStatus.status_id
+                })
+                .returning("contact_id");
+        } else if (values.newsletter_opt_in) {
+            // A returning contact can opt in; we never opt anyone out silently
+            await trx("srca.contact").where({ contact_id: contact.contact_id }).update({ newsletter_opt_in: true });
+        }
+
+        const [inquiry] = await trx("srca.inquiry")
+            .insert({
+                contact_id: contact.contact_id,
+                inquiry_type_id: type.inquiry_type_id,
+                giving_range_id: values.giving_range_id,
+                university_program: values.university_program || null,
+                message: values.message,
+                consent_to_contact: true,
+                source_page: values.source_page
+            })
+            .returning("inquiry_id");
+
+        if (values.pillars.length) {
+            await trx("srca.inquiry_pillar").insert(values.pillars.map((id) => ({ inquiry_id: inquiry.inquiry_id, pillar_id: id })));
+        }
+        if (values.supports.length) {
+            await trx("srca.inquiry_support_type").insert(values.supports.map((id) => ({ inquiry_id: inquiry.inquiry_id, support_type_id: id })));
+        }
+        return inquiry.inquiry_id;
+    });
+}
+
+// Pre-fill the form from the link the visitor came from (?type=donor&problem=2)
+async function initialFormValues(req) {
+    const allowed = ["donor", "funder", "university", "business", "volunteer/mentor", "other"];
+    const type = allowed.includes(req.query.type) ? req.query.type : "";
+    let message = "";
+    const problemId = Number.parseInt(req.query.problem, 10);
+    if (Number.isInteger(problemId) && problemId > 0) {
+        const problem = await safe(db("srca.university_problem").where({ problem_id: problemId, is_open: true }).first("title"), null);
+        if (problem) message = "Our team is interested in the project: " + problem.title;
+    }
+    return { inquiry_type: type, pillars: [], supports: [], message, source_page: req.originalUrl.slice(0, 200) };
+}
+
+router.get("/get-involved", page(async (req, res) => {
+    const [options, values] = await Promise.all([formOptions(), initialFormValues(req)]);
+    await renderPage(req, res, "get-involved", {
+        title: "Get involved",
+        paths: PATHS,
+        activePath: PATHS[values.inquiry_type] ? values.inquiry_type : "donor",
+        options,
+        values,
+        errors: {}
+    });
+}));
+
+router.get("/contact", page(async (req, res) => {
+    const options = await formOptions();
+    const values = { inquiry_type: "", pillars: [], supports: [], message: "", source_page: "/contact" };
+    await renderPage(req, res, "contact", { title: "Contact", options, values, errors: {} });
+}));
+
+async function handleInquiry(req, res, view) {
+    const options = await formOptions();
+
+    // Hidden "website" field: people never see it, so if it's filled in, it's a bot.
+    // Pretend it worked so the bot doesn't learn anything.
+    if (clean(req.body.website, 200)) {
+        return res.redirect(303, "/get-involved/thank-you");
+    }
+
+    const { values, errors, type } = validateInquiry(req.body, options);
+    if (Object.keys(errors).length) {
+        res.status(400);
+        return renderPage(req, res, view, {
+            title: view === "contact" ? "Contact" : "Get involved",
+            paths: PATHS,
+            activePath: PATHS[values.inquiry_type] ? values.inquiry_type : "donor",
+            options,
+            values,
+            errors
+        });
+    }
+
+    await saveInquiry(values, type);
+    // Redirect after a successful POST so refreshing doesn't submit twice
+    res.redirect(303, "/get-involved/thank-you");
+}
+
+router.post("/get-involved", page((req, res) => handleInquiry(req, res, "get-involved")));
+router.post("/contact", page((req, res) => handleInquiry(req, res, "contact")));
+
+router.get("/get-involved/thank-you", page(async (req, res) => {
+    await renderPage(req, res, "thank-you", { title: "Thank you" });
+}));
+
+module.exports = router;

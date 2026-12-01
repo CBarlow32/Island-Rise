@@ -1,0 +1,35 @@
+<%- include("partials/header") %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container">
+            <p class="eyebrow">University project board</p>
+            <h1>Real problems your students can solve.</h1>
+            <p class="lead">Each project is funded and comes from SRCA's work on the ground. Funding is released by milestone, after a short progress report.</p>
+        </div>
+    </section>
+
+    <section class="section tint">
+        <div class="container">
+            <% if (problems.length) { %>
+            <div class="cards">
+                <% problems.forEach((p) => { %>
+                <article class="card">
+                    <p class="eyebrow"><%= p.pillar_name %></p>
+                    <h2 class="card-title"><%= p.title %></h2>
+                    <p><%= p.description %></p>
+                    <% if (p.budget_usd != null) { %>
+                    <p><strong>Budget: $<%= Number(p.budget_usd).toLocaleString("en-US") %> USD</strong></p>
+                    <% } %>
+                    <a class="btn btn-navy" href="/get-involved?type=university&amp;problem=<%= p.problem_id %>">Ask about this project<span class="sr-only">: <%= p.title %></span></a>
+                </article>
+                <% }) %>
+            </div>
+            <% } else { %>
+            <p class="muted">There are no open projects right now. Check back soon, or <a href="/get-involved?type=university">tell us about your team</a>.</p>
+            <% } %>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>

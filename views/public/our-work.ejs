@@ -1,0 +1,35 @@
+<%- include("partials/header") %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container">
+            <p class="eyebrow">Our work</p>
+            <h1>Three kinds of help, one goal: families who can stand on their own.</h1>
+            <p class="lead">Pick an area to see its projects, results from approved field reports, and stories shared with permission.</p>
+        </div>
+    </section>
+
+    <section class="section tint">
+        <div class="container">
+            <div class="cards">
+                <% pillars.forEach((p) => { const r = results[p.slug] || { people_served: 0, approved_entries: 0 }; %>
+                <article class="card has-img">
+                    <img class="card-img" src="<%= p.photo %>" alt="<%= p.photoAlt %>" width="720" height="480" loading="lazy" decoding="async">
+                    <div class="card-body">
+                        <h2 class="card-title"><%= p.title %></h2>
+                        <p><%= p.summary %></p>
+                        <% if (p.slug === "job-creation") { %>
+                        <p class="card-stat"><strong><%= Number(r.approved_entries).toLocaleString("en-US") %></strong> <%= p.resultLabel %></p>
+                        <% } else { %>
+                        <p class="card-stat"><strong><%= Number(r.people_served).toLocaleString("en-US") %></strong> <%= p.resultLabel %></p>
+                        <% } %>
+                        <a href="/our-work/<%= p.slug %>"><strong>See <%= p.title.toLowerCase() %></strong></a>
+                    </div>
+                </article>
+                <% }) %>
+            </div>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>

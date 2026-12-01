@@ -1,0 +1,45 @@
+<%# Shared top of every public page. Pass "title" (null = home page). %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= title ? title + " | Solomon Rise & Care Association" : "Solomon Rise & Care Association" %></title>
+    <meta name="description" content="Solomon Rise &amp; Care Association: education, clean water and shelter, and local jobs in the Solomon Islands.">
+    <meta name="theme-color" content="#15294B">
+    <link rel="icon" href="/site/img/brand/favicon.ico" sizes="any">
+    <link rel="icon" href="/site/img/brand/srca-icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/site/img/brand/apple-touch-icon.png">
+    <link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<% if (showDemoNotice) { %>
+<p class="topbar topbar-demo">Demo site for BYU INTEX: the numbers shown are sample data, not real SRCA results.</p>
+<% } %>
+<p class="topbar">Every number on this site comes from approved field reports<% if (siteAsOf) { %> · Updated <%= siteAsOf %><% } %></p>
+
+<%
+    const navItems = [
+        { href: "/our-work", label: "Our work" },
+        { href: "/impact", label: "Impact map" },
+        { href: "/businesses", label: "Businesses" },
+        { href: "/accountability", label: "Accountability" },
+        { href: "/about", label: "About" }
+    ];
+    const isCurrent = (href) => currentPath === href || currentPath.startsWith(href + "/");
+%>
+<header class="site-header">
+    <div class="container header-inner">
+        <a class="brand" href="/">
+            <img src="/site/img/brand/srca-logo.svg" alt="Solomon Rise &amp; Care Association home" width="235" height="56">
+        </a>
+        <nav class="main-nav" aria-label="Main">
+            <% navItems.forEach((item) => { %>
+            <a href="<%= item.href %>"<% if (isCurrent(item.href)) { %> aria-current="page"<% } %>><%= item.label %></a>
+            <% }) %>
+            <a class="btn btn-gold btn-small" href="/get-involved"<% if (isCurrent("/get-involved")) { %> aria-current="page"<% } %>>Get involved</a>
+        </nav>
+    </div>
+</header>
