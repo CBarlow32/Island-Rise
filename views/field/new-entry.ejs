@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#234c3d">
+
+    <title>New Field Entry</title>
+
+    <link rel="stylesheet" href="/field/field.css">
+</head>
+
+<body>
+
+    <header>
+        <h1>New Field Entry</h1>
+    </header>
+
+    <main>
+
+        <p id="connection-status" class="connection-status">
+            Checking connection...
+        </p>
+
+        <form id="entry-form">
+
+            <label for="project">Project or Business</label>
+
+            <select id="project" name="project" required>
+                <option value="">Select project or business</option>
+
+                <optgroup label="Projects">
+                    <% projects.forEach(project => { %>
+                        <option
+                            value="project-<%= project.project_id %>"
+                            data-pillar="<%= project.pillar_name %>">
+                            <%= project.project_name %>
+                        </option>
+                    <% }); %>
+                </optgroup>
+
+                <optgroup label="Businesses">
+                    <% businesses.forEach(business => { %>
+                        <option
+                            value="business-<%= business.business_id %>"
+                            data-pillar="<%= business.pillar_name %>">
+                            <%= business.business_name %>
+                        </option>
+                    <% }); %>
+                </optgroup>
+            </select>
+
+            <label for="pillar">Pillar</label>
+            <select id="pillar" name="pillar" required>
+                <option value="">Select pillar</option>
+                <option value="education">Education</option>
+                <option value="basic-needs">Basic Human Needs</option>
+                <option value="job-creation">Job Creation</option>
+            </select>
+
+            <label for="entry-type">Entry Type</label>
+            <select id="entry-type" name="entry_type" required>
+                <option value="">Select entry type</option>
+                <option value="visit">Project Visit</option>
+                <option value="people-served">People Served</option>
+                <option value="business-metrics">Business Metrics</option>
+                <option value="story">Story</option>
+            </select>
+
+            <label for="entry-date">Date</label>
+            <input type="date" id="entry-date" name="entry_date" required>
+
+            <label for="people-served">People Served</label>
+            <input type="number" id="people-served"
+                   name="people_served" min="0">
+
+            <label for="employees">Employees</label>
+            <input type="number" id="employees"
+                   name="employees" min="0">
+
+            <label for="hours">Hours Worked</label>
+            <input type="number" id="hours"
+                   name="hours" min="0" step="0.5">
+
+            <label for="revenue">Monthly Revenue (SBD)</label>
+            <input type="number" id="revenue"
+                   name="revenue" min="0" step="0.01">
+
+            <label>GPS Location</label>
+
+            <button type="button" id="gps-button" class="btn secondary">
+                Capture Location
+            </button>
+
+            <p id="gps-status">Location not captured</p>
+
+            <input type="hidden" id="latitude" name="latitude">
+            <input type="hidden" id="longitude" name="longitude">
+
+            <label for="photos">Photos</label>
+            <input type="file" id="photos" name="photos"
+                   accept="image/*" multiple>
+
+            <label class="checkbox-label">
+                <input type="checkbox" id="consent" name="consent">
+                Consent has been obtained for all people shown.
+            </label>
+
+            <label for="consent-name">Consent given by</label>
+            <input type="text" id="consent-name" name="consent_name">
+
+            <label for="notes">Notes</label>
+            <textarea id="notes" name="notes" rows="4"></textarea>
+
+            <button type="submit" class="btn primary" disabled>
+                Save Entry
+            </button>
+
+            <p id="save-status" role="status">
+                Offline saving will be enabled in the next step.
+            </p>
+
+        </form>
+
+    </main>
+
+    <nav class="bottom-nav">
+        <a href="/field/">Home</a>
+        <a href="/field/new-entry" aria-current="page">New Entry</a>
+        <a href="/field/history">History</a>
+    </nav>
+
+    <script src="/field/offline-db.js" defer></script>
+    <script src="/field/field.js" defer></script>
+
+</body>
+</html>

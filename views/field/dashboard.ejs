@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#234c3d">
+
+    <title>SRCA Field App</title>
+
+    <link rel="stylesheet" href="/field/field.css">
+</head>
+
+<body>
+
+    <header>
+        <h1>SRCA Field App</h1>
+    </header>
+
+    <main>
+
+        <p id="connection-status" class="connection-status">
+            Checking connection...
+        </p>
+
+        <h2>Dashboard</h2>
+
+        <p>Record and manage your field activities.</p>
+
+        <a href="/field/new-entry" class="btn primary">
+            + New Entry
+        </a>
+
+        <div class="stat-card">
+            <p>Pending Sync</p>
+            <h2 id="pending-count">0</h2>
+        </div>
+
+        <div class="stat-card">
+            <p>Submitted Entries</p>
+            <h2 id="submitted-count">0</h2>
+        </div>
+
+        <a href="/field/history" class="btn secondary">
+            View Entry History
+        </a>
+
+        <button id="sync-button" class="btn secondary">
+            Sync Entries
+        </button>
+
+    </main>
+
+    <nav class="bottom-nav">
+        <a href="/field/" aria-current="page">Home</a>
+        <a href="/field/new-entry">New Entry</a>
+        <a href="/field/history">History</a>
+    </nav>
+
+    <script src="/field/offline-db.js" defer></script>
+    <script src="/field/field.js" defer></script>
+
+</body>
+</html>
