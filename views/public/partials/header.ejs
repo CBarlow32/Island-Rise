@@ -13,6 +13,9 @@
     <link rel="preload" href="/site/fonts/source-serif-4-bold.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/site/fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/site/site.css">
+    <% if (currentPath === "/impact") { %>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <% } %>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
