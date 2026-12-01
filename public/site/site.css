@@ -219,7 +219,30 @@ tbody tr { border-top: 1px solid var(--rule); }
 .path-cards .path-active { border-color: var(--gold); }
 
 /* Impact map */
-.impact-map { display: block; width: 100%; height: auto; }
+.impact-map { width: 100%; height: clamp(320px, 52vw, 520px); background: #dce8ef; border: 1px solid #9aa8c0; border-radius: var(--radius); }
+.impact-pin-wrapper { background: transparent; border: 0; }
+.impact-pin { display: grid; place-items: center; width: 40px; height: 40px; border: 3px solid #fff; border-radius: 50%; background: #15294b; color: #fff; font: 700 16px/1 system-ui, sans-serif; box-shadow: 0 1px 5px #0009; }
+.impact-pin-group { width: 72px; border-radius: 24px; font-size: 13px; }
+.impact-popup-list { padding-left: 20px; margin: 10px 0 0; }
+.impact-popup-list li + li { margin-top: 8px; }
+.impact-popup-area { margin-top: 12px; }
+.impact-popup-area h3 { margin: 0 0 6px; font-size: 1rem; }
+.impact-popup-area .impact-card { margin-top: 12px; }
+.impact-popup-area .impact-card-content { padding: 12px; }
+.impact-popup-area .impact-card-content h4 { font-size: 1rem; }
+.impact-popup-area .impact-card-content p { margin: 0 0 8px; }
+.impact-popup-area .impact-card-content p:last-child { margin-bottom: 0; }
+.impact-photo-unavailable { margin: 0; padding: 12px 22px; background: var(--tint); color: var(--muted); font-size: 0.875rem; }
+.leaflet-popup-content:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; }
+.leaflet-marker-icon:focus-visible { outline: 3px solid #15294b; outline-offset: 3px; }
+.impact-area { margin-top: 44px; scroll-margin-top: 24px; }
+.impact-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
+.impact-card { overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; }
+.impact-card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--tint); }
+.impact-card-content { padding: 22px; }
+.impact-card-content h4 { margin: 0 0 12px; color: var(--navy); font-size: 1.15rem; }
+.impact-card-content p:last-child { margin-bottom: 0; }
+.impact-card-label { color: #235f39; font-size: 0.875rem; font-weight: 700; }
 .map-legend { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .map-legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 999px; margin-right: 8px; vertical-align: -1px; }
 
