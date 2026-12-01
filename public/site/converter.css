@@ -1,16 +1,16 @@
 /* Currency converter on the Get involved page (kept in its own file to avoid merge conflicts in site.css) */
-.converter { background: var(--tint); border-radius: var(--radius); padding: 28px; }
+.converter { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 28px; }
 .converter label { display: block; font-weight: 700; margin-bottom: 8px; }
 .converter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .converter-prefix { font-weight: 700; color: var(--muted); }
 .converter input {
     font: inherit; font-size: 1.25rem; font-weight: 700; color: var(--ink);
     width: 11rem; min-height: 48px; padding: 8px 12px;
-    border: 1px solid #8A94A6; border-radius: 8px; background: #fff;
+    border: 1px solid #8C8676; border-radius: 8px; background: var(--cream);
 }
 .converter button { font: inherit; font-weight: 700; cursor: pointer; }
 .converter-result { margin: 20px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.converter-sbd { font-size: clamp(2rem, 5vw, 2.75rem); font-weight: 800; color: var(--navy); line-height: 1.1; }
+.converter-sbd { font-family: var(--font-head); font-size: clamp(2rem, 5vw, 2.75rem); font-weight: 700; color: var(--navy); line-height: 1.1; }
 .converter-note { margin: 0; }
 /* With JavaScript on, the number updates as you type, so the button isn't needed */
 .converter.is-live button { display: none; }
