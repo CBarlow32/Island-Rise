@@ -450,6 +450,7 @@ router.get("/university-projects", page(async (req, res) => {
 
 // Currency converter on Get involved: USD -> Solomon dollars (external API)
 const { getUsdToSbd } = require("../services/exchange-rate");
+const { COMMON_COUNTRIES, OTHER_COUNTRIES, ALL_COUNTRIES, US_STATES } = require("../data/places");
 
 // Builds what the converter box shows. "usd" comes from ?usd= so the
 // converter also works with JavaScript turned off.
@@ -480,7 +481,9 @@ async function formOptions() {
         types: types.map((t) => ({ ...t, label: TYPE_LABELS[t.type_name] || t.type_name })),
         ranges,
         pillars: pillarRows,
-        supports
+        supports,
+        countries: { common: COMMON_COUNTRIES, other: OTHER_COUNTRIES, all: ALL_COUNTRIES },
+        usStates: US_STATES
     };
 }
 
@@ -493,7 +496,13 @@ function clean(value, max) {
     return String(value == null ? "" : value).trim().slice(0, max);
 }
 
-// Server-side validation. Returns { values, errors }.
+// Inquiry types that are an organization, not an individual. For these the
+// brief requires "Organization and role" ("If not an individual").
+const ORG_TYPES = ["funder", "university", "business"];
+
+// Server-side validation. Returns { values, errors, type }.
+// Errors are added in the same order as the fields on the form, so the
+// "Please fix" summary at the top reads top to bottom.
 function validateInquiry(body, options) {
     const errors = {};
     const values = {
@@ -505,6 +514,7 @@ function validateInquiry(body, options) {
         organization: clean(body.organization, 150),
         org_role: clean(body.org_role, 100),
         country: clean(body.country, 60),
+        state_us: clean(body.state_us, 60),
         state_region: clean(body.state_region, 60),
         giving_range_id: clean(body.giving_range_id, 6),
         university_program: clean(body.university_program, 150),
@@ -517,14 +527,10 @@ function validateInquiry(body, options) {
     };
 
     const type = options.types.find((t) => t.type_name === values.inquiry_type);
-    if (!type) errors.inquiry_type = "Choose who you are.";
-    if (!values.first_name) errors.first_name = "Enter your first name.";
-    if (!values.last_name) errors.last_name = "Enter your last name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = "Enter a valid email address, like name@example.com.";
-    if (values.phone && !/^[0-9+()\-.\s]{6,30}$/.test(values.phone)) errors.phone = "Use only numbers, spaces, and + ( ) - in the phone number.";
-    if (!values.country) errors.country = "Enter your country.";
-    if (values.message.length < 10) errors.message = "Tell us a little more (at least 10 characters).";
-    if (!values.consent_to_contact) errors.consent_to_contact = "Please agree so we can reply to you.";
+    const isOrg = type && ORG_TYPES.includes(type.type_name);
+    const isUniversity = type && type.type_name === "university";
+    const isGiver = type && (type.type_name === "donor" || type.type_name === "funder");
+    const isUS = values.country === "United States";
 
     // Only accept ids that exist in the lookup tables
     const pillarIds = new Set(options.pillars.map((p) => p.pillar_id));
@@ -532,11 +538,27 @@ function validateInquiry(body, options) {
     values.pillars = [...new Set(values.pillars.filter((id) => pillarIds.has(id)))];
     values.supports = [...new Set(values.supports.filter((id) => supportIds.has(id)))];
 
+    if (!type) errors.inquiry_type = "Choose who you are.";
+    if (!values.first_name) errors.first_name = "Enter your first name.";
+    if (!values.last_name) errors.last_name = "Enter your last name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = "Enter a valid email address, like name@example.com.";
+    if (values.phone && !/^[0-9+()\-.\s]{6,30}$/.test(values.phone)) errors.phone = "Use only numbers, spaces, and + ( ) - in the phone number.";
+    if (isOrg && !values.organization) errors.organization = "Enter the name of your organization.";
+    if (!options.countries.all.includes(values.country)) errors.country = "Choose your country.";
+    if (isUS && !options.usStates.includes(values.state_us)) errors.state_us = "Choose your state.";
+    if (isUniversity && !values.university_program) errors.university_program = "Enter your university and program.";
+    if (!values.pillars.length) errors.pillars = "Choose at least one area of our work.";
+    if (!values.supports.length) errors.supports = "Choose at least one way you'd like to help.";
+    if (values.message.length < 10) errors.message = "Tell us a little more (at least 10 characters).";
+    if (!values.consent_to_contact) errors.consent_to_contact = "Please agree so we can reply to you.";
+
+    // One state/region column in the database: the US dropdown for the US, the text box otherwise
+    values.state_region = isUS ? values.state_us : values.state_region;
+
     // Giving range only for donors and funders; program only for universities
-    const isGiver = type && (type.type_name === "donor" || type.type_name === "funder");
     const range = options.ranges.find((r) => String(r.giving_range_id) === values.giving_range_id);
     values.giving_range_id = isGiver && range ? range.giving_range_id : null;
-    if (!(type && type.type_name === "university")) values.university_program = "";
+    if (!isUniversity) values.university_program = "";
 
     // Only keep same-site paths as the source page
     if (!values.source_page.startsWith("/") || values.source_page.startsWith("//")) values.source_page = "/get-involved";
