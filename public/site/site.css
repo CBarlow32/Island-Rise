@@ -290,7 +290,11 @@ tbody tr { border-top: 1px solid var(--rule); }
     min-height: 44px; padding: 10px 12px; border: 1px solid #8C8676; border-radius: 8px;
 }
 .inquiry-form textarea { resize: vertical; }
-.inquiry-form [aria-invalid="true"] { border-color: #B3261E; border-width: 2px; }
+/* Red border on any field with an error. Listed per element so it beats the
+   more specific input[type=...] rules above; fieldsets (checkbox groups) are left out. */
+.inquiry-form input[aria-invalid="true"],
+.inquiry-form select[aria-invalid="true"],
+.inquiry-form textarea[aria-invalid="true"] { border-color: #B3261E; border-width: 2px; }
 .choice-list { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .field .choice { font-weight: 400; display: flex; align-items: center; gap: 8px; min-height: 32px; }
 .choice input { width: 20px; height: 20px; accent-color: var(--navy); }
