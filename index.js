@@ -31,20 +31,28 @@ app.get("/field/", (req, res) => {
 // Retrieve projects and businesses for the field entry form
 app.get("/field/new-entry", async (req, res) => {
     try {
-        const projects = await db("srca.project as p")
-            .join("srca.pillar as pl", "p.pillar_id", "pl.pillar_id")
-            .select(
-                "p.project_id",
-                "p.project_name",
-                "pl.pillar_name"
-            )
-            .orderBy("p.project_name");
+    const projects = await db("srca.project as p")
+        .join("srca.pillar as pl", "p.pillar_id", "pl.pillar_id")
+        .join("srca.program as pg", "p.program_id", "pg.program_id")
+        .select(
+            "p.project_id",
+            "p.project_name",
+            "p.latitude",
+            "p.longitude",
+            "pl.pillar_name",
+            "pg.program_name",
+            "pg.people_label",
+            "pg.unit_label"
+        )
+        .orderBy("p.project_name");
 
         const businesses = await db("srca.business as b")
             .join("srca.pillar as pl", "b.pillar_id", "pl.pillar_id")
             .select(
                 "b.business_id",
                 "b.business_name",
+                "b.latitude",
+                "b.longitude",
                 "pl.pillar_name"
             )
             .orderBy("b.business_name");

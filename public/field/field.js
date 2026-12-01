@@ -34,30 +34,67 @@ function setEntryDate() {
     dateInput.value = `${year}-${month}-${day}`;
 }
 
-// Show only the metrics relevant to the entry type
 function updateMetricFields() {
+    const project = document.getElementById("project");
     const entryType = document.getElementById("entry-type");
 
-    if (!entryType) return;
+    if (!project || !entryType) return;
 
+    const selected = project.selectedOptions[0];
     const type = entryType.value;
 
-    const fields = {
-        "people-served": type === "people_served" || type === "visit",
-        "employees": type === "business_metrics",
-        "hours": type === "business_metrics",
-        "revenue": type === "business_metrics"
-    };
+    const isProject = project.value.startsWith("project-");
+    const isBusiness = project.value.startsWith("business-");
 
-    Object.entries(fields).forEach(([id, visible]) => {
+    const peopleLabel = selected?.dataset.peopleLabel || "";
+    const unitLabel = selected?.dataset.unitLabel || "";
+
+    const showProjectMetrics =
+        type === "people_served" || type === "visit";
+
+    const showBusinessMetrics =
+        isBusiness && type === "business_metrics";
+
+    function setField(id, visible, required, labelText) {
         const input = document.getElementById(id);
         const label = document.querySelector(`label[for="${id}"]`);
 
+        if (!input || !label) return;
+
         input.hidden = !visible;
-        input.disabled = !visible;
-        input.required = visible && type !== "visit";
         label.hidden = !visible;
-    });
+        input.disabled = !visible;
+        input.required = visible && required;
+
+        if (labelText) {
+            label.textContent = labelText.replace(
+                /\b\w/g,
+                character => character.toUpperCase()
+            );
+        }
+
+        if (!visible) {
+            input.value = "";
+        }
+    }
+
+    setField(
+        "people-served",
+        isProject && showProjectMetrics && !!peopleLabel,
+        type === "people_served" && !unitLabel,
+        peopleLabel || "People Served"
+    );
+
+    setField(
+        "units-completed",
+        isProject && showProjectMetrics && !!unitLabel,
+        type === "people_served" && !peopleLabel,
+        unitLabel || "Units Completed"
+    );
+
+    setField("employees", showBusinessMetrics, true);
+    setField("hours", showBusinessMetrics, true);
+    setField("revenue", showBusinessMetrics, true);
 }
 
 // Capture the device's GPS coordinates
@@ -80,6 +117,7 @@ function captureLocation() {
 
             document.getElementById("latitude").value = latitude;
             document.getElementById("longitude").value = longitude;
+            document.getElementById("location-source").value = "gps";
 
             status.textContent =
                 `Location captured: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
@@ -189,14 +227,32 @@ async function handleEntrySubmit(event) {
     const status = document.getElementById("save-status");
     const button = document.getElementById("save-button");
     const formData = new FormData(form);
+    // Require at least one metric for People Served entries
+    if (formData.get("entry_type") === "people_served") {
+    const people = getNumericValue(formData, "people_served");
+    const units = getNumericValue(formData, "units_completed");
+
+    if (people === null && units === null) {
+        status.textContent = "Please enter at least one metric.";
+        return;
+    }
+}
 
     // Collect selected photos and individual consent records
 const files = Array.from(
     document.getElementById("photos").files
 );
 
+const photosWithPeople = Array.from(
+    document.querySelectorAll(".photo-shows-people")
+).some(checkbox => checkbox.checked);
+
+const photosWithChildren = Array.from(
+    document.querySelectorAll(".photo-shows-children")
+).some(checkbox => checkbox.checked);
+
 const needsConsent =
-    files.length > 0 || formData.get("entry_type") === "story";
+    photosWithPeople || formData.get("entry_type") === "story";
 
 const consentRecords = [];
 
@@ -220,15 +276,53 @@ if (needsConsent) {
         }
 
         consentRecords.push({
-            client_uuid: crypto.randomUUID(),
+            client_uuid: person.dataset.consentUuid,
             person_name: name,
             is_minor: isMinor,
             guardian_name: isMinor ? guardian : null,
-            given_at: new Date().toISOString()
+            given_at: new Date().toISOString(),
+
+            photo_indexes: Array.from(
+                person.querySelectorAll(".consent-photo-checkbox:checked")
+            ).map(checkbox => Number(checkbox.value))
         });
     }
 }
 
+// Validate consent for each individual photo
+const photoDetailsList = document.querySelectorAll(".photo-detail");
+
+for (let i = 0; i < photoDetailsList.length; i++) {
+    const photo = photoDetailsList[i];
+
+    const showsPeople =
+        photo.querySelector(".photo-shows-people").checked;
+
+    const showsChildren =
+        photo.querySelector(".photo-shows-children").checked;
+
+    const linkedConsent = consentRecords.filter(
+        person => person.photo_indexes.includes(i)
+    );
+
+    if (showsPeople && linkedConsent.length === 0) {
+        status.textContent =
+            `Photo ${i + 1} requires associated consent.`;
+        return;
+    }
+
+    if (showsChildren) {
+        const hasGuardianConsent = linkedConsent.some(
+            person => person.is_minor && person.guardian_name
+        );
+
+        if (!hasGuardianConsent) {
+            status.textContent =
+                `Photo ${i + 1} requires guardian consent.`;
+            return;
+        }
+    }
+}
     const selection = formData.get("project");
     const [type, id] = selection.split("-");
 
@@ -249,8 +343,25 @@ if (needsConsent) {
 
         latitude: getNumericValue(formData, "latitude"),
         longitude: getNumericValue(formData, "longitude"),
+        location_source: formData.get("location_source") || null,
+        fallback_latitude: getNumericValue(
+            new Map([["latitude",
+                document.getElementById("project")
+                    .selectedOptions[0].dataset.latitude || ""
+            ]]),
+            "latitude"
+        ),
+
+        fallback_longitude: getNumericValue(
+            new Map([["longitude",
+                document.getElementById("project")
+                    .selectedOptions[0].dataset.longitude || ""
+            ]]),
+            "longitude"
+        ),
 
         people_served: getNumericValue(formData, "people_served"),
+        units_completed: getNumericValue(formData, "units_completed"),
         employees: getNumericValue(formData, "employees"),
         hours_worked: getNumericValue(formData, "hours_worked"),
         monthly_revenue: getNumericValue(formData, "monthly_revenue"),
@@ -263,8 +374,12 @@ if (needsConsent) {
         photos: [],
         consent_records: consentRecords,
 
-        sync_status: "pending"
-    };
+        sync_status: "pending",
+
+        location_required:
+            getNumericValue(formData, "latitude") === null ||
+            getNumericValue(formData, "longitude") === null
+            };
 
     button.disabled = true;
     status.textContent = "Saving entry...";
@@ -285,8 +400,23 @@ if (needsConsent) {
 
         const compressed = await compressPhoto(files[i]);
 
+        const photoDetails = document.querySelectorAll(".photo-detail")[i];
+
         compressed.alt_text = description;
 
+        compressed.caption =
+            photoDetails.querySelector(".photo-caption").value.trim() || null;
+
+        compressed.shows_people =
+            photoDetails.querySelector(".photo-shows-people").checked;
+
+        compressed.shows_children =
+            photoDetails.querySelector(".photo-shows-children").checked;
+
+        // Link this photo to its associated consent records
+        compressed.consent_uuids = consentRecords
+            .filter(person => person.photo_indexes.includes(i))
+            .map(person => person.client_uuid);
         entry.photos.push(compressed);
     }
 
@@ -389,13 +519,42 @@ async function loadEntryHistory() {
 
             card.append(title, type, date, status);
 
+            const location = document.createElement("p");
+
             if (entry.latitude == null || entry.longitude == null) {
-                const warning = document.createElement("p");
-                warning.className = "location-warning";
-                warning.textContent = "GPS location missing";
-                card.appendChild(warning);
+                location.className = "location-warning";
+                location.textContent = "Location Required Before Sync";
+
+            } else if (entry.location_source === "project_fallback") {
+                location.className = "location-approximate";
+                location.textContent = "Approximate Project or Business Location";
+
+            } else if (entry.location_source === "gps") {
+                location.className = "location-captured";
+                location.textContent = "GPS Location Captured";
+
+            } else {
+                location.textContent = "Location Source Unknown";
             }
 
+            card.appendChild(location);
+            // Allow location correction for unsynced entries
+            if (
+                entry.sync_status === "pending" &&
+                (entry.latitude == null || entry.longitude == null)
+            ) {
+                const locationButton = document.createElement("button");
+
+                locationButton.type = "button";
+                locationButton.className = "btn secondary";
+                locationButton.textContent = "Assign Location";
+
+                locationButton.addEventListener("click", () => {
+                    assignMissingLocation(entry);
+                });
+
+                card.appendChild(locationButton);
+            }
             list.appendChild(card);
         });
 
@@ -499,6 +658,7 @@ function addConsentPerson() {
 
     const person = document.createElement("div");
     person.className = "consent-person";
+    person.dataset.consentUuid = crypto.randomUUID();
 
     person.innerHTML = `
         <label>Person's Name
@@ -516,6 +676,11 @@ function addConsentPerson() {
                 <input type="text" class="guardian-name"
                        maxlength="100" disabled>
             </label>
+        </div>
+
+        <div class="consent-photo-list">
+            <label>Photos This Person Appears In</label>
+            <div class="consent-photo-options"></div>
         </div>
 
         <button type="button" class="btn secondary remove-person">
@@ -539,6 +704,7 @@ function addConsentPerson() {
         });
 
     container.appendChild(person);
+    updateConsentPhotoOptions();
 }
 
 // Display consent fields when photos or stories are included
@@ -549,8 +715,13 @@ function updateConsentSection() {
 
     if (!photos || !section || !entryType) return;
 
+    // Check whether any selected photo contains people
+    const photosWithPeople = Array.from(
+        document.querySelectorAll(".photo-shows-people")
+    ).some(checkbox => checkbox.checked);
+
     const needsConsent =
-        photos.files.length > 0 || entryType.value === "story";
+        photosWithPeople || entryType.value === "story";
 
     section.hidden = !needsConsent;
 
@@ -568,6 +739,10 @@ function updateConsentSection() {
     });
 
     document.getElementById("consent").required = needsConsent;
+
+    if (!needsConsent) {
+        document.getElementById("consent").checked = false;
+    }
 }
 
 // Initialize consent controls
@@ -610,10 +785,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
         // Hide consent section if no longer needed
         updateConsentSection();
+        updateConsentPhotoOptions();
     });
 });
 
-// Generate a description field for each selected photo
 function updatePhotoDetails() {
     const photos = document.getElementById("photos");
     const details = document.getElementById("photo-details");
@@ -621,6 +796,15 @@ function updatePhotoDetails() {
     if (!photos || !details) return;
 
     details.replaceChildren();
+    // Clear old consent associations when photos are replaced
+    document.querySelectorAll(".consent-photo-options")
+        .forEach(options => options.replaceChildren());
+
+    const consent = document.getElementById("consent");
+
+    if (consent) {
+        consent.checked = false;
+    }
 
     Array.from(photos.files).forEach((file, index) => {
         const container = document.createElement("div");
@@ -644,9 +828,68 @@ function updatePhotoDetails() {
         input.maxLength = 250;
         input.required = true;
 
-        container.append(title, filename, label, input);
+        // Optional photo caption
+        const captionLabel = document.createElement("label");
+        captionLabel.textContent = "Photo Caption (Optional)";
+        captionLabel.htmlFor = `photo-caption-${index}`;
+
+        const caption = document.createElement("input");
+        caption.type = "text";
+        caption.id = `photo-caption-${index}`;
+        caption.className = "photo-caption";
+        caption.placeholder = "Caption for reports or the website";
+        caption.maxLength = 200;
+
+        // Does the photo contain people?
+        const peopleLabel = document.createElement("label");
+        peopleLabel.className = "checkbox-label";
+
+        const showsPeople = document.createElement("input");
+        showsPeople.type = "checkbox";
+        showsPeople.className = "photo-shows-people";
+        showsPeople.checked = true;
+
+        peopleLabel.append(showsPeople, "Photo Contains People");
+
+        // Does the photo contain children?
+        const childrenLabel = document.createElement("label");
+        childrenLabel.className = "checkbox-label";
+
+        const showsChildren = document.createElement("input");
+        showsChildren.type = "checkbox";
+        showsChildren.className = "photo-shows-children";
+
+        childrenLabel.append(showsChildren, "Photo Contains Children");
+
+        // Children cannot be present if there are no people
+        showsPeople.addEventListener("change", () => {
+            childrenLabel.hidden = !showsPeople.checked;
+            showsChildren.disabled = !showsPeople.checked;
+
+            if (!showsPeople.checked) {
+                showsChildren.checked = false;
+            }
+
+            updateConsentSection();
+            updateConsentPhotoOptions();
+        });
+
+        container.append(
+            title,
+            filename,
+            label,
+            input,
+            captionLabel,
+            caption,
+            peopleLabel,
+            childrenLabel
+        );
+
         details.appendChild(container);
     });
+
+    updateConsentSection();
+    updateConsentPhotoOptions();
 }
 
 // Update photo descriptions when files are selected
@@ -657,3 +900,161 @@ document.addEventListener("DOMContentLoaded", () => {
         photos.addEventListener("change", updatePhotoDetails);
     }
 });
+
+function updateConsentPhotoOptions() {
+    const photos = document.querySelectorAll(".photo-detail");
+    const people = document.querySelectorAll(".consent-person");
+
+    people.forEach(person => {
+        const options = person.querySelector(".consent-photo-options");
+        const photoList = person.querySelector(".consent-photo-list");
+
+        // Preserve existing selections
+        const selected = Array.from(
+            options.querySelectorAll("input:checked")
+        ).map(input => input.value);
+
+        options.replaceChildren();
+
+        photos.forEach((photo, index) => {
+            const showsPeople =
+                photo.querySelector(".photo-shows-people").checked;
+
+            if (!showsPeople) return;
+
+            const label = document.createElement("label");
+            label.className = "checkbox-label";
+
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.className = "consent-photo-checkbox";
+            checkbox.value = String(index);
+            checkbox.checked = selected.includes(String(index));
+
+            label.append(checkbox, `Photo ${index + 1}`);
+            options.appendChild(label);
+        });
+
+        photoList.hidden = options.children.length === 0;
+    });
+}
+
+function useFallbackLocation() {
+    const project = document.getElementById("project");
+    const status = document.getElementById("gps-status");
+    const selected = project.selectedOptions[0];
+
+    if (!project.value) {
+        status.textContent = "Please select a project or business first.";
+        return;
+    }
+
+    const latitude = selected.dataset.latitude;
+    const longitude = selected.dataset.longitude;
+
+    if (!latitude || !longitude) {
+        status.textContent =
+            "No predetermined location is available.";
+        return;
+    }
+
+    const confirmed = confirm(
+        "Use the selected project or business's approximate location?"
+    );
+
+    if (!confirmed) return;
+
+    document.getElementById("latitude").value = latitude;
+    document.getElementById("longitude").value = longitude;
+    document.getElementById("location-source").value = "project_fallback";
+
+    status.textContent =
+        "Approximate project or business location assigned.";
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const button = document.getElementById("fallback-location-button");
+
+    if (button) {
+        button.addEventListener("click", useFallbackLocation);
+    }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+    const project = document.getElementById("project");
+
+    if (!project) return;
+
+    project.addEventListener("change", () => {
+        const source = document.getElementById("location-source");
+
+        if (source.value === "project_fallback") {
+            document.getElementById("latitude").value = "";
+            document.getElementById("longitude").value = "";
+
+            source.value = "";
+
+            document.getElementById("gps-status").textContent =
+                "Project changed. Please capture or assign a location again.";
+        }
+    });
+});
+
+async function assignMissingLocation(entry) {
+    if (entry.sync_status !== "pending") return;
+
+    if (
+        entry.fallback_latitude == null ||
+        entry.fallback_longitude == null
+    ) {
+        alert("No approximate location is available for this entry.");
+        return;
+    }
+
+    const confirmed = confirm(
+        `Use the approximate location for ${entry.project_name}?`
+    );
+
+    if (!confirmed) return;
+
+    const updatedEntry = {
+        ...entry,
+        latitude: entry.fallback_latitude,
+        longitude: entry.fallback_longitude,
+        location_source: "project_fallback",
+        location_required: false
+    };
+
+    try {
+        await saveOfflineEntry(updatedEntry);
+        await loadEntryHistory();
+
+    } catch (error) {
+        console.error("Unable to assign location:", error);
+        alert("Unable to save the location. Please try again.");
+    }
+}
+
+// Register the service worker for offline access
+if ("serviceWorker" in navigator) {
+    window.addEventListener("load", async () => {
+        try {
+            const registration =
+                await navigator.serviceWorker.register(
+                    "/field/service-worker.js",
+                    { scope: "/field/" }
+                );
+
+            console.log(
+                "Field app service worker registered:",
+                registration.scope
+            );
+
+        } catch (error) {
+            console.error(
+                "Service worker registration failed:",
+                error
+            );
+        }
+    });
+}

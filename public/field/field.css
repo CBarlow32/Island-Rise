@@ -264,3 +264,18 @@ input[readonly] {
     overflow-wrap: anywhere;
     color: #555;
 }
+
+.location-warning {
+    color: #b91c1c;
+    font-weight: 600;
+}
+
+.location-approximate {
+    color: #92600e;
+    font-size: 14px;
+}
+
+.location-captured {
+    color: #234c3d;
+    font-size: 14px;
+}
