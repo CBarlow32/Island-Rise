@@ -5,8 +5,8 @@
         <div class="container split">
             <div class="grow">
                 <p class="eyebrow">Our businesses</p>
-                <h1>A job first, then a business.</h1>
-                <p class="lead">SRCA starts and runs local businesses that hire first-time workers. Each one aims to cover its own costs, then grow toward local ownership.</p>
+                <h1><%= pageCopy.headline %></h1>
+                <p class="lead"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
                 <div><dt>Businesses</dt><dd><%= businesses.length %></dd></div>
@@ -16,6 +16,7 @@
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <section class="section tint">
         <div class="container">
             <% if (businesses.length) { %>

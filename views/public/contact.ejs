@@ -5,8 +5,8 @@
         <div class="container split">
             <div class="grow">
                 <p class="eyebrow">Contact</p>
-                <h1>Talk with our team in Honiara.</h1>
-                <p class="lead">Questions about our work, a partnership, or our finances? Send a message and a real person will reply within 5 business days.</p>
+                <h1><%= pageCopy.headline %></h1>
+                <p class="lead"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
                 <div><dt>Email</dt><dd><a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a></dd></div>
@@ -16,6 +16,7 @@
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <section class="section tint" id="inquiry">
         <div class="container" style="max-width: 760px">
             <%- include("partials/inquiry-form", { action: "/contact#inquiry" }) %>

@@ -87,6 +87,7 @@ CREATE TABLE staff_user (
     password_hash VARCHAR(255) NOT NULL,             -- bcrypt/argon2, never plain text
     mfa_secret    VARCHAR(255),                      -- TOTP secret (encrypt at rest)
     mfa_enabled   BOOLEAN      NOT NULL DEFAULT FALSE,
+    mfa_last_step BIGINT,                           -- prevents reuse of a TOTP code
     is_active     BOOLEAN      NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
@@ -172,6 +173,35 @@ CREATE TABLE contact_status_history (
     changed_by  INT         REFERENCES staff_user(staff_id),
     changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE contact_relationship (
+    contact_id INT NOT NULL REFERENCES contact(contact_id) ON DELETE CASCADE,
+    related_contact_id INT NOT NULL REFERENCES contact(contact_id) ON DELETE CASCADE,
+    relationship VARCHAR(100),
+    created_by INT NOT NULL REFERENCES staff_user(staff_id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (contact_id, related_contact_id),
+    CHECK (contact_id < related_contact_id)
+);
+
+CREATE TABLE email_outbox (
+    email_id BIGSERIAL PRIMARY KEY,
+    inquiry_id INT NOT NULL REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('acknowledgment', 'owner_notice')),
+    recipient_email VARCHAR(255) NOT NULL,
+    owner_staff_id INT REFERENCES staff_user(staff_id),
+    status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'sent', 'failed', 'cancelled')),
+    attempts INT NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    locked_until TIMESTAMPTZ,
+    claim_token UUID,
+    last_error VARCHAR(200),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    sent_at TIMESTAMPTZ,
+    CHECK ((kind = 'acknowledgment' AND owner_staff_id IS NULL) OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX ux_email_ack_per_inquiry ON email_outbox(inquiry_id) WHERE kind = 'acknowledgment';
+CREATE INDEX idx_email_outbox_delivery ON email_outbox(status, next_attempt_at);
 
 -- AI triage: what the AI suggested vs. what staff chose (accuracy logging)
 CREATE TABLE ai_triage (
@@ -289,7 +319,7 @@ CREATE TABLE consent (
     recorded_by     INT          NOT NULL REFERENCES staff_user(staff_id),
     withdrawn_at    TIMESTAMPTZ,
     withdrawn_by    INT          REFERENCES staff_user(staff_id),
-    CHECK (NOT is_minor OR guardian_name IS NOT NULL)   -- children need a guardian
+    CHECK (NOT is_minor OR NULLIF(trim(guardian_name), '') IS NOT NULL)   -- children need a guardian
 );
 
 CREATE TABLE photo (
@@ -342,6 +372,8 @@ CREATE TABLE page_version (
     page_id         INT         NOT NULL REFERENCES page(page_id) ON DELETE CASCADE,
     version_number  INT         NOT NULL,
     body_markdown   TEXT        NOT NULL,
+    content_json    JSONB,                            -- editable public-page sections; NULL = legacy version
+    restored_from_version_id INT REFERENCES page_version(page_version_id) ON DELETE SET NULL,
     status          VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
     created_by      INT         NOT NULL REFERENCES staff_user(staff_id),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -548,7 +580,11 @@ WHERE (ph.entry_id IS NULL OR fe.review_status = 'approved')
             AND NOT EXISTS (SELECT 1 FROM photo_consent pc
                             JOIN consent c ON c.consent_id = pc.consent_id
                             WHERE pc.photo_id = ph.photo_id AND c.withdrawn_at IS NOT NULL))
-      );
+      )
+  AND (NOT ph.shows_children OR EXISTS (
+      SELECT 1 FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id
+      WHERE pc.photo_id = ph.photo_id AND c.is_minor AND NULLIF(trim(c.guardian_name), '') IS NOT NULL AND c.withdrawn_at IS NULL
+  ));
 
 -- Headline numbers for the Home page, per program, from APPROVED entries only
 CREATE VIEW v_headline_results AS
@@ -1054,7 +1090,10 @@ INSERT INTO ai_triage (inquiry_id, suggested_type_id, suggested_pillar_id, sugge
  (2, 1,2,1,'medium',0.01,'Hi David, thank you for wanting to fund a WASH station...','claude-haiku', FALSE, NULL, '2026-11-04 09:00-07');
 
 -- ---------- Site pages (drafts -> published, with version history) ----------
-INSERT INTO page (slug, title) VALUES ('home','Home'),('about','About'),('accountability','Accountability');
+INSERT INTO page (slug, title) VALUES ('home','Home'),('about','About'),('accountability','Accountability'),
+ ('our-work','Our work'),('our-work/education','Education'),('our-work/basic-needs','Basic human needs'),
+ ('our-work/job-creation','Job creation'),('businesses','Our businesses'),('impact','Impact map'),
+ ('get-involved','Get involved'),('contact','Contact'),('university-projects','University project board');
 INSERT INTO page_version (page_id, version_number, body_markdown, status, created_by, created_at, published_by, published_at) VALUES
  (1,1,'# Uplifting families in the Solomon Islands','published',2, now() - interval '6 days',1, now() - interval '5 days'),
  (1,2,'# Uplifting families in the Solomon Islands with dignity, faith and self-reliance','draft',2, now() - interval '1 day',NULL,NULL),

@@ -4,11 +4,12 @@
     <section class="hero">
         <div class="container">
             <p class="eyebrow">University project board</p>
-            <h1>Real problems your students can solve.</h1>
-            <p class="lead">Each project is funded and comes from SRCA's work on the ground. Funding is released by milestone, after a short progress report.</p>
+            <h1><%= pageCopy.headline %></h1>
+            <p class="lead"><%= pageCopy.intro %></p>
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <section class="section tint">
         <div class="container">
             <% if (problems.length) { %>

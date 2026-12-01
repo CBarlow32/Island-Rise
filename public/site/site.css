@@ -298,6 +298,11 @@ tbody tr { border-top: 1px solid var(--rule); }
 .inquiry-form button { align-self: flex-start; font: inherit; font-weight: 700; cursor: pointer; padding: 14px 28px; }
 .form-note { margin: -8px 0 0; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.managed-content { max-width: 900px; }
+.managed-paragraph { white-space: pre-line; }
+.preview-banner { margin: 0; padding: 12px 20px; background: #ffe4a0; color: #251c0c; text-align: center; }
+.preview-banner a { color: #15294b; text-decoration: underline; }
+.preview-disabled { border: 0; padding: 0; margin: 0; min-width: 0; }
 
 /* ---------- Footer ---------- */
 .site-footer { border-top: 1px solid var(--rule); padding: 40px 0; font-size: 0.94rem; color: var(--muted); }
