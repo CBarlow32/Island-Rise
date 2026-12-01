@@ -1,0 +1,27 @@
+{
+    "name": "SRCA Field App",
+    "short_name": "SRCA Field",
+    "description": "Offline field data collection for SRCA staff",
+    "id": "/field/",
+    "start_url": "/field/",
+    "scope": "/field/",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#f5f6f5",
+    "theme_color": "#234c3d",
+    "lang": "en",
+    "icons": [
+        {
+            "src": "/field/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/field/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}

@@ -8,6 +8,7 @@
     <title>New Field Entry</title>
 
     <link rel="stylesheet" href="/field/field.css">
+    <link rel="manifest" href="/field/manifest.json">
 </head>
 
 <body>
@@ -51,21 +52,17 @@
             </select>
 
             <label for="pillar">Pillar</label>
-            <select id="pillar" name="pillar" required>
-                <option value="">Select pillar</option>
-                <option value="education">Education</option>
-                <option value="basic-needs">Basic Human Needs</option>
-                <option value="job-creation">Job Creation</option>
-            </select>
+            <input type="text" id="pillar" readonly
+                placeholder="Automatically assigned">
 
             <label for="entry-type">Entry Type</label>
-            <select id="entry-type" name="entry_type" required>
-                <option value="">Select entry type</option>
-                <option value="visit">Project Visit</option>
-                <option value="people-served">People Served</option>
-                <option value="business-metrics">Business Metrics</option>
-                <option value="story">Story</option>
-            </select>
+                <select id="entry-type" name="entry_type" required>
+                    <option value="">Select entry type</option>
+                    <option value="visit">Project Visit</option>
+                    <option value="people_served">People Served</option>
+                    <option value="business_metrics">Business Metrics</option>
+                    <option value="story">Story</option>
+                </select>
 
             <label for="entry-date">Date</label>
             <input type="date" id="entry-date" name="entry_date" required>
@@ -80,11 +77,11 @@
 
             <label for="hours">Hours Worked</label>
             <input type="number" id="hours"
-                   name="hours" min="0" step="0.5">
+                   name="hours_worked" min="0" step="0.5">
 
             <label for="revenue">Monthly Revenue (SBD)</label>
             <input type="number" id="revenue"
-                   name="revenue" min="0" step="0.01">
+                   name="monthly_revenue" min="0" step="0.01">
 
             <label>GPS Location</label>
 
@@ -97,28 +94,44 @@
             <input type="hidden" id="latitude" name="latitude">
             <input type="hidden" id="longitude" name="longitude">
 
-            <label for="photos">Photos</label>
+           <label for="photos">Photos</label>
             <input type="file" id="photos" name="photos"
-                   accept="image/*" multiple>
+                accept="image/*" multiple>
+            <button type="button" id="remove-photos"
+                class="btn secondary" hidden>
+                    Remove Photos
+            </button>
 
-            <label class="checkbox-label">
-                <input type="checkbox" id="consent" name="consent">
-                Consent has been obtained for all people shown.
-            </label>
+            <p id="photo-status" role="status">
+                Photos are automatically compressed to save mobile data.
+            </p>
 
-            <label for="consent-name">Consent given by</label>
-            <input type="text" id="consent-name" name="consent_name">
+            <div id="photo-details"></div>
 
+            <div id="consent-section" hidden>
+
+                <h3>Consent Information</h3>
+
+                <label class="checkbox-label">
+                    <input type="checkbox" id="consent" name="consent">
+                    Consent has been obtained for everyone shown or described.
+                </label>
+
+                <div id="consent-people"></div>
+
+                <button type="button" id="add-person" class="btn secondary">
+                    + Add Person
+                </button>
+
+            </div>
             <label for="notes">Notes</label>
-            <textarea id="notes" name="notes" rows="4"></textarea>
+            <textarea id="notes" name="note" rows="4"></textarea>
 
-            <button type="submit" class="btn primary" disabled>
+            <button type="submit" id="save-button" class="btn primary">
                 Save Entry
             </button>
 
-            <p id="save-status" role="status">
-                Offline saving will be enabled in the next step.
-            </p>
+            <p id="save-status" role="status"></p>
 
         </form>
 
