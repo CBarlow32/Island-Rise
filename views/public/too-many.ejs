@@ -1,0 +1,18 @@
+<%- include("partials/header") %>
+<%# Shown when the inquiry form is sent too often (routes/public.js, rate limits). %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container" style="max-width: 760px">
+            <p class="eyebrow">Please wait a moment</p>
+            <h1>We've already received your messages.</h1>
+            <p class="lead">To protect our small team from spam, the form only accepts a few messages at a time. <% if (retryMinutes) { %>Please try again in about <%= retryMinutes %> <%= retryMinutes === 1 ? "minute" : "minutes" %>, or<% } else { %>Please try again later, or<% } %> email <a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a> directly.</p>
+            <div class="actions">
+                <a class="btn btn-navy" href="/">Back to home</a>
+                <a class="btn btn-outline" href="/our-work">See our work</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>
