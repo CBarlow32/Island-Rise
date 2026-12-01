@@ -29,6 +29,19 @@
         </div>
     </section>
 
+    <% if (pillar.goals && pillar.goals.length) { %>
+    <section class="section tint" aria-labelledby="goals-heading">
+        <div class="container">
+            <h2 id="goals-heading">Our goals</h2>
+            <ol class="goals">
+                <% pillar.goals.forEach((g) => { %>
+                <li><%= g %></li>
+                <% }) %>
+            </ol>
+        </div>
+    </section>
+    <% } %>
+
     <% if (projects.length) { %>
     <section class="section">
         <div class="container">

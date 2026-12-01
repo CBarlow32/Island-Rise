@@ -31,8 +31,12 @@ function mediaUrl(storageKey) {
 }
 
 // ---------------------------------------------------------------------
-// Fixed page copy for each pillar (wording, photos). Numbers come from the DB.
+// Fixed page copy for each pillar (wording, photos, goals). Numbers come from the DB.
 // Keyed by srca.pillar.slug.
+// Goals (brief: "one page per pillar with goals, ...") are worded from SRCA's own
+// material: the project and program descriptions in the database, the Company
+// Profile, and the "job first, then a business" model. No targets are invented;
+// add numbers here only once SRCA sets them.
 // ---------------------------------------------------------------------
 const PILLAR_COPY = {
     "education": {
@@ -40,21 +44,36 @@ const PILLAR_COPY = {
         summary: "School fees from nursery through Form 7, uniforms, books, and mentoring.",
         photo: "/site/img/photos/education.webp",
         photoAlt: "Students in green school uniforms gathered outside their school with visitors",
-        resultLabel: "children and youth reached through approved education reports"
+        resultLabel: "children and youth reached through approved education reports",
+        goals: [
+            "Pay tuition from nursery to Form 7 so children in need can stay in school.",
+            "Provide uniforms, books, and supplies to families in genuine need, especially those with no income."
+        ]
     },
     "basic-needs": {
         title: "Basic human needs",
         summary: "Clean water at home, cyclone-ready shelter, and food for families with no other support.",
         photo: "/site/img/photos/water-tank.webp",
         photoAlt: "A new 5,000-litre water tank on a concrete block base, surrounded by banana trees",
-        resultLabel: "people reached through approved water and shelter reports"
+        resultLabel: "people reached through approved water and shelter reports",
+        goals: [
+            "Build WASH stations at members' homes: a water tank, toilet, shower, and washing sink.",
+            "Repair and reinforce homes against natural disasters for widows, the elderly, and single parents.",
+            "Give monthly food support to widows and single mothers.",
+            "Bring aid during emergencies and disasters, where local Church leaders identify urgent needs."
+        ]
     },
     "job-creation": {
         title: "Job creation",
         summary: "Local businesses that hire first-time workers and grow toward running on their own.",
         photo: "/site/img/photos/local-crew.webp",
         photoAlt: "A local building crew in work shirts beside a newly built washroom and water tank",
-        resultLabel: "approved reports from SRCA businesses"
+        resultLabel: "approved reports from SRCA businesses",
+        goals: [
+            "A job first, then a business: start businesses and hire locally, so people learn to hold a job before running their own.",
+            "Help each business cover its own costs, then grow toward local ownership.",
+            "Teach small business classes for members preparing to work in, and later run, small businesses."
+        ]
     }
 };
 
