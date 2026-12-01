@@ -81,7 +81,7 @@ async function run(options = {}) {
     const md = [];
     md.push("# AI triage accuracy test", "");
     md.push(`- **Date:** ${when}`);
-    md.push(`- **Model:** ${MODEL} (temperature 0)`);
+    md.push(`- **Model:** ${MODEL}`);
     md.push(`- **Inquiries tested:** ${s.total} (${s.total - s.spamTotal} real, ${s.spamTotal} spam)${s.failed ? `, ${s.failed} failed to get an answer` : ""}`);
     md.push("- **Answer key:** `srca.ai_eval_label`, written by the team before the test; the model never sees it.");
     md.push(`- **Spam rule:** flagged when spam_score is ${SPAM_THRESHOLD} or higher.`, "");
