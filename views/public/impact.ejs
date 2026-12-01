@@ -1,73 +1,58 @@
 <%- include("partials/header") %>
-<%
-    const colors = { "Education": "#E3A833", "Clean water and shelter": "#7FC3E8", "Job creation": "#8FD19E" };
-    const pillarNames = [...new Set(places.map((p) => p.pillar_name))];
-%>
 
 <main id="main">
     <section class="hero">
         <div class="container">
             <p class="eyebrow">Impact map</p>
             <h1>Where the work happens.</h1>
-            <p class="lead">Every pin is an approved field report. Locations are rounded to about a kilometre, so exact family homes are never shown.</p>
+            <p class="lead">Explore projects and businesses with approved field reports across the Solomon Islands.</p>
+            <p>To protect families, pins represent a province or area, not an individual project or home.</p>
+            <a href="#locations">Skip the map and explore the locations</a>
         </div>
     </section>
 
-    <section class="section-sm dark">
+    <section class="section-sm tint" aria-labelledby="map-heading">
         <div class="container">
-            <%# Simple dot map drawn in SVG: no map library or tile downloads, so it works on slow connections. %>
-            <svg class="impact-map" viewBox="0 0 700 450" role="img" aria-labelledby="map-title map-desc">
-                <title id="map-title">Map of approved project locations in the Solomon Islands</title>
-                <desc id="map-desc"><%= places.length %> locations. The same locations are listed in the table below the map.</desc>
-                <rect width="700" height="450" fill="#0E1D36" rx="12"/>
-                <g fill="#24406E" stroke="#3A5A8C" stroke-width="1" aria-hidden="true">
-                    <%# Rough island shapes positioned on the same longitude/latitude box as the pins %>
-                    <ellipse cx="80" cy="60" rx="70" ry="16" transform="rotate(32 80 60)"/>
-                    <ellipse cx="205" cy="150" rx="95" ry="20" transform="rotate(30 205 150)"/>
-                    <ellipse cx="420" cy="200" rx="80" ry="18" transform="rotate(38 420 200)"/>
-                    <ellipse cx="135" cy="150" rx="40" ry="16" transform="rotate(20 135 150)"/>
-                    <ellipse cx="385" cy="290" rx="95" ry="28" transform="rotate(18 385 290)"/>
-                    <ellipse cx="555" cy="365" rx="70" ry="16" transform="rotate(28 555 365)"/>
-                </g>
-                <% places.forEach((p) => { %>
-                <circle cx="<%= p.x %>" cy="<%= p.y %>" r="7" fill="<%= colors[p.pillar_name] || '#E3A833' %>" stroke="#fff" stroke-width="1.5">
-                    <title><%= p.place_name %> (<%= p.pillar_name %>)</title>
-                </circle>
-                <% }) %>
-            </svg>
-            <ul class="map-legend">
-                <% pillarNames.forEach((name) => { %>
-                <li><span class="dot" style="background: <%= colors[name] || '#E3A833' %>"></span><%= name %></li>
-                <% }) %>
-            </ul>
+            <h2 id="map-heading">Explore the map</h2>
+            <p>Select a pin to see the projects and businesses in its area. Nearby areas share a pin at wider zoom levels, or you can zoom in to separate them. Full details are also listed below.</p>
+            <div id="impact-map" class="impact-map" aria-label="Map of areas with approved field reports" aria-describedby="map-status"></div>
+            <p id="map-status" class="small" role="status">The map needs JavaScript and an internet connection. All locations and details are listed below.</p>
+            <p class="small"><a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a></p>
         </div>
     </section>
 
-    <section class="section">
+    <section class="section" id="locations" aria-labelledby="locations-heading">
         <div class="container">
-            <h2>Locations</h2>
-            <% if (places.length) { %>
-            <div class="table-wrap">
-                <table>
-                    <thead><tr><th scope="col">Place</th><th scope="col">Area of work</th><th scope="col">Approved reports</th><th scope="col">Latest</th><th scope="col">Map</th></tr></thead>
-                    <tbody>
-                        <% places.forEach((p) => { %>
-                        <tr>
-                            <td><%= p.place_name %></td>
-                            <td class="muted"><%= p.pillar_name %></td>
-                            <td><%= p.visits %></td>
-                            <td><%= formatMonthYear(p.last_visit) %></td>
-                            <td><a href="https://www.openstreetmap.org/?mlat=<%= p.lat %>&amp;mlon=<%= p.lng %>#map=11/<%= p.lat %>/<%= p.lng %>" rel="noopener">Open<span class="sr-only"> <%= p.place_name %> in OpenStreetMap</span></a></td>
-                        </tr>
+            <h2 id="locations-heading">Projects and businesses by area</h2>
+            <% if (areas.length) { %>
+                <% areas.forEach((area, index) => { %>
+                <section class="impact-area" id="area-<%= index %>" tabindex="-1" data-impact-area data-name="<%= area.name %>" data-lat="<%= area.coordinates ? area.coordinates[0] : '' %>" data-lng="<%= area.coordinates ? area.coordinates[1] : '' %>" data-count="<%= area.programs.length %>">
+                    <h3><%= area.name %></h3>
+                    <% if (!area.coordinates) { %><p class="muted">This area is listed here while its map location is being prepared.</p><% } %>
+                    <div class="impact-cards">
+                        <% area.programs.forEach((program) => { %>
+                        <article class="impact-card">
+                            <% if (program.photo) { %>
+                            <img src="<%= program.photo.url %>" alt="<%= program.photo.alt %>" loading="lazy" decoding="async">
+                            <% } else { %>
+                            <p class="impact-photo-unavailable">Photo not available.</p>
+                            <% } %>
+                            <div class="impact-card-content">
+                                <p class="impact-card-label"><%= program.type %> · <%= program.pillar %></p>
+                                <h4><%= program.name %></h4>
+                                <% if (program.description) { %><p><%= program.description %></p><% } %>
+                                <p class="small muted"><%= program.visits %> approved <%= program.visits === 1 ? 'report' : 'reports' %><% if (program.lastVisit) { %> · Latest: <%= formatMonthYear(program.lastVisit) %><% } %></p>
+                            </div>
+                        </article>
                         <% }) %>
-                    </tbody>
-                </table>
-            </div>
+                    </div>
+                </section>
+                <% }) %>
             <% } else { %>
-            <p class="muted">Locations appear here once field reports are approved.</p>
+                <p>Projects and businesses appear here once field reports are approved.</p>
             <% } %>
         </div>
     </section>
 </main>
 
-<%- include("partials/footer") %>
+<%- include("partials/footer", { scripts: ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "/site/js/impact-map.js"] }) %>

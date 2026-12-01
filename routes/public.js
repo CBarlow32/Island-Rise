@@ -9,6 +9,7 @@
 
 const express = require("express");
 const db = require("../db");
+const { triageInBackground } = require("../services/ai-triage");
 
 const router = express.Router();
 
@@ -43,8 +44,8 @@ const PILLAR_COPY = {
     "basic-needs": {
         title: "Basic human needs",
         summary: "Clean water at home, cyclone-ready shelter, and food for families with no other support.",
-        photo: "/site/img/photos/wash-station.webp",
-        photoAlt: "Three people beside a new water tank and concrete washing sink at a family home",
+        photo: "/site/img/photos/water-tank.webp",
+        photoAlt: "A new 5,000-litre water tank on a concrete block base, surrounded by banana trees",
         resultLabel: "people reached through approved water and shelter reports"
     },
     "job-creation": {
@@ -337,40 +338,95 @@ router.get("/businesses", page(async (req, res) => {
 
 // ---------------------------------------------------------------------
 // Impact map
-// Locations are rounded to about 1 km so exact family homes are never shown.
+// Pins mark a PROVINCE, never a project site or a home: each area uses the
+// fixed point below, not field GPS. views/public/impact.ejs lists the areas
+// and public/site/js/impact-map.js draws the pins (Leaflet + OpenStreetMap).
 // ---------------------------------------------------------------------
+
+// Approximate centre of each province (fixed public geography, not field data).
+// An area missing here is still listed, just without a pin.
+const AREA_POINTS = {
+    "Honiara": [-9.43, 159.95],
+    "Guadalcanal": [-9.62, 160.18],
+    "Central": [-9.05, 160.12],
+    "Malaita": [-9.0, 160.95],
+    "Makira-Ulawa": [-10.55, 161.85],
+    "Western": [-8.1, 157.2],
+    "Isabel": [-8.1, 159.3],
+    "Choiseul": [-7.05, 157.0],
+    "Temotu": [-10.7, 165.85],
+    "Rennell and Bellona": [-11.65, 160.25]
+};
+
 router.get("/impact", page(async (req, res) => {
-    const rows = await safe(
-        db("srca.v_impact_map")
-            .select("place_name", "pillar_name")
-            .select(db.raw("ROUND(AVG(latitude)::numeric, 2) AS lat"))
-            .select(db.raw("ROUND(AVG(longitude)::numeric, 2) AS lng"))
-            .count("entry_id as visits")
-            .max("entry_date as last_visit")
-            .groupBy("place_name", "pillar_name")
-            .orderBy("pillar_name")
-            .orderBy("place_name"),
-        []
+    // Every public project and open business with at least one APPROVED field report
+    const result = await safe(
+        db.raw(`
+            SELECT 'project' AS kind, p.project_id AS id, p.project_name AS name, p.description,
+                   prog.program_name AS type, pl.pillar_name AS pillar, pr.province_name AS area,
+                   COUNT(fe.entry_id)::int AS visits, MAX(fe.entry_date) AS last_visit
+            FROM srca.project p
+            JOIN srca.program prog ON prog.program_id = p.program_id
+            JOIN srca.pillar pl    ON pl.pillar_id = p.pillar_id
+            JOIN srca.province pr  ON pr.province_id = p.province_id
+            JOIN srca.field_entry fe ON fe.project_id = p.project_id AND fe.review_status = 'approved'
+            WHERE p.is_public
+            GROUP BY p.project_id, prog.program_name, pl.pillar_name, pr.province_name
+            UNION ALL
+            SELECT 'business', b.business_id, b.business_name, b.description,
+                   'Business', pl.pillar_name, pr.province_name,
+                   COUNT(fe.entry_id)::int, MAX(fe.entry_date)
+            FROM srca.business b
+            JOIN srca.pillar pl   ON pl.pillar_id = b.pillar_id
+            JOIN srca.province pr ON pr.province_id = b.province_id
+            JOIN srca.field_entry fe ON fe.business_id = b.business_id AND fe.review_status = 'approved'
+            WHERE b.status <> 'closed'
+            GROUP BY b.business_id, pl.pillar_name, pr.province_name
+            ORDER BY area, name
+        `),
+        { rows: [] }
     );
 
-    // Place each point on the simple SVG map (bounding box around the Solomon Islands)
-    const box = { west: 155.5, east: 162.5, north: -6.5, south: -11.0 };
-    const places = rows.map((r) => {
-        const lat = Number(r.lat);
-        const lng = Number(r.lng);
-        return {
-            place_name: r.place_name,
-            pillar_name: r.pillar_name,
-            visits: Number(r.visits) || 0,
-            last_visit: r.last_visit,
-            lat,
-            lng,
-            x: Math.round(((lng - box.west) / (box.east - box.west)) * 700),
-            y: Math.round(((box.north - lat) / (box.north - box.south)) * 450)
-        };
+    // One consented, public photo per project/business (only when S3 is configured)
+    const photoRows = MEDIA_BASE_URL
+        ? await safe(
+            db("srca.v_public_photos as ph")
+                .leftJoin("srca.field_entry as fe", "fe.entry_id", "ph.entry_id")
+                .select(
+                    db.raw("COALESCE(ph.project_id, fe.project_id) AS project_id"),
+                    db.raw("COALESCE(ph.business_id, fe.business_id) AS business_id"),
+                    "ph.storage_key", "ph.alt_text"
+                )
+                .orderBy("ph.uploaded_at", "desc"),
+            []
+        )
+        : [];
+    const photoFor = {};
+    photoRows.forEach((ph) => {
+        const key = ph.project_id ? "project:" + ph.project_id : ph.business_id ? "business:" + ph.business_id : null;
+        if (key && !photoFor[key]) photoFor[key] = { url: mediaUrl(ph.storage_key), alt: ph.alt_text };
     });
 
-    await renderPage(req, res, "impact", { title: "Impact map", places });
+    // Group into areas, in the shape impact.ejs expects:
+    // { name, coordinates: [lat, lng] | null, programs: [{ type, pillar, name, description, visits, lastVisit, photo }] }
+    const byArea = new Map();
+    result.rows.forEach((r) => {
+        if (!byArea.has(r.area)) {
+            byArea.set(r.area, { name: r.area, coordinates: AREA_POINTS[r.area] || null, programs: [] });
+        }
+        byArea.get(r.area).programs.push({
+            type: r.type,
+            pillar: r.pillar,
+            name: r.name,
+            description: r.description,
+            visits: Number(r.visits) || 0,
+            lastVisit: r.last_visit,
+            photo: photoFor[r.kind + ":" + r.id] || null
+        });
+    });
+    const areas = [...byArea.values()];
+
+    await renderPage(req, res, "impact", { title: "Impact map", areas });
 }));
 
 // ---------------------------------------------------------------------
@@ -394,6 +450,7 @@ router.get("/university-projects", page(async (req, res) => {
 
 // Currency converter on Get involved: USD -> Solomon dollars (external API)
 const { getUsdToSbd } = require("../services/exchange-rate");
+const { COMMON_COUNTRIES, OTHER_COUNTRIES, ALL_COUNTRIES, US_STATES } = require("../data/places");
 
 // Builds what the converter box shows. "usd" comes from ?usd= so the
 // converter also works with JavaScript turned off.
@@ -424,7 +481,9 @@ async function formOptions() {
         types: types.map((t) => ({ ...t, label: TYPE_LABELS[t.type_name] || t.type_name })),
         ranges,
         pillars: pillarRows,
-        supports
+        supports,
+        countries: { common: COMMON_COUNTRIES, other: OTHER_COUNTRIES, all: ALL_COUNTRIES },
+        usStates: US_STATES
     };
 }
 
@@ -437,7 +496,13 @@ function clean(value, max) {
     return String(value == null ? "" : value).trim().slice(0, max);
 }
 
-// Server-side validation. Returns { values, errors }.
+// Inquiry types that are an organization, not an individual. For these the
+// brief requires "Organization and role" ("If not an individual").
+const ORG_TYPES = ["funder", "university", "business"];
+
+// Server-side validation. Returns { values, errors, type }.
+// Errors are added in the same order as the fields on the form, so the
+// "Please fix" summary at the top reads top to bottom.
 function validateInquiry(body, options) {
     const errors = {};
     const values = {
@@ -449,6 +514,7 @@ function validateInquiry(body, options) {
         organization: clean(body.organization, 150),
         org_role: clean(body.org_role, 100),
         country: clean(body.country, 60),
+        state_us: clean(body.state_us, 60),
         state_region: clean(body.state_region, 60),
         giving_range_id: clean(body.giving_range_id, 6),
         university_program: clean(body.university_program, 150),
@@ -461,14 +527,10 @@ function validateInquiry(body, options) {
     };
 
     const type = options.types.find((t) => t.type_name === values.inquiry_type);
-    if (!type) errors.inquiry_type = "Choose who you are.";
-    if (!values.first_name) errors.first_name = "Enter your first name.";
-    if (!values.last_name) errors.last_name = "Enter your last name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = "Enter a valid email address, like name@example.com.";
-    if (values.phone && !/^[0-9+()\-.\s]{6,30}$/.test(values.phone)) errors.phone = "Use only numbers, spaces, and + ( ) - in the phone number.";
-    if (!values.country) errors.country = "Enter your country.";
-    if (values.message.length < 10) errors.message = "Tell us a little more (at least 10 characters).";
-    if (!values.consent_to_contact) errors.consent_to_contact = "Please agree so we can reply to you.";
+    const isOrg = type && ORG_TYPES.includes(type.type_name);
+    const isUniversity = type && type.type_name === "university";
+    const isGiver = type && (type.type_name === "donor" || type.type_name === "funder");
+    const isUS = values.country === "United States";
 
     // Only accept ids that exist in the lookup tables
     const pillarIds = new Set(options.pillars.map((p) => p.pillar_id));
@@ -476,11 +538,27 @@ function validateInquiry(body, options) {
     values.pillars = [...new Set(values.pillars.filter((id) => pillarIds.has(id)))];
     values.supports = [...new Set(values.supports.filter((id) => supportIds.has(id)))];
 
+    if (!type) errors.inquiry_type = "Choose who you are.";
+    if (!values.first_name) errors.first_name = "Enter your first name.";
+    if (!values.last_name) errors.last_name = "Enter your last name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) errors.email = "Enter a valid email address, like name@example.com.";
+    if (values.phone && !/^[0-9+()\-.\s]{6,30}$/.test(values.phone)) errors.phone = "Use only numbers, spaces, and + ( ) - in the phone number.";
+    if (isOrg && !values.organization) errors.organization = "Enter the name of your organization.";
+    if (!options.countries.all.includes(values.country)) errors.country = "Choose your country.";
+    if (isUS && !options.usStates.includes(values.state_us)) errors.state_us = "Choose your state.";
+    if (isUniversity && !values.university_program) errors.university_program = "Enter your university and program.";
+    if (!values.pillars.length) errors.pillars = "Choose at least one area of our work.";
+    if (!values.supports.length) errors.supports = "Choose at least one way you'd like to help.";
+    if (values.message.length < 10) errors.message = "Tell us a little more (at least 10 characters).";
+    if (!values.consent_to_contact) errors.consent_to_contact = "Please agree so we can reply to you.";
+
+    // One state/region column in the database: the US dropdown for the US, the text box otherwise
+    values.state_region = isUS ? values.state_us : values.state_region;
+
     // Giving range only for donors and funders; program only for universities
-    const isGiver = type && (type.type_name === "donor" || type.type_name === "funder");
     const range = options.ranges.find((r) => String(r.giving_range_id) === values.giving_range_id);
     values.giving_range_id = isGiver && range ? range.giving_range_id : null;
-    if (!(type && type.type_name === "university")) values.university_program = "";
+    if (!isUniversity) values.university_program = "";
 
     // Only keep same-site paths as the source page
     if (!values.source_page.startsWith("/") || values.source_page.startsWith("//")) values.source_page = "/get-involved";
@@ -610,13 +688,23 @@ async function handleInquiry(req, res, view) {
         });
     }
 
-    await saveInquiry(values, type);
+    const inquiryId = await saveInquiry(values, type);
+    // AI triage runs after the visitor is redirected, so a slow or unavailable
+    // AI service never delays or breaks the form (see services/ai-triage.js)
+    triageInBackground(inquiryId);
     // Redirect after a successful POST so refreshing doesn't submit twice
     res.redirect(303, "/get-involved/thank-you");
 }
 
 router.post("/get-involved", page((req, res) => handleInquiry(req, res, "get-involved")));
 router.post("/contact", page((req, res) => handleInquiry(req, res, "contact")));
+
+// ---------------------------------------------------------------------
+// Privacy policy (static page; keep views/public/privacy.ejs in step with the forms)
+// ---------------------------------------------------------------------
+router.get("/privacy", page(async (req, res) => {
+    await renderPage(req, res, "privacy", { title: "Privacy policy" });
+}));
 
 router.get("/get-involved/thank-you", page(async (req, res) => {
     await renderPage(req, res, "thank-you", { title: "Thank you" });

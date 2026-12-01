@@ -3,21 +3,43 @@
     var form = document.querySelector(".inquiry-form");
     if (!form) return;
 
-    // Show "Giving range" only for donors/funders and "University" only for universities.
     var typeSelect = form.querySelector("[name=inquiry_type]");
+    var countrySelect = form.querySelector("[name=country]");
     var optional = form.querySelectorAll("[data-show-for]");
+    var orgHint = form.querySelector("[data-org-hint]");
+    var usState = form.querySelector("[data-country-us]");
+    var otherRegion = form.querySelector("[data-country-other]");
 
-    function update() {
+    // Organizations must name themselves (the server checks this too)
+    var ORG_TYPES = ["funder", "university", "business"];
+
+    // Show "Giving range" only for donors/funders and "University" only for universities,
+    // and say whether Organization is needed for the "I am" choice.
+    function updateType() {
         var type = typeSelect.value;
         optional.forEach(function (el) {
             var show = el.getAttribute("data-show-for").split(" ").indexOf(type) !== -1;
             el.hidden = !show;
         });
+        if (orgHint) {
+            orgHint.textContent = ORG_TYPES.indexOf(type) !== -1 ? "" : type ? "(optional)" : "(not needed for individuals)";
+        }
+    }
+
+    // US visitors pick a state from the list; everyone else types a region.
+    function updateCountry() {
+        var isUS = countrySelect.value === "United States";
+        if (usState) usState.hidden = !isUS;
+        if (otherRegion) otherRegion.hidden = isUS;
     }
 
     if (typeSelect) {
-        typeSelect.addEventListener("change", update);
-        update();
+        typeSelect.addEventListener("change", updateType);
+        updateType();
+    }
+    if (countrySelect) {
+        countrySelect.addEventListener("change", updateCountry);
+        updateCountry();
     }
 
     // After a failed submit, move focus to the error summary so screen readers announce it.
