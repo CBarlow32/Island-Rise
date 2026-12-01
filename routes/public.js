@@ -677,6 +677,13 @@ async function handleInquiry(req, res, view) {
 router.post("/get-involved", page((req, res) => handleInquiry(req, res, "get-involved")));
 router.post("/contact", page((req, res) => handleInquiry(req, res, "contact")));
 
+// ---------------------------------------------------------------------
+// Privacy policy (static page; keep views/public/privacy.ejs in step with the forms)
+// ---------------------------------------------------------------------
+router.get("/privacy", page(async (req, res) => {
+    await renderPage(req, res, "privacy", { title: "Privacy policy" });
+}));
+
 router.get("/get-involved/thank-you", page(async (req, res) => {
     await renderPage(req, res, "thank-you", { title: "Thank you" });
 }));
