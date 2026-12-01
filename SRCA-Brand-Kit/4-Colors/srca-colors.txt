@@ -1,0 +1,11 @@
+Solomon Rise & Care brand colors
+
+Navy        HEX #15294B  RGB 21,41,75  Primary: headings, logo, header bars
+Gold        HEX #E3A833  RGB 227,168,51  Accent: the sun, highlights on navy. Never text on light backgrounds.
+Green       HEX #2E7A4A  RGB 46,122,74  Buttons and calls to action, with white text
+Cream       HEX #F5F1E7  RGB 245,241,231  Page background
+Paper       HEX #FFFDF8  RGB 255,253,248  Cards and form fields
+Ink         HEX #1D2433  RGB 29,36,51  Body text
+Slate       HEX #55606F  RGB 85,96,111  Captions and secondary text
+Green dark  HEX #256B3F  RGB 37,107,63  Links and labels on light backgrounds
+Gold dark   HEX #8A5B00  RGB 138,91,0  Gold-toned text on light backgrounds
