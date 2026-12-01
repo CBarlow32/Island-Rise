@@ -44,8 +44,8 @@ const PILLAR_COPY = {
     "basic-needs": {
         title: "Basic human needs",
         summary: "Clean water at home, cyclone-ready shelter, and food for families with no other support.",
-        photo: "/site/img/photos/wash-station.webp",
-        photoAlt: "Three people beside a new water tank and concrete washing sink at a family home",
+        photo: "/site/img/photos/water-tank.webp",
+        photoAlt: "A new 5,000-litre water tank on a concrete block base, surrounded by banana trees",
         resultLabel: "people reached through approved water and shelter reports"
     },
     "job-creation": {
