@@ -1,0 +1,134 @@
+<%- include("partials/header") %>
+
+<main id="main">
+
+    <section class="hero">
+        <div class="container split">
+            <div class="grow">
+                <p class="eyebrow">About SRCA</p>
+                <h1>Who started SRCA, and who pays for it.</h1>
+                <p class="lead">Corey and Janis Lindley founded Solomon Rise &amp; Care Association with the support of local Solomon Islander citizens, after living in the Solomon Islands on an 18-month mission for the Church of Jesus Christ of Latter-day Saints. They continue to fund it.</p>
+            </div>
+            <dl class="side facts">
+                <div><dt>Founded</dt><dd>2025</dd></div>
+                <div><dt>Founders</dt><dd>Corey &amp; Janis Lindley</dd></div>
+                <div><dt>Funded by</dt><dd>Mainly the Lindley Family</dd></div>
+                <div><dt>Employed in SRCA businesses</dt><dd><%= Number(employees || 0).toLocaleString("en-US") %></dd></div>
+                <div><dt>Type</dt><dd>Non-profit charitable association</dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <section class="section" style="padding-top: 0">
+        <div class="container">
+            <div class="divider split" style="margin-bottom: 40px; gap: 24px 48px">
+                <div class="side">
+                    <p class="eyebrow">Our vision</p>
+                    <p class="tagline">Rising Together, Caring Forever</p>
+                </div>
+                <p class="grow lead" style="margin: 0">To uplift families in the Solomon Islands by bridging the gap between need and opportunity, empowering lives of dignity, faith, and self-reliance.</p>
+            </div>
+            <h2 style="font-size: 1.4rem">Core values</h2>
+            <ul class="values">
+                <li><h3>Faith in Action</h3><p>Every effort is rooted in gospel-centred service.</p></li>
+                <li><h3>Compassion</h3><p>We listen with empathy and act with respect.</p></li>
+                <li><h3>Integrity</h3><p>Honesty and accountability guide all decisions.</p></li>
+                <li><h3>Self-Reliance</h3><p>We build capacity for families to sustain their own progress.</p></li>
+                <li><h3>Family-Centred Support</h3><p>Strong families are the foundation of strong communities.</p></li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="section tint">
+        <div class="container split center">
+            <div class="side">
+                <p class="eyebrow">Who we serve</p>
+                <h2>Families in genuine need</h2>
+                <p class="muted">Widows, elderly people, single parents, and families with disabilities. Local Church leaders, Relief Society sisters, and ministering assignments help us find the families who need help most.</p>
+            </div>
+            <div class="grow photo-pair">
+                <img src="/site/img/photos/community-member.webp" alt="A smiling woman standing beside a flowering hedge" width="560" height="700" loading="lazy" decoding="async">
+                <img src="/site/img/photos/family.webp" alt="A young girl holding a sleeping baby outside her home" width="560" height="700" loading="lazy" decoding="async">
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container">
+            <h2>The founders</h2>
+            <div class="cards">
+                <article class="card outline founder">
+                    <div class="avatar" role="img" aria-label="Photo placeholder: Corey Lindley"></div>
+                    <div class="founder-text">
+                        <h3>Corey Lindley</h3>
+                        <p>Co-founder · Built and scaled multiple billion-dollar wellness businesses</p>
+                        <ul>
+                            <li>CFO, Nu Skin Enterprises (NYSE: NUS)</li>
+                            <li>CFO, then CEO, doTERRA International</li>
+                        </ul>
+                    </div>
+                </article>
+                <article class="card outline founder">
+                    <div class="avatar" role="img" aria-label="Photo placeholder: Janis Lindley"></div>
+                    <div class="founder-text">
+                        <h3>Janis Lindley</h3>
+                        <p>Co-founder · Founder and supporter of several charities</p>
+                        <ul>
+                            <li>Founder, Bridle Up Hope Mapleton, an equine therapy non-profit for girls and women built on The 7 Habits®</li>
+                        </ul>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container">
+            <p class="eyebrow">How SRCA got here</p>
+            <h2>From a mission to local jobs</h2>
+            <ol class="steps">
+                <li><p class="step-label">Step 1</p><h3>18-month mission</h3><p>Living in the Solomon Islands, the Lindleys saw the needs firsthand.</p></li>
+                <li><p class="step-label">Step 2</p><h3>600+ microloans</h3><p>Most borrowers had never held a job, and most businesses didn't last.</p></li>
+                <li><p class="step-label">Step 3</p><h3>A new model</h3><p>A job first, then a business. SRCA starts businesses and hires locally.</p></li>
+                <li class="now"><p class="step-label">Today</p><h3>Three areas of work</h3><p>Education, basic human needs, and job creation, with local businesses that hire first-time workers.</p></li>
+            </ol>
+        </div>
+    </section>
+
+    <%# Partners: organizations marked is_partner in the database %>
+    <% if (partners.length) { %>
+    <section class="section-sm tint">
+        <div class="container">
+            <h2 style="font-size: 1.4rem">Working alongside</h2>
+            <ul class="partner-list">
+                <% partners.forEach((p) => { %>
+                <li><%= p.org_name %></li>
+                <% }) %>
+            </ul>
+        </div>
+    </section>
+    <% } %>
+
+    <section class="section-sm dark">
+        <div class="container split center">
+            <div class="grow">
+                <h2>Why they fund it</h2>
+                <p style="margin: 0">Corey and Janis love the people of the Solomon Islands and know that God loves them too. They feel a deep sense of stewardship over the resources they have been blessed with, and are committed to using a portion of them to uplift communities there.</p>
+            </div>
+            <div class="side actions">
+                <a class="btn btn-gold" href="/accountability">See where the money goes</a>
+                <a class="btn btn-ghost" href="/get-involved">Get involved</a>
+            </div>
+        </div>
+    </section>
+
+    <section class="section-sm">
+        <div class="container split center" style="gap: 24px 48px">
+            <p class="side" style="margin: 0; font-size: 1.19rem; color: var(--green); font-weight: 700">Outside of SRCA</p>
+            <p class="grow muted" style="margin: 0">The Lindleys have 8 children and 31 grandchildren, and enjoy running, horse riding, golf, and spending time with their family.</p>
+        </div>
+    </section>
+
+</main>
+
+<%- include("partials/footer") %>

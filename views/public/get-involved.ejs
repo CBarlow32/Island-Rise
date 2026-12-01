@@ -1,0 +1,80 @@
+<%- include("partials/header") %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container">
+            <p class="eyebrow">Get involved</p>
+            <h1>Help families in the Solomon Islands rise.</h1>
+            <p class="lead">Choose the path that fits you. Every message goes to a real person, who replies within 5 business days.</p>
+        </div>
+    </section>
+
+    <section class="section-sm tint">
+        <div class="container">
+            <div class="cards path-cards">
+                <% Object.keys(paths).forEach((key) => { const p = paths[key]; %>
+                <article class="card<%= key === activePath ? ' path-active' : '' %>">
+                    <h2 class="card-title"><%= p.title %></h2>
+                    <p><%= p.text %></p>
+                    <% if (key === "university") { %>
+                    <a href="/university-projects"><strong>See the project board</strong></a>
+                    <% } else { %>
+                    <a href="/get-involved?type=<%= key %>#inquiry"><strong><%= p.cta %></strong></a>
+                    <% } %>
+                </article>
+                <% }) %>
+            </div>
+        </div>
+    </section>
+
+    <%# Currency converter: rate comes from an external API through the server (services/exchange-rate.js) %>
+    <% if (typeof converter !== "undefined" && converter) { %>
+    <link rel="stylesheet" href="/site/converter.css">
+    <section class="section-sm" id="converter" aria-labelledby="converter-title">
+        <div class="container split center">
+            <div class="side">
+                <p class="eyebrow">What your gift means</p>
+                <h2 id="converter-title">Your gift in Solomon dollars</h2>
+                <p class="muted">Most of what SRCA pays for, from school fees to water tanks, is priced in Solomon Islands dollars (SBD). See what a gift in US dollars is worth there.</p>
+            </div>
+            <form class="grow converter" method="get" action="/get-involved#converter" data-rate="<%= converter.rate %>">
+                <% if (values.inquiry_type) { %><input type="hidden" name="type" value="<%= values.inquiry_type %>"><% } %>
+                <label for="usd">Gift in US dollars</label>
+                <div class="converter-row">
+                    <span class="converter-prefix" aria-hidden="true">US$</span>
+                    <input id="usd" name="usd" type="number" min="1" max="1000000" step="any" inputmode="decimal" value="<%= converter.usd %>">
+                    <button class="btn btn-navy" type="submit">Convert</button>
+                </div>
+                <p class="converter-result" aria-live="polite">
+                    <span class="converter-sbd" data-field="sbd">SI$<%= converter.sbd.toLocaleString("en-US") %></span>
+                    <span class="muted">in Solomon Islands dollars</span>
+                </p>
+                <p class="muted small converter-note">
+                    1 US$ = <%= converter.rate.toFixed(2) %> SI$ · updated <%= formatDate(converter.updatedAt) %> ·
+                    <a href="https://www.exchangerate-api.com" rel="noopener">Rates By Exchange Rate API</a>.
+                    An estimate only: bank fees and the rate on the day you give will change the final amount.
+                </p>
+            </form>
+        </div>
+    </section>
+    <% } %>
+
+    <section class="section" id="inquiry">
+        <div class="container split">
+            <div class="side">
+                <h2>Send us a message</h2>
+                <p class="muted">Tell us a little about yourself and how you'd like to help. We use your details only to reply to you.</p>
+                <dl class="facts">
+                    <div><dt>Email</dt><dd><a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a></dd></div>
+                    <div><dt>Phone</dt><dd>+677 715 0132</dd></div>
+                    <div><dt>Office</dt><dd>Kukum Highway, Honiara</dd></div>
+                </dl>
+            </div>
+            <div class="grow">
+                <%- include("partials/inquiry-form", { action: "/get-involved#inquiry" }) %>
+            </div>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer", { scripts: ["/site/js/inquiry-form.js", "/site/js/converter.js"] }) %>

@@ -1,0 +1,48 @@
+<%- include("partials/header") %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container split">
+            <div class="grow">
+                <p class="eyebrow">Our businesses</p>
+                <h1>A job first, then a business.</h1>
+                <p class="lead">SRCA starts and runs local businesses that hire first-time workers. Each one aims to cover its own costs, then grow toward local ownership.</p>
+            </div>
+            <dl class="side facts">
+                <div><dt>Businesses</dt><dd><%= businesses.length %></dd></div>
+                <div><dt>People employed</dt><dd><%= businesses.reduce((s, b) => s + (b.employees || 0), 0).toLocaleString("en-US") %></dd></div>
+                <div><dt>Numbers from</dt><dd>Latest approved monthly report</dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <section class="section tint">
+        <div class="container">
+            <% if (businesses.length) { %>
+            <div class="cards">
+                <% businesses.forEach((b) => { %>
+                <article class="card">
+                    <%- include("partials/business-card", { b }) %>
+                    <% if (b.description) { %><p class="business-desc"><%= b.description %></p><% } %>
+                    <p class="muted small">Stage: <%= b.status.charAt(0).toUpperCase() + b.status.slice(1) %></p>
+                </article>
+                <% }) %>
+            </div>
+            <% } else { %>
+            <p class="muted">Business results will appear here once monthly reports are approved.</p>
+            <% } %>
+        </div>
+    </section>
+
+    <section class="section-sm">
+        <div class="container section-head" style="margin-bottom: 0; align-items: center">
+            <div>
+                <h2 style="font-size: 1.4rem; margin-bottom: 6px">Can your business help?</h2>
+                <p class="muted" style="margin: 0">Mentoring, expertise, and supplies make a real difference to a new local business.</p>
+            </div>
+            <a class="btn btn-navy" href="/get-involved?type=business">Start a business inquiry</a>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>
