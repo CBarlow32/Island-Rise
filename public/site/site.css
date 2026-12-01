@@ -215,11 +215,15 @@ thead tr { background: var(--cream); }
 tbody tr { border-top: 1px solid var(--rule); }
 
 /* ---------- About page ---------- */
-.founder { display: flex; flex-wrap: wrap; gap: 24px; }
-.avatar { flex: 0 0 120px; height: 120px; background: var(--cream); border-radius: 999px; }
-.founder-text { flex: 1 1 240px; }
-.founder-text ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
-.founder h3 { margin-bottom: 4px; }
+/* One card for both founders: shared photo on the left, two short bios on the right (stacks on phones) */
+.founders { display: flex; flex-wrap: wrap; gap: 32px 48px; align-items: center; }
+.founders-photo { margin: 0; flex: 1 1 280px; max-width: 420px; }
+.founders-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; background: var(--cream); }
+.founders-photo figcaption { margin-top: 10px; font-size: 0.875rem; color: var(--muted); }
+.founders-text { flex: 1 1 320px; display: flex; flex-direction: column; gap: 28px; }
+.founder-bio h3 { margin-bottom: 4px; }
+.founder-bio p { margin-bottom: 10px; }
+.founder-bio ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
 .tagline { font-family: var(--font-head); font-size: 1.75rem; font-weight: 700; color: var(--navy); letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
 .values { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 16px; }
 .values li { flex: 1 1 200px; border: 1px solid var(--rule); border-radius: 12px; padding: 20px; }
