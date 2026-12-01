@@ -9,6 +9,7 @@
 
 const express = require("express");
 const db = require("../db");
+const { triageInBackground } = require("../services/ai-triage");
 
 const router = express.Router();
 
@@ -337,64 +338,40 @@ router.get("/businesses", page(async (req, res) => {
 
 // ---------------------------------------------------------------------
 // Impact map
-// Fixed area points never use field-entry or program GPS coordinates.
+// Locations are rounded to about 1 km so exact family homes are never shown.
 // ---------------------------------------------------------------------
-const IMPACT_AREAS = {
-    "honiara": [-9.43, 159.96], "guadalcanal": [-9.65, 160.20],
-    "malaita": [-8.90, 161.00], "makira-ulawa": [-10.45, 161.90],
-    "western": [-8.20, 157.20], "choiseul": [-7.20, 157.00],
-    "isabel": [-8.05, 159.00], "central": [-9.08, 160.17],
-    "central islands": [-9.08, 160.17], "rennell and bellona": [-11.66, 160.20],
-    "rennell-bellona": [-11.66, 160.20], "temotu": [-10.72, 165.80]
-};
-
 router.get("/impact", page(async (req, res) => {
-    const rows = await db("srca.field_entry as fe")
-        .leftJoin("srca.project as p", "p.project_id", "fe.project_id")
-        .leftJoin("srca.business as b", "b.business_id", "fe.business_id")
-        .join("srca.province as pr", "pr.province_id", db.raw("COALESCE(p.province_id, b.province_id)"))
-        .join("srca.pillar as pl", "pl.pillar_id", db.raw("COALESCE(p.pillar_id, b.pillar_id)"))
-        .where("fe.review_status", "approved")
-        .where(function () { this.whereNull("fe.project_id").orWhere("p.is_public", true); })
-        .select("p.project_id", "b.business_id", "p.project_name", "b.business_name",
-            "p.description as project_description", "b.description as business_description",
-            "pr.province_name", "pl.pillar_name")
-        .count("fe.entry_id as visits")
-        .max("fe.entry_date as last_visit")
-        .groupBy("p.project_id", "b.business_id", "pr.province_name", "pl.pillar_name")
-        .orderBy("pr.province_name")
-        .orderByRaw("COALESCE(p.project_name, b.business_name)");
+    const rows = await safe(
+        db("srca.v_impact_map")
+            .select("place_name", "pillar_name")
+            .select(db.raw("ROUND(AVG(latitude)::numeric, 2) AS lat"))
+            .select(db.raw("ROUND(AVG(longitude)::numeric, 2) AS lng"))
+            .count("entry_id as visits")
+            .max("entry_date as last_visit")
+            .groupBy("place_name", "pillar_name")
+            .orderBy("pillar_name")
+            .orderBy("place_name"),
+        []
+    );
 
-    // This view requires an approved entry and active consent for every linked person.
-    const photos = MEDIA_BASE_URL ? await db("srca.v_public_photos as ph")
-        .join("srca.field_entry as fe", "fe.entry_id", "ph.entry_id")
-        .where("fe.review_status", "approved")
-        .select("fe.project_id", "fe.business_id", "ph.storage_key", "ph.alt_text")
-        .orderBy("ph.uploaded_at", "desc") : [];
-    const photosByProgram = new Map();
-    photos.forEach((photo) => {
-        const key = photo.project_id != null ? `project-${photo.project_id}` : `business-${photo.business_id}`;
-        if (!photosByProgram.has(key)) photosByProgram.set(key, { url: mediaUrl(photo.storage_key), alt: photo.alt_text });
+    // Place each point on the simple SVG map (bounding box around the Solomon Islands)
+    const box = { west: 155.5, east: 162.5, north: -6.5, south: -11.0 };
+    const places = rows.map((r) => {
+        const lat = Number(r.lat);
+        const lng = Number(r.lng);
+        return {
+            place_name: r.place_name,
+            pillar_name: r.pillar_name,
+            visits: Number(r.visits) || 0,
+            last_visit: r.last_visit,
+            lat,
+            lng,
+            x: Math.round(((lng - box.west) / (box.east - box.west)) * 700),
+            y: Math.round(((box.north - lat) / (box.north - box.south)) * 450)
+        };
     });
 
-    const areas = new Map();
-    rows.forEach((row) => {
-        const key = row.project_id != null ? `project-${row.project_id}` : `business-${row.business_id}`;
-        if (!areas.has(row.province_name)) areas.set(row.province_name, {
-            name: row.province_name,
-            coordinates: IMPACT_AREAS[row.province_name.trim().toLowerCase()] || null,
-            programs: []
-        });
-        areas.get(row.province_name).programs.push({
-            key, name: row.project_name || row.business_name,
-            type: row.project_id != null ? "Project" : "Business",
-            description: row.project_description || row.business_description,
-            pillar: row.pillar_name, visits: Number(row.visits),
-            lastVisit: row.last_visit, photo: photosByProgram.get(key)
-        });
-    });
-    await renderPage(req, res, "impact", { title: "Impact map", areas: [...areas.values()],
-        scripts: ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "/site/js/impact-map.js"] });
+    await renderPage(req, res, "impact", { title: "Impact map", places });
 }));
 
 // ---------------------------------------------------------------------
@@ -634,7 +611,10 @@ async function handleInquiry(req, res, view) {
         });
     }
 
-    await saveInquiry(values, type);
+    const inquiryId = await saveInquiry(values, type);
+    // AI triage runs after the visitor is redirected, so a slow or unavailable
+    // AI service never delays or breaks the form (see services/ai-triage.js)
+    triageInBackground(inquiryId);
     // Redirect after a successful POST so refreshing doesn't submit twice
     res.redirect(303, "/get-involved/thank-you");
 }
