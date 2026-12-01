@@ -10,6 +10,7 @@
 const express = require("express");
 const db = require("../db");
 const { triageInBackground } = require("../services/ai-triage");
+const { rateLimit } = require("express-rate-limit");
 
 const router = express.Router();
 
@@ -665,6 +666,47 @@ router.get("/contact", page(async (req, res) => {
     await renderPage(req, res, "contact", { title: "Contact", options, values, errors: {} });
 }));
 
+// ---------------------------------------------------------------------
+// Rate limits on the inquiry form (brief: "Spam protection and rate limiting")
+//  1. Per visitor (IP address): a few sent messages per 15 minutes.
+//     Messages with a validation error (status 400) don't count, so a typo
+//     never locks a real person out.
+//  2. Per email address: a few inquiries per day, checked in the database,
+//     so one address can't flood a single CRM record from many IPs.
+// Both numbers can be changed in the environment without touching code
+// (e.g. raise them for a live demo where many people share one network).
+// The per-IP count is kept in memory on each server, which is fine at
+// SRCA's size; it resets when the app restarts.
+// ---------------------------------------------------------------------
+const FORM_LIMIT_PER_IP = Number(process.env.FORM_LIMIT_PER_IP) || 5;        // per 15 minutes
+const FORM_LIMIT_PER_EMAIL = Number(process.env.FORM_LIMIT_PER_EMAIL) || 3;  // per 24 hours
+const FORM_WINDOW_MS = 15 * 60 * 1000;
+
+const inquiryLimiter = rateLimit({
+    windowMs: FORM_WINDOW_MS,
+    limit: FORM_LIMIT_PER_IP,
+    skipFailedRequests: true,   // validation errors (400) don't use up the limit
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    handler: (req, res) => {
+        const resetAt = req.rateLimit && req.rateLimit.resetTime;
+        const retryMinutes = resetAt ? Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 60000)) : null;
+        res.status(429);
+        return renderPage(req, res, "too-many", { title: "Please wait a moment", retryMinutes });
+    }
+});
+
+// How many inquiries this email address has sent in the last 24 hours
+async function inquiriesTodayFor(email) {
+    const row = await db("srca.inquiry as i")
+        .join("srca.contact as c", "c.contact_id", "i.contact_id")
+        .whereRaw("lower(c.email) = ?", [email])
+        .where("i.submitted_at", ">", db.raw("now() - interval '24 hours'"))
+        .count("* as n")
+        .first();
+    return Number(row ? row.n : 0);
+}
+
 async function handleInquiry(req, res, view) {
     const options = await formOptions();
 
@@ -688,6 +730,11 @@ async function handleInquiry(req, res, view) {
         });
     }
 
+    if (await inquiriesTodayFor(values.email) >= FORM_LIMIT_PER_EMAIL) {
+        res.status(429);
+        return renderPage(req, res, "too-many", { title: "Please wait a moment", retryMinutes: null });
+    }
+
     const inquiryId = await saveInquiry(values, type);
     // AI triage runs after the visitor is redirected, so a slow or unavailable
     // AI service never delays or breaks the form (see services/ai-triage.js)
@@ -696,8 +743,8 @@ async function handleInquiry(req, res, view) {
     res.redirect(303, "/get-involved/thank-you");
 }
 
-router.post("/get-involved", page((req, res) => handleInquiry(req, res, "get-involved")));
-router.post("/contact", page((req, res) => handleInquiry(req, res, "contact")));
+router.post("/get-involved", inquiryLimiter, page((req, res) => handleInquiry(req, res, "get-involved")));
+router.post("/contact", inquiryLimiter, page((req, res) => handleInquiry(req, res, "contact")));
 
 // ---------------------------------------------------------------------
 // Privacy policy (static page; keep views/public/privacy.ejs in step with the forms)

@@ -6,6 +6,12 @@ const app = express();
 const port = process.env.PORT || 3000;
 
 app.set("view engine", "ejs");
+
+// On AWS, visitors reach the app through the load balancer, which passes the
+// visitor's real IP address in the X-Forwarded-For header. Trusting that one
+// hop lets req.ip (and the form's rate limit) see the real visitor instead of
+// the load balancer. Set TRUST_PROXY=0 when running with no load balancer.
+app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 app.set("views", path.join(__dirname, "views"));
 
 app.use(express.static(path.join(__dirname, "public")));
