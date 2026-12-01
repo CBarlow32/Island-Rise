@@ -323,3 +323,8 @@ tbody tr { border-top: 1px solid var(--rule); }
 .prose h2:first-child { margin-top: 0; }
 .prose p, .prose ul { margin-bottom: 16px; }
 .prose li + li { margin-top: 6px; }
+
+/* ---------- Pillar goals (numbered cards) ---------- */
+.goals { list-style: none; counter-reset: goal; padding: 0; margin: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.goals li { counter-increment: goal; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); padding: 20px 20px 20px 64px; position: relative; line-height: 1.5; }
+.goals li::before { content: counter(goal); position: absolute; left: 20px; top: 18px; width: 30px; height: 30px; border-radius: 50%; background: var(--green); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 0.9rem; }
