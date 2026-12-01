@@ -184,3 +184,83 @@ button:disabled {
 [hidden] {
     display: none !important;
 }
+
+/* Automatically populated fields */
+input[readonly] {
+    background: #e9ecef;
+    color: #555;
+}
+
+/* Saved entry history */
+.entry-card {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 14px;
+    margin: 12px 0;
+}
+
+.entry-card h3 {
+    margin: 0 0 8px;
+    font-size: 17px;
+}
+
+.entry-card p {
+    margin: 4px 0;
+    font-size: 14px;
+}
+
+.entry-status {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.entry-status.pending {
+    background: #fff0cc;
+    color: #795300;
+}
+
+.entry-status.synced {
+    background: #e1f3e6;
+    color: #185c2e;
+}
+
+.location-warning {
+    color: #795300;
+}
+
+/* Individual consent records */
+.consent-person {
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background: white;
+    padding: 12px;
+    margin: 12px 0;
+}
+
+#photo-status {
+    font-size: 14px;
+    color: #555;
+}
+
+/* Photo description fields */
+.photo-detail {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    padding: 12px;
+    margin: 12px 0;
+}
+
+.photo-detail h3 {
+    margin: 0;
+    font-size: 16px;
+}
+
+.photo-detail p {
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    color: #555;
+}

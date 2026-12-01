@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#234c3d">
+
+    <title>Entry History</title>
+
+    <link rel="stylesheet" href="/field/field.css">
+    <link rel="manifest" href="/field/manifest.json">
+</head>
+
+<body>
+
+    <header>
+        <h1>Entry History</h1>
+    </header>
+
+    <main>
+
+        <p id="connection-status" class="connection-status">
+            Checking connection...
+        </p>
+
+        <h2>Your Entries</h2>
+
+        <p>View entries saved on this device.</p>
+
+        <div id="entry-list" aria-live="polite">
+            Loading entries...
+        </div>
+
+        <a href="/field/new-entry" class="btn primary">
+            + New Entry
+        </a>
+
+    </main>
+
+    <nav class="bottom-nav">
+        <a href="/field/">Home</a>
+        <a href="/field/new-entry">New Entry</a>
+        <a href="/field/history" aria-current="page">History</a>
+    </nav>
+
+    <script src="/field/offline-db.js" defer></script>
+    <script src="/field/field.js" defer></script>
+
+</body>
+</html>
