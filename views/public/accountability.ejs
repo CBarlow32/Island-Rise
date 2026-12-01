@@ -1,0 +1,111 @@
+<%- include("partials/header") %>
+
+<main id="main">
+
+    <section class="hero">
+        <div class="container split">
+            <div class="grow">
+                <p class="eyebrow">Accountability</p>
+                <h1>Where the money comes from, and where it goes.</h1>
+                <p class="lead">We review and approve every expense, keep cash-based accounts, and report to donors and authorities every month.</p>
+            </div>
+            <dl class="side facts">
+                <div><dt>Registration</dt><dd>CT 134 of 2026</dd></div>
+                <div><dt>Under</dt><dd>Charitable Trust Act</dd></div>
+                <div><dt>Status</dt><dd>Non-profit</dd></div>
+                <div><dt>Accounting</dt><dd>Cash-based</dd></div>
+                <div><dt>Reporting</dt><dd>Monthly</dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <section class="section tint">
+        <div class="container">
+            <h2>How a dollar moves</h2>
+            <p class="muted" style="margin-bottom: 40px">Four checkpoints between your gift and a family.</p>
+            <div class="flow">
+                <div class="flow-box"><p class="step-label">Funding</p><h3>Donors</h3><p>Mainly the Lindley Family, plus other donors and potential Church grants.</p></div>
+                <div class="flow-arrow" aria-hidden="true">→</div>
+                <div class="flow-box"><p class="step-label">Need</p><h3>Identified locally</h3><p>Church leaders, Relief Society sisters, and ministering assignments.</p></div>
+                <div class="flow-arrow" aria-hidden="true">→</div>
+                <div class="flow-box"><p class="step-label">Approval</p><h3>Committee review</h3><p>Every expense reviewed and approved with donors and partners.</p></div>
+                <div class="flow-arrow" aria-hidden="true">→</div>
+                <div class="flow-box end"><p class="step-label">Delivery</p><h3>Families helped</h3><p>Tuition, water tanks and sinks, home repairs, emergency aid.</p></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="container split">
+            <div class="side">
+                <h2>Funding sources</h2>
+                <ul class="tag-list">
+                    <li><span>The Lindley Family</span><span class="tag solid">Primary</span></li>
+                    <li><span>Other donors</span><span class="tag">Supplementing</span></li>
+                    <li><span>Church P-13 funds (tuition)</span><span class="tag">Authorized provider</span></li>
+                    <li><span>Church grants</span><span class="tag">Potential</span></li>
+                </ul>
+            </div>
+            <div class="grow">
+                <h2>Reports and documents</h2>
+                <% if (documents.length) { %>
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr><th scope="col">Document</th><th scope="col">Year</th><th scope="col">Type</th><th scope="col">File</th></tr></thead>
+                        <tbody>
+                            <% documents.forEach((d) => { %>
+                            <tr>
+                                <td><%= d.title %></td>
+                                <td><%= d.doc_year %></td>
+                                <td class="muted"><%= d.typeLabel %></td>
+                                <td>
+                                    <% if (d.url) { %>
+                                    <a href="<%= d.url %>"><strong>PDF<span class="sr-only"> of <%= d.title %> <%= d.doc_year %></span></strong></a><% if (d.sizeKb) { %> <span class="muted small">(<%= d.sizeKb %> KB)</span><% } %>
+                                    <% } else { %>
+                                    <span class="muted small">Available on request</span>
+                                    <% } %>
+                                </td>
+                            </tr>
+                            <% }) %>
+                        </tbody>
+                    </table>
+                </div>
+                <% } else { %>
+                <p class="muted">Published reports will appear here.</p>
+                <% } %>
+            </div>
+        </div>
+    </section>
+
+    <section class="section tint">
+        <div class="container">
+            <div class="split center">
+                <div class="grow">
+                    <h2>Our rules</h2>
+                    <ol class="steps steps-stack">
+                        <li><h3>Need-based help only</h3><p>Uniforms, books and supplies go only to families in genuine need, especially those with no income.</p></li>
+                        <li><h3>Checked before published</h3><p>Field officers record each visit, and an entry counts toward our results only after a coordinator approves it.</p></li>
+                        <li><h3>Non-profit, always</h3><p>All resources go to humanitarian and educational support.</p></li>
+                    </ol>
+                </div>
+                <figure class="side photo-fig">
+                    <img src="/site/img/photos/field-officers.webp" alt="Two SRCA field officers smiling on a porch, one holding a phone" width="560" height="700" loading="lazy" decoding="async">
+                    <figcaption>SRCA field officers record what happens on every visit.</figcaption>
+                </figure>
+            </div>
+        </div>
+    </section>
+
+    <section class="section-sm">
+        <div class="container section-head" style="margin-bottom: 0; align-items: center">
+            <div>
+                <h2 style="font-size: 1.4rem; margin-bottom: 6px">Questions about our finances?</h2>
+                <p class="muted" style="margin: 0">solomonriseandcare@gmail.com · +677 715 0132 · +677 756 6868</p>
+            </div>
+            <a class="btn btn-navy" href="mailto:solomonriseandcare@gmail.com">Email our office</a>
+        </div>
+    </section>
+
+</main>
+
+<%- include("partials/footer") %>

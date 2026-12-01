@@ -1,0 +1,15 @@
+<%# One business with its progress toward covering its own monthly costs. Needs: b %>
+<div class="business">
+    <h3><%= b.business_name %></h3>
+    <p class="muted small">
+        <% if (b.employees != null) { %><%= b.employees %> employees · <% } %><% if (b.start_date) { %>started <%= formatMonthYear(b.start_date) %><% } %><% if (b.province_name) { %> · <%= b.province_name %><% } %>
+    </p>
+    <% if (b.pct != null) { %>
+    <div class="progress" role="progressbar" aria-valuenow="<%= b.pct %>" aria-valuemin="0" aria-valuemax="100" aria-label="Progress toward covering its own costs">
+        <span style="width: <%= b.pct %>%"></span>
+    </div>
+    <p class="muted small"><%= b.pct %>% of monthly costs covered by its own revenue<% if (b.as_of_date) { %> (as of <%= formatMonthYear(b.as_of_date) %>)<% } %></p>
+    <% } else { %>
+    <p class="muted small">No approved monthly report yet.</p>
+    <% } %>
+</div>

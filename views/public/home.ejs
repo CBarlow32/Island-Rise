@@ -1,0 +1,121 @@
+<%- include("partials/header") %>
+<%
+    const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+    const edu = results["education"] || { people_served: 0 };
+    const needs = results["basic-needs"] || { people_served: 0 };
+%>
+
+<main id="main">
+
+    <%# 1. HERO: what SRCA does, plus the get-involved switcher %>
+    <section class="hero">
+        <div class="container split">
+            <div class="grow">
+                <h1>School fees, clean water, and a first real job.</h1>
+                <p class="lead">We work with communities across the Solomon Islands. You can see exactly what your support has done, down to the village.</p>
+                <ul class="checks">
+                    <li>Founded 2025</li>
+                    <li>Registered non-profit, CT 134 of 2026</li>
+                    <li>Results reviewed before publishing</li>
+                </ul>
+            </div>
+
+            <div class="side panel" id="involved">
+                <h2>How would you like to help?</h2>
+                <div class="tabs" role="tablist" aria-label="Ways to get involved">
+                    <button type="button" role="tab" aria-selected="true" data-path="donor">Give</button>
+                    <button type="button" role="tab" aria-selected="false" data-path="university">University</button>
+                    <button type="button" role="tab" aria-selected="false" data-path="business">Business</button>
+                </div>
+                <div role="tabpanel" aria-live="polite">
+                    <p class="path-title" data-field="title"><%= paths.donor.title %></p>
+                    <p class="muted" data-field="text"><%= paths.donor.text %></p>
+                    <a class="btn btn-navy btn-block" data-field="cta" href="/get-involved?type=donor"><%= paths.donor.cta %></a>
+                </div>
+                <p class="reply-note">A real person replies within 5 business days.</p>
+            </div>
+        </div>
+    </section>
+
+    <%# 2. RESULTS: only approved field entries (views v_public_results and v_business_progress) %>
+    <section class="stats" aria-label="Our results">
+        <div class="container stats-row">
+            <p class="stat"><span class="stat-num"><%= fmt(edu.people_served) %></span><span class="stat-label">children and youth reached in education</span></p>
+            <p class="stat"><span class="stat-num"><%= fmt(needs.people_served) %></span><span class="stat-label">people reached with clean water and shelter</span></p>
+            <p class="stat"><span class="stat-num"><%= fmt(businessCount) %></span><span class="stat-label">SRCA-run local businesses</span></p>
+            <p class="stat"><span class="stat-num"><%= fmt(employees) %></span><span class="stat-label">people employed in those businesses</span></p>
+        </div>
+    </section>
+
+    <%# 3. WHY JOBS: national context from the client brief (not SRCA results) %>
+    <section class="section">
+        <div class="container split center">
+            <div class="side">
+                <p class="eyebrow">Why we focus on jobs</p>
+                <h2>A job first, then a business.</h2>
+                <p class="muted">After 600+ microloans, we learned most borrowers had never held a job. Now we start businesses ourselves and hire locally, so people learn to hold a job before running their own.</p>
+            </div>
+            <figure class="bars">
+                <figcaption>Each year in the Solomon Islands</figcaption>
+                <div class="bar-label"><span>Young people entering the job market</span><strong>~9,000</strong></div>
+                <div class="bar" style="width: 100%"></div>
+                <div class="bar-label"><span>Formal jobs created</span><strong>~2,100</strong></div>
+                <div class="bar orange" style="width: 23%"></div>
+            </figure>
+        </div>
+    </section>
+
+    <%# 4. PILLARS %>
+    <section class="section tint">
+        <div class="container">
+            <h2>Where your support goes</h2>
+            <div class="cards">
+                <% pillars.forEach((p) => { %>
+                <article class="card has-img">
+                    <img class="card-img" src="<%= p.photo %>" alt="<%= p.photoAlt %>" width="720" height="480" loading="lazy" decoding="async">
+                    <div class="card-body">
+                        <h3><%= p.title %></h3>
+                        <p><%= p.summary %></p>
+                        <a href="/our-work/<%= p.slug %>"><strong>Learn more<span class="sr-only"> about <%= p.title.toLowerCase() %></span></strong></a>
+                    </div>
+                </article>
+                <% }) %>
+            </div>
+        </div>
+    </section>
+
+    <%# 5. BUSINESSES: progress toward covering their own costs %>
+    <% if (businesses.length) { %>
+    <section class="section">
+        <div class="container">
+            <div class="section-head">
+                <h2>Our businesses</h2>
+                <a href="/businesses"><strong>See all businesses</strong></a>
+            </div>
+            <div class="cards">
+                <% businesses.forEach((b) => { %>
+                <%- include("partials/business-card", { b }) %>
+                <% }) %>
+            </div>
+        </div>
+    </section>
+    <% } %>
+
+    <%# 6. MAP BAND %>
+    <section class="section-sm dark">
+        <div class="container split center">
+            <%- include("partials/map-art") %>
+            <div class="side">
+                <h2>See every project on the map</h2>
+                <p>Village-level locations and results for each project. Exact family homes are never shown.</p>
+                <div class="actions">
+                    <a class="btn btn-gold" href="/impact">Open the impact map</a>
+                    <a class="btn btn-ghost" href="/accountability">Read our accountability report</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<%- include("partials/footer", { scripts: ["/site/js/home.js"] }) %>

@@ -1,0 +1,109 @@
+<%- include("partials/header") %>
+<% const fmt = (n) => Number(n || 0).toLocaleString("en-US"); %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container split center">
+            <div class="grow">
+                <p class="eyebrow"><a href="/our-work">Our work</a></p>
+                <h1><%= pillar.title %></h1>
+                <p class="lead"><%= pillar.summary %></p>
+            </div>
+            <figure class="side photo-fig">
+                <img src="<%= pillar.photo %>" alt="<%= pillar.photoAlt %>" width="720" height="480" style="aspect-ratio: 3 / 2" decoding="async">
+            </figure>
+        </div>
+    </section>
+
+    <%# Results: approved entries only (v_public_results) %>
+    <section class="stats" aria-label="Results for <%= pillar.title %>">
+        <div class="container stats-row">
+            <% if (pillar.slug !== "job-creation") { %>
+            <p class="stat"><span class="stat-num"><%= fmt(result.people_served) %></span><span class="stat-label">people reached</span></p>
+            <% } %>
+            <p class="stat"><span class="stat-num"><%= fmt(result.approved_entries) %></span><span class="stat-label">approved field reports</span></p>
+            <p class="stat"><span class="stat-num"><%= fmt(projects.length + businesses.length) %></span><span class="stat-label"><%= pillar.slug === "job-creation" ? "businesses and projects" : "projects" %></span></p>
+            <% if (result.as_of_date) { %>
+            <p class="stat"><span class="stat-num stat-date"><%= formatMonthYear(result.as_of_date) %></span><span class="stat-label">latest approved report</span></p>
+            <% } %>
+        </div>
+    </section>
+
+    <% if (projects.length) { %>
+    <section class="section">
+        <div class="container">
+            <h2>Projects</h2>
+            <ul class="tag-list">
+                <% projects.forEach((p) => { %>
+                <li>
+                    <span><strong><%= p.project_name %></strong><% if (p.description) { %><br><span class="muted"><%= p.description %></span><% } %></span>
+                    <span class="tag"><%= p.province_name %></span>
+                </li>
+                <% }) %>
+            </ul>
+        </div>
+    </section>
+    <% } %>
+
+    <% if (businesses.length) { %>
+    <section class="section<%= projects.length ? ' tint' : '' %>">
+        <div class="container">
+            <div class="section-head">
+                <h2>SRCA businesses</h2>
+                <a href="/businesses"><strong>All businesses</strong></a>
+            </div>
+            <div class="cards">
+                <% businesses.forEach((b) => { %>
+                <%- include("partials/business-card", { b }) %>
+                <% }) %>
+            </div>
+        </div>
+    </section>
+    <% } %>
+
+    <% if (photos.length) { %>
+    <section class="section">
+        <div class="container">
+            <h2>From the field</h2>
+            <div class="photo-grid">
+                <% photos.forEach((ph) => { %>
+                <img src="<%= ph.url %>" alt="<%= ph.alt_text %>" width="<%= ph.width_px || 800 %>" loading="lazy" decoding="async">
+                <% }) %>
+            </div>
+        </div>
+    </section>
+    <% } %>
+
+    <% if (stories.length) { %>
+    <section class="section tint">
+        <div class="container">
+            <h2>Stories</h2>
+            <p class="muted small">Shared with the permission of the people in them.</p>
+            <div class="cards">
+                <% stories.forEach((s) => { %>
+                <article class="card">
+                    <h3><%= s.title %></h3>
+                    <p><%= s.body %></p>
+                    <% if (s.published_at) { %><p class="muted small"><%= formatDate(s.published_at) %></p><% } %>
+                </article>
+                <% }) %>
+            </div>
+        </div>
+    </section>
+    <% } %>
+
+    <section class="section-sm dark">
+        <div class="container split center">
+            <div class="grow">
+                <h2>Help with <%= pillar.title.toLowerCase() %></h2>
+                <p style="margin: 0">Tell us what you'd like to support. A real person replies within 5 business days.</p>
+            </div>
+            <div class="side actions">
+                <a class="btn btn-gold" href="/get-involved?type=donor">Start a donor inquiry</a>
+                <a class="btn btn-ghost" href="/impact">See it on the map</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>
