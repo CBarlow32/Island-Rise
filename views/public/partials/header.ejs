@@ -10,6 +10,8 @@
     <link rel="icon" href="/site/img/brand/favicon.ico" sizes="any">
     <link rel="icon" href="/site/img/brand/srca-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/site/img/brand/apple-touch-icon.png">
+    <link rel="preload" href="/site/fonts/source-serif-4-bold.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/site/fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/site/site.css">
 </head>
 <body>
@@ -39,7 +41,7 @@
             <% navItems.forEach((item) => { %>
             <a href="<%= item.href %>"<% if (isCurrent(item.href)) { %> aria-current="page"<% } %>><%= item.label %></a>
             <% }) %>
-            <a class="btn btn-gold btn-small" href="/get-involved"<% if (isCurrent("/get-involved")) { %> aria-current="page"<% } %>>Get involved</a>
+            <a class="btn btn-primary btn-small" href="/get-involved"<% if (isCurrent("/get-involved")) { %> aria-current="page"<% } %>>Get involved</a>
         </nav>
     </div>
 </header>
