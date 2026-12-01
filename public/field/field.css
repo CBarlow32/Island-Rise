@@ -1,0 +1,186 @@
+/* Basic mobile-first styling */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f5f6f5;
+    color: #222;
+    line-height: 1.5;
+}
+
+/* Application header */
+header {
+    background: #234c3d;
+    color: white;
+    padding: 16px;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 21px;
+}
+
+/* Main page content */
+main {
+    max-width: 600px;
+    margin: auto;
+    padding: 16px 16px 90px;
+}
+
+h2 {
+    margin-top: 12px;
+}
+
+/* Connection status */
+.connection-status {
+    background: #e9ecef;
+    padding: 10px;
+    border-radius: 5px;
+    font-size: 14px;
+}
+
+.online {
+    background: #e1f3e6;
+    color: #185c2e;
+}
+
+.offline {
+    background: #fff0cc;
+    color: #795300;
+}
+
+/* Large touch-friendly buttons */
+.btn {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    margin: 12px 0;
+    border-radius: 6px;
+    font-size: 16px;
+    font-family: inherit;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.primary {
+    background: #234c3d;
+    color: white;
+    border: 1px solid #234c3d;
+}
+
+.secondary {
+    background: white;
+    color: #234c3d;
+    border: 1px solid #234c3d;
+}
+
+/* Dashboard statistics */
+.stat-card {
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 16px;
+    margin: 12px 0;
+}
+
+.stat-card p {
+    margin: 0;
+    color: #555;
+}
+
+.stat-card h2 {
+    margin: 5px 0 0;
+    font-size: 28px;
+}
+
+/* Bottom navigation */
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    display: flex;
+    background: white;
+    border-top: 1px solid #ddd;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-nav a {
+    flex: 1;
+    padding: 16px 8px;
+    text-align: center;
+    text-decoration: none;
+    color: #234c3d;
+    font-size: 14px;
+}
+
+.bottom-nav a[aria-current="page"] {
+    font-weight: bold;
+    background: #e1f3e6;
+}
+
+/* Field entry forms */
+
+form label {
+    display: block;
+    margin-top: 16px;
+    margin-bottom: 6px;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+form input,
+form select,
+form textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #bbb;
+    border-radius: 5px;
+    background: white;
+    color: #222;
+    font-family: inherit;
+    font-size: 16px;
+}
+
+form textarea {
+    resize: vertical;
+}
+
+form input:focus,
+form select:focus,
+form textarea:focus {
+    outline: 2px solid #234c3d;
+    outline-offset: 1px;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: normal;
+}
+
+.checkbox-label input {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+#gps-status,
+#save-status {
+    font-size: 14px;
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Hide fields that are not relevant to the current entry */
+[hidden] {
+    display: none !important;
+}

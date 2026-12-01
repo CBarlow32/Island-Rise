@@ -1,5 +1,6 @@
 const express = require("express");
 const path = require("path");
+const db = require("./db");
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -14,8 +15,74 @@ app.get("/", (req, res) => {
     res.render("index");
 });
 
+// FIELD APPLICATION ROUTES
+
+// Field staff dashboard
+app.get("/field/", (req, res) => {
+    res.render("field/dashboard");
+});
+
+// Form for recording new field entries
+// Retrieve projects and businesses for the field entry form
+app.get("/field/new-entry", async (req, res) => {
+    try {
+        const projects = await db("srca.project as p")
+            .join("srca.pillar as pl", "p.pillar_id", "pl.pillar_id")
+            .select(
+                "p.project_id",
+                "p.project_name",
+                "pl.pillar_name"
+            )
+            .orderBy("p.project_name");
+
+        const businesses = await db("srca.business as b")
+            .join("srca.pillar as pl", "b.pillar_id", "pl.pillar_id")
+            .select(
+                "b.business_id",
+                "b.business_name",
+                "pl.pillar_name"
+            )
+            .orderBy("b.business_name");
+
+        res.render("field/new-entry", {
+            projects,
+            businesses
+        });
+
+    } catch (error) {
+        console.error(error.message);
+        res.status(500).send("Unable to load projects and businesses.");
+    }
+});
+
+// History of saved and submitted field entries
+app.get("/field/history", (req, res) => {
+    res.render("field/history");
+});
+
+// END FIELD APPLICATION ROUTES
+
 app.get("/health", (req, res) => {
     res.status(200).json({ status: "healthy" });
+});
+
+// Verify that the application can connect to PostgreSQL
+app.get("/health/ready", async (req, res) => {
+    try {
+        await db.raw("SELECT 1");
+
+        res.status(200).json({
+            status: "ready",
+            database: "connected"
+        });
+    } catch (error) {
+        console.error("Database connection failed:", error.message);
+
+        res.status(503).json({
+            status: "not ready",
+            database: "disconnected"
+        });
+    }
 });
 
 app.listen(port, "0.0.0.0", () => {
