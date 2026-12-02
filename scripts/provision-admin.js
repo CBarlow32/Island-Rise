@@ -3,7 +3,7 @@
 const readline = require("readline");
 const { Writable } = require("stream");
 const db = require("../db");
-const { encryptSecret, bcrypt, otp } = require("../services/admin-security");
+const { encryptSecret, normalizeAuthenticatorSecret, bcrypt, otp } = require("../services/admin-security");
 
 function promptHidden(message) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Run this command in an interactive terminal.");
@@ -17,29 +17,37 @@ function promptHidden(message) {
 }
 async function main() {
     const [mode, address, role, firstName, lastName] = process.argv.slice(2);
-    if (!["--create", "--reset"].includes(mode) || !address || (mode === "--create" && (!role || !firstName || !lastName))) {
-        throw new Error('Usage: node scripts/provision-admin.js --create email admin|editor|viewer "First" "Last"\nOr reset an existing account: node scripts/provision-admin.js --reset email');
+    if (!["--create", "--reset", "--reuse-key"].includes(mode) || !address || (mode === "--create" && (!role || !firstName || !lastName))) {
+        throw new Error('Usage: node scripts/provision-admin.js --create email admin|editor|viewer "First" "Last"\nOr reset an existing account: node scripts/provision-admin.js --reset email\nOr restore an existing authenticator key: node scripts/provision-admin.js --reuse-key email');
     }
     const email = address.trim().toLowerCase();
     if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
     if (mode === "--create" && (!["admin", "editor", "viewer"].includes(role) || !firstName.trim() || !lastName.trim() || firstName.length > 50 || lastName.length > 50)) throw new Error("Enter an admin, editor or viewer role and valid first and last names.");
-    const matches = await db("srca.staff_user").whereRaw("lower(email) = ?", [email]).select("staff_id", "is_active");
+    const matches = await db("srca.staff_user").whereRaw("lower(email) = ?", [email]).select("staff_id", "is_active", "mfa_enabled", "mfa_secret");
     if (mode === "--create" && matches.length) throw new Error("A staff account with this email already exists. It was not changed.");
-    if (mode === "--reset" && (matches.length !== 1 || !matches[0].is_active)) throw new Error("Exactly one active staff account must match this email.");
+    if (mode !== "--create" && (matches.length !== 1 || !matches[0].is_active)) throw new Error("Exactly one active staff account must match this email.");
+    if (mode === "--reuse-key" && (matches[0].mfa_enabled || matches[0].mfa_secret)) throw new Error("This account already has MFA configured. No account was changed.");
     const password = await promptHidden("Choose a password (at least 14 characters, at most 72 UTF-8 bytes): ");
     if (password.length < 14 || Buffer.byteLength(password, "utf8") > 72) throw new Error("Password must be at least 14 characters and no more than 72 UTF-8 bytes.");
     if (await promptHidden("Confirm the password: ") !== password) throw new Error("Passwords did not match; no account was changed.");
-    const secret = otp.generateSecret();
+    const secret = mode === "--reuse-key"
+        ? normalizeAuthenticatorSecret(await promptHidden("Enter the original authenticator setup key: "))
+        : otp.generateSecret();
     const encrypted = encryptSecret(secret);
-    console.log("Enter this setup key in your authenticator app (keep it private):", secret);
-    console.log("Authenticator URI:", otp.generateURI({ issuer: "SRCA Staff", label: email, secret }));
+    if (mode !== "--reuse-key") {
+        console.log("Enter this setup key in your authenticator app (keep it private):", secret);
+        console.log("Authenticator URI:", otp.generateURI({ issuer: "SRCA Staff", label: email, secret }));
+    } else {
+        console.log("Use the existing Google Authenticator entry associated with that key.");
+    }
     const token = (await promptHidden("Enter the six-digit authenticator code: ")).trim();
-    const result = otp.verifySync({ secret, token });
+    let result;
+    try { result = otp.verifySync({ secret, token }); } catch (_) { throw new Error("The setup key or code could not be verified; no account was changed."); }
     if (!result.valid) throw new Error("Code did not match; no account was changed.");
     const hash = await bcrypt.hash(password, 12);
     await db.transaction(async trx => {
         await trx.raw("SELECT pg_advisory_xact_lock(hashtextextended(lower(?), 0))", [email]);
-        const existing = await trx("srca.staff_user").whereRaw("lower(email) = ?", [email]).select("staff_id", "is_active").forUpdate();
+        const existing = await trx("srca.staff_user").whereRaw("lower(email) = ?", [email]).select("staff_id", "is_active", "mfa_enabled", "mfa_secret").forUpdate();
         if (mode === "--create") {
             if (existing.length) throw new Error("A staff account with this email already exists. It was not changed.");
             const selectedRole = await trx("srca.role").where({ role_name: role }).first("role_id");
@@ -48,8 +56,9 @@ async function main() {
             await trx("srca.audit_log").insert({ action: "create", table_name: "staff_user", record_id: created.staff_id, details: JSON.stringify({ provisioned_locally: true, role }) });
         } else {
             if (existing.length !== 1 || !existing[0].is_active) throw new Error("Exactly one active staff account must match this email.");
+            if (mode === "--reuse-key" && (existing[0].mfa_enabled || existing[0].mfa_secret)) throw new Error("This account already has MFA configured. No account was changed.");
             await trx("srca.staff_user").where({ staff_id: existing[0].staff_id }).update({ password_hash: hash, mfa_secret: encrypted, mfa_enabled: true, mfa_last_step: result.timeStep });
-            await trx("srca.audit_log").insert({ action: "update", table_name: "staff_user", record_id: existing[0].staff_id, details: JSON.stringify({ credentials_reset_locally: true }) });
+            await trx("srca.audit_log").insert({ action: "update", table_name: "staff_user", record_id: existing[0].staff_id, details: JSON.stringify({ credentials_reset_locally: true, reused_authenticator_key: mode === "--reuse-key" }) });
         }
     });
     console.log("Enrollment complete. Wait for the next authenticator code before signing in.");

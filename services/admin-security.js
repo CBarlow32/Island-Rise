@@ -19,4 +19,9 @@ function decryptSecret(value) {
     decipher.setAuthTag(Buffer.from(tag, "hex"));
     return Buffer.concat([decipher.update(Buffer.from(encrypted, "hex")), decipher.final()]).toString("utf8");
 }
-module.exports = { encryptSecret, decryptSecret, bcrypt, otp };
+function normalizeAuthenticatorSecret(value) {
+    const secret = String(value || "").replace(/[\s-]/g, "").replace(/=+$/, "").toUpperCase();
+    if (!/^[A-Z2-7]{16,128}$/.test(secret)) throw new Error("The setup key is not a valid authenticator key. No account was changed.");
+    return secret;
+}
+module.exports = { encryptSecret, decryptSecret, normalizeAuthenticatorSecret, bcrypt, otp };
