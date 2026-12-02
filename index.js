@@ -240,4 +240,7 @@ app.listen(port, "0.0.0.0", (error) => {
     }
     console.log(`Server running at http://localhost:${port}`);
     require("./services/email-outbox").startEmailWorker(db);
+    // Fill in AI suggestions for any inquiries missing one (sample data, or ones
+    // that arrived while the AI was down). Background, capped, never blocks startup.
+    require("./services/ai-triage").triagePendingInBackground();
 });
