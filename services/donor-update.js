@@ -108,6 +108,8 @@ const SYSTEM_PROMPT = `You write short donor newsletter drafts for Solomon Rise 
 Rules:
 - You are given a numbered list of figures (F1, F2, ...). Whenever you mention one, write its token exactly, for example {{F1}}. The app replaces the token with the real number and a link to the field reports it came from.
 - NEVER write any numeral or spelled-out quantity yourself (no "105", "five", "a dozen", "doubled", percentages or dates). Every number must come from a token. If a figure doesn't fit, leave it out.
+- A token already includes its unit or currency. Write "earned {{F3}}", never "earned SBD {{F3}}".
+- Don't compare with other periods or make claims the figures don't show (no "more than ever", "record", "growing fast", "first time").
 - Don't invent people, places, events, quotes, causes or plans. Use only the figures, project names and story titles given.
 - Warm, plain, specific. 150 to 250 words, 3 to 5 short paragraphs separated by blank lines. No headings, no bullet points, no sign-off.
 - Thank donors once. You may mention a story by its title so staff can attach it.
@@ -218,10 +220,15 @@ async function loadDonorUpdate(db, id) {
 
 const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// "SBD {{fig:3}}" would show "SBD SBD 6,200": drop the extra currency before an SBD figure
+function dedupeCurrency(body, byId) {
+    return body.replace(/\bSBD\s*(\{\{fig:(\d+)\}\})/g, (m, token, id) => (byId.has(Number(id)) && isSbd(byId.get(Number(id)).figure_label) ? token : m));
+}
+
 // HTML for staff: every figure is a link to its source list (and each source to its entry)
 function renderHtml(body, figures, updateId) {
     const byId = new Map(figures.map(f => [Number(f.figure_id), f]));
-    return body.split(/\n{2,}/).map(par => {
+    return dedupeCurrency(body, byId).split(/\n{2,}/).map(par => {
         const html = escapeHtml(par).replace(TOKEN, (m, id) => {
             const f = byId.get(Number(id));
             if (!f) return `<mark title="This figure was removed">[missing figure]</mark>`;
@@ -235,7 +242,7 @@ function renderHtml(body, figures, updateId) {
 // Plain text to paste into the newsletter tool once approved
 function renderText(body, figures) {
     const byId = new Map(figures.map(f => [Number(f.figure_id), f]));
-    return body.replace(TOKEN, (m, id) => (byId.has(Number(id)) ? byId.get(Number(id)).display : "[missing figure]"));
+    return dedupeCurrency(body, byId).replace(TOKEN, (m, id) => (byId.has(Number(id)) ? byId.get(Number(id)).display : "[missing figure]"));
 }
 
 // Numbers typed by a person or the AI outside a token aren't linked to any entry

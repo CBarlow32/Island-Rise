@@ -180,3 +180,9 @@ test("donor update draft: figures come only from approved entries and each links
         process.env.ADMIN_SESSION_SECRET = originalSession;
     }
 });
+
+test("a currency typed before a money figure isn't shown twice", () => {
+    const { renderText } = require("../services/donor-update");
+    const figures = [{ figure_id: 3, figure_label: "Farming and gardens: revenue, November 2026 (SBD)", display: "SBD 8,450", sources: [] }, { figure_id: 4, figure_label: "People employed", display: "6", sources: [] }];
+    assert.equal(renderText("earned SBD {{fig:3}} and employed {{fig:4}}; costs SBD 50", figures), "earned SBD 8,450 and employed 6; costs SBD 50");
+});
