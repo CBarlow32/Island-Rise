@@ -40,6 +40,35 @@ const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHead
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const validId = value => /^\d+$/.test(String(value)) && Number(value) > 0;
 const audit = (trx, staff, action, table, id, details = {}) => trx("srca.audit_log").insert({ staff_id: staff.staff_id, action, table_name: table, record_id: id, details: JSON.stringify(details) });
+// ---- AI triage review helpers --------------------------------------------
+// Staff accept or change each AI suggestion. Every change is written to
+// srca.ai_triage_override (field, AI value, staff value, who, when) so SRCA can
+// measure how often the AI is right. Values are stored as readable names.
+const TRIAGE_VALUES = ["low", "medium", "high"];
+const SPAM_THRESHOLD = 0.5; // same rule as the AI accuracy test (docs/ai-accuracy-results.md)
+const staffName = s => s ? `${s.first_name} ${s.last_name}` : "Unassigned";
+const ownerName = (list, id) => { if (!id) return "Unassigned"; const s = list.find(o => Number(o.staff_id) === Number(id)); return s ? staffName(s) : `Staff #${id}`; };
+const nameOf = (list, idKey, nameKey, id) => { const row = list.find(r => Number(r[idKey]) === Number(id)); return row ? row[nameKey] : null; };
+// AI suggestions and current staff decisions for one inquiry, as names.
+// Pillar and value live only in the override log, so the latest logged choice wins.
+function triageView(i, contact, types, pillars, owners, overrides) {
+    const latest = field => { const o = overrides.find(r => r.field_name === field); return o ? o.staff_value : null; };
+    const ai = {
+        type: nameOf(types, "inquiry_type_id", "type_name", i.suggested_type_id),
+        pillar: nameOf(pillars, "pillar_id", "pillar_name", i.suggested_pillar_id),
+        owner: ownerName(owners, i.suggested_owner_id),
+        value: i.suggested_value,
+        spam: i.spam_score == null ? null : (Number(i.spam_score) >= SPAM_THRESHOLD ? "spam" : "not spam")
+    };
+    const current = {
+        type: i.type_name,
+        pillar: latest("pillar") || ai.pillar,
+        owner: ownerName(owners, contact.owner_staff_id),
+        value: latest("value") || ai.value,
+        spam: i.is_spam ? "spam" : "not spam"
+    };
+    return { ai, current, history: overrides };
+}
 const date = value => value ? new Date(value).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "—";
 const emailReady = () => { try { return Boolean(smtpSettings()); } catch (_) { return false; } };
 // Invalidate existing sessions when credentials or MFA settings change.
@@ -134,13 +163,18 @@ router.get("/contacts/:id", wrap(async (req, res) => {
     if (!contact) return res.sendStatus(404);
     const [notes, inquiries, statuses, owners, related, organizations, emailJobs] = await Promise.all([
         db("srca.crm_note as n").join("srca.staff_user as u", "u.staff_id", "n.staff_id").where("n.contact_id", contact.contact_id).select("n.*", "u.first_name", "u.last_name").orderBy("n.created_at", "desc"),
-        db("srca.inquiry as i").join("srca.inquiry_type as t", "t.inquiry_type_id", "i.inquiry_type_id").leftJoin("srca.ai_triage as a", "a.inquiry_id", "i.inquiry_id").where("i.contact_id", contact.contact_id).select("i.*", "t.type_name", "a.spam_score", "a.draft_reply").select(db.raw("EXISTS (SELECT 1 FROM srca.v_overdue_inquiries o WHERE o.inquiry_id = i.inquiry_id) as overdue")).orderBy("i.submitted_at", "desc"),
+        db("srca.inquiry as i").join("srca.inquiry_type as t", "t.inquiry_type_id", "i.inquiry_type_id").leftJoin("srca.ai_triage as a", "a.inquiry_id", "i.inquiry_id").where("i.contact_id", contact.contact_id).select("i.*", "t.type_name", "a.spam_score", "a.draft_reply", "a.triage_id", "a.suggested_type_id", "a.suggested_pillar_id", "a.suggested_owner_id", "a.suggested_value", "a.was_overridden").select(db.raw("EXISTS (SELECT 1 FROM srca.v_overdue_inquiries o WHERE o.inquiry_id = i.inquiry_id) as overdue")).orderBy("i.submitted_at", "desc"),
         db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"),
         db("srca.contact_relationship as cr").join("srca.contact as c", function () { this.on("c.contact_id", "=", db.raw("CASE WHEN cr.contact_id = ? THEN cr.related_contact_id ELSE cr.contact_id END", [contact.contact_id])); }).where(q => q.where("cr.contact_id", contact.contact_id).orWhere("cr.related_contact_id", contact.contact_id)).select("c.contact_id", "c.first_name", "c.last_name", "c.email", "cr.relationship").orderBy("c.first_name"),
         db("srca.organization").select("organization_id", "org_name").orderBy("org_name"),
         db("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("i.contact_id", contact.contact_id).select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.last_error", "e.created_at").orderBy("e.created_at", "desc")
     ]);
-    res.render("admin/contact", { title: `${contact.first_name} ${contact.last_name}`, contact, notes, inquiries, statuses, owners, related, organizations, emailJobs });
+    // AI triage review: dropdown options plus each inquiry's current staff decisions.
+    const [types, pillars] = await Promise.all([db("srca.inquiry_type").orderBy("inquiry_type_id"), db("srca.pillar").orderBy("pillar_id")]);
+    const triageIds = inquiries.filter(i => i.triage_id).map(i => i.triage_id);
+    const overrides = triageIds.length ? await db("srca.ai_triage_override as o").join("srca.staff_user as u", "u.staff_id", "o.overridden_by").whereIn("o.triage_id", triageIds).select("o.*", "u.first_name", "u.last_name").orderBy("o.overridden_at", "desc") : [];
+    for (const i of inquiries) if (i.triage_id) i.triage = triageView(i, contact, types, pillars, owners, overrides.filter(o => o.triage_id === i.triage_id));
+    res.render("admin/contact", { title: `${contact.first_name} ${contact.last_name}`, contact, notes, inquiries, statuses, owners, related, organizations, emailJobs, types, pillars });
 }));
 router.post("/contacts/:id", writable, wrap(async (req, res) => {
     if (!validId(req.params.id) || !validId(req.body.status_id) || (req.body.owner_staff_id && !validId(req.body.owner_staff_id))) return res.sendStatus(400);
@@ -227,6 +261,52 @@ router.post("/inquiries/:id/responded", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const inquiry = await db.transaction(async trx => { const row = await trx("srca.inquiry").where({ inquiry_id: req.params.id }).first().forUpdate(); if (!row) return null; if (!row.first_response_at) { await trx("srca.inquiry").where({ inquiry_id: row.inquiry_id }).update({ first_response_at: trx.fn.now() }); await trx("srca.email_outbox").where({ inquiry_id: row.inquiry_id, kind: "owner_notice", status: "pending" }).update({ status: "cancelled" }); await audit(trx, req.staff, "update", "inquiry", row.inquiry_id, { first_response_recorded: true }); } return row; });
     if (!inquiry) return res.sendStatus(404); res.redirect(303, `/admin/contacts/${inquiry.contact_id}`);
+}));
+
+// Staff review of the AI triage for one inquiry: apply staff choices and log every change.
+router.post("/inquiries/:id/triage", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const b = req.body;
+    if (!validId(b.inquiry_type_id) || !validId(b.pillar_id) || (b.owner_staff_id && !validId(b.owner_staff_id)) || !TRIAGE_VALUES.includes(b.value) || !["spam", "not spam"].includes(b.spam)) return res.status(400).send("Choose a value for every triage field.");
+    const contactId = await db.transaction(async trx => {
+        const inquiry = await trx("srca.inquiry").where({ inquiry_id: req.params.id }).first().forUpdate();
+        if (!inquiry) { const e = new Error("Not found"); e.status = 404; throw e; }
+        const triage = await trx("srca.ai_triage").where({ inquiry_id: inquiry.inquiry_id }).first().forUpdate();
+        if (!triage) { const e = new Error("This inquiry has no AI triage to review yet."); e.status = 409; throw e; }
+        const contact = await trx("srca.contact").where({ contact_id: inquiry.contact_id }).first().forUpdate();
+        const [types, pillars, owners, overrides, type, pillar] = await Promise.all([
+            trx("srca.inquiry_type"), trx("srca.pillar"),
+            eligibleStaff(trx("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name"),
+            trx("srca.ai_triage_override").where({ triage_id: triage.triage_id }).orderBy("overridden_at", "desc").orderBy("override_id", "desc"),
+            trx("srca.inquiry_type").where({ inquiry_type_id: b.inquiry_type_id }).first(),
+            trx("srca.pillar").where({ pillar_id: b.pillar_id }).first()
+        ]);
+        const owner = b.owner_staff_id ? await findEligibleOwner(trx, b.owner_staff_id) : null;
+        if (!type || !pillar || (b.owner_staff_id && !owner)) { const e = new Error("Invalid selection"); e.status = 400; throw e; }
+        const typeName = nameOf(types, "inquiry_type_id", "type_name", inquiry.inquiry_type_id);
+        const view = triageView({ ...triage, type_name: typeName, is_spam: inquiry.is_spam }, contact, types, pillars, owners, overrides);
+        const chosen = { type: type.type_name, pillar: pillar.pillar_name, owner: ownerName(owners, owner && owner.staff_id), value: b.value, spam: b.spam };
+        const changes = Object.keys(chosen).filter(f => chosen[f] !== view.current[f]);
+        if (!changes.length) return contact.contact_id;
+
+        if (changes.includes("type")) await trx("srca.inquiry").where({ inquiry_id: inquiry.inquiry_id }).update({ inquiry_type_id: type.inquiry_type_id });
+        if (changes.includes("spam")) await trx("srca.inquiry").where({ inquiry_id: inquiry.inquiry_id }).update({ is_spam: chosen.spam === "spam" });
+        if (changes.includes("pillar")) await trx("srca.inquiry_pillar").insert({ inquiry_id: inquiry.inquiry_id, pillar_id: pillar.pillar_id }).onConflict(["inquiry_id", "pillar_id"]).ignore();
+        if (changes.includes("owner")) {
+            // Owner belongs to the contact: same steps as "Save assignment" (re-send owner notices).
+            await trx("srca.contact").where({ contact_id: contact.contact_id }).update({ owner_staff_id: owner ? owner.staff_id : null });
+            const ids = trx("srca.inquiry").where({ contact_id: contact.contact_id }).select("inquiry_id");
+            await trx("srca.email_outbox").whereIn("inquiry_id", ids).where({ kind: "owner_notice", status: "pending" }).update({ status: "cancelled" });
+            await enqueueOwnerNotices(trx, contact.contact_id, owner);
+        }
+        await trx("srca.ai_triage_override").insert(changes.map(f => ({ triage_id: triage.triage_id, field_name: f, ai_value: view.ai[f], staff_value: chosen[f], overridden_by: req.staff.staff_id })));
+        // was_overridden = staff's final decision differs from the AI on at least one field.
+        const disagrees = Object.keys(chosen).some(f => view.ai[f] != null && chosen[f] !== view.ai[f]);
+        await trx("srca.ai_triage").where({ triage_id: triage.triage_id }).update({ was_overridden: disagrees, overridden_by: disagrees ? req.staff.staff_id : null });
+        await audit(trx, req.staff, "update", "ai_triage", triage.triage_id, { inquiry_id: inquiry.inquiry_id, changed: changes });
+        return contact.contact_id;
+    });
+    res.redirect(303, `/admin/contacts/${contactId}`);
 }));
 
 router.get("/site", wrap(async (req, res) => {
