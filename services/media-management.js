@@ -1,8 +1,14 @@
 const fail = message => Object.assign(new Error(message), { status: 400 });
 
 async function listConsents(db) {
-    const rows = await db("srca.consent").select("consent_id", "person_name", "is_minor", "guardian_name", "withdrawn_at").orderBy("person_name");
-    return rows.map(c => ({ value: String(c.consent_id), label: `${c.person_name}${c.is_minor ? " · guardian " + c.guardian_name : ""}${c.withdrawn_at ? " · withdrawn" : ""}` }));
+    const rows = await db("srca.consent").select("consent_id", "person_name", "is_minor", "guardian_name", "withdrawn_at", "given_at").orderBy("person_name").orderBy("given_at", "desc");
+    return rows.map(consentOption);
+}
+
+function consentOption(c) {
+    const day = new Date(c.given_at).toISOString().slice(0, 10);
+    return { value: String(c.consent_id), withdrawn: Boolean(c.withdrawn_at),
+        label: `${c.person_name}${c.is_minor ? " · guardian " + c.guardian_name : ""} · ${day} · #${c.consent_id}${c.withdrawn_at ? " · withdrawn" : ""}` };
 }
 
 async function fields(db, kind) {
@@ -27,8 +33,8 @@ async function fields(db, kind) {
             ...entryOptions.map(o => ({ ...o, value: "entry:" + o.value })),
             ...projects.map(p => ({ value: "project:" + p.project_id, label: "Project · " + p.project_name })),
             ...businesses.map(b => ({ value: "business:" + b.business_id, label: "Business · " + b.business_name }))
-        ], emptyLabel: "Photo library" },
-        { key: "people_count", label: "Number of people shown", type: "number", min: "0", max: "1000", step: "1", required: true },
+        ], emptyLabel: "Library only (no pillar gallery)" },
+        { key: "people_count", label: "Total people shown, including children", type: "number", min: "0", max: "1000", step: "1", required: true },
         { key: "children_count", label: "Number of children shown", type: "number", min: "0", max: "1000", step: "1", required: true },
         { key: "consent_ids", label: "Consent for everyone shown", options: consentOptions, multiple: true }
     ];
@@ -86,16 +92,20 @@ async function publicationProblem(db, kind, content, lock = false) {
         if (!entry || entry.review_status !== "approved") return "Publication requires an approved field report.";
     }
     const ids = kind === "stories" ? [content.consent_id] : content.consent_ids;
-    if (kind === "photos" && content.people_count === 0 && content.children_count === 0) return null;
     const query = db("srca.consent").whereIn("consent_id", ids).orderBy("consent_id");
     const consents = await (lock ? query.forUpdate() : query);
     if (consents.length !== ids.length || consents.some(c => c.withdrawn_at || (c.is_minor && !c.guardian_name?.trim()))) return "Every linked consent must be active, with a guardian recorded for a child.";
     if (kind === "stories" && consents.length !== 1) return "Choose an active consent record.";
     // Legacy photos recorded flags only. Restoration follows their existing
     // consent checks. Editing and publishing requires explicit person counts.
-    const peopleNeeded = content.people_count === "" ? 1 : content.people_count;
-    const childrenNeeded = content.children_count === "" ? 1 : content.children_count;
-    if (kind === "photos" && (consents.length < peopleNeeded || consents.filter(c => c.is_minor).length < childrenNeeded)) return "Link a consent record for each person shown, including guardian consent for each child.";
+    if (kind === "photos") {
+        const childRecords = consents.filter(c => c.is_minor).length;
+        if (content.people_count === "") {
+            if (!consents.length || (content.children_count === "" && !childRecords)) return "Review the people shown and link their consent before restoring this photo.";
+        } else if (consents.length !== content.people_count || childRecords !== content.children_count) {
+            return `Select one consent per person. Adult permissions selected ${consents.length - childRecords} of ${content.people_count - content.children_count}. Guardian permissions selected ${childRecords} of ${content.children_count}.`;
+        }
+    }
     return null;
 }
 
@@ -110,4 +120,4 @@ async function publishPhoto(db, id, content) {
     if (content.consent_ids.length) await db("srca.photo_consent").insert(content.consent_ids.map(consent_id => ({ photo_id: id, consent_id })));
 }
 
-module.exports = { fields, validate, photoContent, publicationProblem, publishPhoto, listConsents };
+module.exports = { fields, validate, photoContent, publicationProblem, publishPhoto, listConsents, consentOption };

@@ -3,16 +3,31 @@
 <section class="page-heading"><div><h1><%= consent.person_name %></h1><p>Consent record #<%= consent.consent_id %> · <%= consent.withdrawn_at ? 'Withdrawn' : 'Active' %></p></div></section>
 <section class="panel narrow"><dl>
     <dt>Consent given</dt><dd><%= date(consent.given_at) %></dd>
-    <dt>Guardian</dt><dd><%= consent.guardian_name || '—' %><%= consent.is_minor ? ' (child’s consent)' : '' %></dd>
+    <dt>Guardian</dt><dd><%= consent.guardian_name || '—' %><%= consent.is_minor ? ' (gave permission for the child)' : '' %></dd>
     <dt>Method</dt><dd><%= consent.consent_method || 'Not recorded in the original record' %></dd>
     <dt>Reference</dt><dd><%= consent.consent_reference || '—' %></dd>
     <dt>Staff note</dt><dd class="preserve"><%= consent.consent_note || '—' %></dd>
     <dt>Recorded by</dt><dd><%= consent.first_name %> <%= consent.last_name %></dd>
 </dl></section>
 <section class="panel"><h2>Linked stories and photos</h2>
-    <% if (!stories.length && !photos.length) { %><p>This consent has no published-item links yet. Select it when editing a story or photo draft.</p><% } %>
-    <% for (const s of stories) { %><p><a href="/admin/site/stories/<%= s.story_id %>"><%= s.title %></a><%= s.withdrawn_at ? ' · item withdrawn' : '' %></p><% } %>
-    <% for (const p of photos) { %><p><a href="/admin/site/photos/<%= p.photo_id %>"><%= p.caption || p.alt_text %></a><%= p.withdrawn_at ? ' · item withdrawn' : '' %></p><% } %>
+    <% if (library.length) { %>
+    <form class="form-stack narrow" method="post" action="/admin/consents/<%= consent.consent_id %>/photos">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label>Existing library photo<select name="photo_id" required>
+            <option value="">Choose a photo</option>
+            <% for (const photo of library) { %><option value="<%= photo.photo_id %>"><%= photo.caption || photo.alt_text %> · #<%= photo.photo_id %></option><% } %>
+        </select></label>
+        <button class="button">Link consent to photo draft</button>
+    </form>
+    <% } %>
+    <% if (!consent.withdrawn_at && staff.role_name !== 'viewer') { %><div class="actions">
+        <a class="button outline" href="/admin/photos/new?consent=<%= consent.consent_id %>">Upload a photo with this consent</a>
+        <a class="button outline" href="/admin/stories/new?consent=<%= consent.consent_id %>">Create a story with this consent</a>
+    </div><% } %>
+    <% if (!stories.length && !photos.length && !drafts.length) { %><p>No stories or photos use this consent yet.</p><% } %>
+    <% for (const draft of drafts) { %><p><a href="/admin/site/<%= draft.kind %>/<%= draft.id %>"><%= draft.title %></a> · saved draft</p><% } %>
+    <% for (const s of stories) { %><p><a href="/admin/site/stories/<%= s.story_id %>"><%= s.title %></a><%= s.withdrawn_at ? ' · item withdrawn' : s.status === 'draft' ? ' · saved draft' : ' · published version' %></p><% } %>
+    <% for (const p of photos) { %><p><a href="/admin/site/photos/<%= p.photo_id %>"><%= p.caption || p.alt_text %></a><%= p.withdrawn_at ? ' · item withdrawn' : ' · published version' %></p><% } %>
     <% if (!consent.withdrawn_at && staff.role_name !== 'viewer') { %>
     <details class="version"><summary class="danger">Withdraw this consent</summary><p>Every linked item will be hidden from the public site. Individual items can also be withdrawn from their own editors.</p>
         <form method="post" action="/admin/consents/<%= consent.consent_id %>/withdraw"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline" type="submit">Confirm withdrawal of consent</button></form>

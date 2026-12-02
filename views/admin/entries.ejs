@@ -11,10 +11,12 @@ const resultFor = name => results.find(r => r.pillar_name === name);
 <% if (flash) { %><div class="notice" role="status"><strong>Entry #<%= flash.entryId %> <%= flash.to %>.</strong> <%= flash.to === 'approved' ? 'It now counts in the public results.' : 'It does not count in the public results.' %></div><% } %>
 
 <section class="panel">
-  <nav class="actions" aria-label="Review status">
-    <% Object.keys(TAB_LABELS).forEach(s => { %><a class="button <%= s === status ? '' : 'outline' %> small-button" href="/admin/entries?status=<%= s %><%= pillarId ? '&pillar=' + pillarId : '' %>" <%= s === status ? 'aria-current=page' : '' %>><%= TAB_LABELS[s] %> (<%= tally[s] %>)</a><% }) %>
+  <nav class="content-nav" aria-label="Review status">
+    <% Object.keys(TAB_LABELS).forEach(s => { %>
+    <a href="/admin/entries?status=<%= s %><%= pillarId ? '&pillar=' + pillarId : '' %>" <%= s === status ? 'aria-current=page' : '' %>><%= TAB_LABELS[s] %> <span><%= tally[s] %></span></a>
+    <% }) %>
   </nav>
-  <form method="get" action="/admin/entries" class="filters" style="margin-top:16px"><input type="hidden" name="status" value="<%= status %>">
+  <form method="get" action="/admin/entries" class="filters"><input type="hidden" name="status" value="<%= status %>">
     <label>Pillar<select name="pillar"><option value="">All pillars</option><% pillars.forEach(p => { %><option value="<%= p.pillar_id %>" <%= pillarId === p.pillar_id ? 'selected' : '' %>><%= p.pillar_name %></option><% }) %></select></label>
     <button class="button outline" type="submit">Apply filter</button><a href="/admin/entries?status=<%= status %>">Clear</a>
   </form>

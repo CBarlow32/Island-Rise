@@ -23,6 +23,11 @@ test("staff create media, record guardian consent, publish, withdraw and restore
     const ddl = fs.readFileSync(path.join(__dirname, "../database/srca_schema.sql"), "utf8");
     let server;
     let storedPhoto;
+    const originalLibrary = process.env.PHOTO_LIBRARY_DIR;
+    const originalMediaUrl = process.env.MEDIA_BASE_URL;
+    const library = await fs.promises.mkdtemp(path.join(require("os").tmpdir(), "srca-photo-library-"));
+    process.env.PHOTO_LIBRARY_DIR = library;
+    delete process.env.MEDIA_BASE_URL;
     try {
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
@@ -98,6 +103,16 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             assert.equal(recorded.status, 303);
             assert.match((await admin.c(recorded.location)).body, /Private staff note/);
             const consentId = Number(recorded.location.split("/").pop());
+            const inline = body => admin.c("/admin/consents/new", { method: "POST",
+                headers: { Accept: "application/json" }, body: new URLSearchParams(body) });
+            const invalidChild = await inline(guardian);
+            assert.equal(invalidChild.status, 400);
+            assert.match(JSON.parse(invalidChild.body).error, /guardian/);
+            const inlineAdult = await inline({ _csrf: csrf, person_name: "Adult B", given_at: "2026-01-01", consent_method: "digital" });
+            assert.equal(inlineAdult.status, 201);
+            const adultId = JSON.parse(inlineAdult.body).value;
+            assert.match((await admin.c("/admin/photos/new?consent=" + adultId)).body, new RegExp('name="consent_ids" value="' + adultId + '" checked'));
+            assert.match((await admin.c("/admin/stories/new?consent=" + adultId)).body, new RegExp('<option value="' + adultId + '" selected>Adult B'));
             await local("srca.province").insert({ province_id: 1, province_name: "Honiara" });
             await local("srca.business").insert({ business_id: 1, pillar_id: 3, province_id: 1, business_name: "Workshop" });
             await local("srca.field_entry").insert({ entry_id: 1, client_uuid: crypto.randomUUID(), business_id: 1, entry_type: "visit", entry_date: "2026-01-01", latitude: 0, longitude: 0, recorded_by: 1, recorded_at: local.fn.now(), review_status: "approved" });
@@ -141,6 +156,11 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             assert.equal(metadata.exif, undefined);
             assert.equal((await anon("/media/photos/" + photoId)).status, 404);
             assert.equal((await viewer.c(`/admin/photos/${photoId}/image`)).status, 200);
+            assert.match((await admin.c(recorded.location)).body, /Shared photo<\/a> · saved draft/);
+            const beforePublish = await admin.c("/admin/site/photos/" + photoId);
+            assert.match(beforePublish.body, /Publish saved draft/);
+            assert.doesNotMatch(beforePublish.body, /Withdraw this item/);
+            assert.equal((await post(admin.c, "/admin/site/photos/" + photoId + "/withdraw", { _csrf: csrf })).status, 409);
             const draftVersion = await newestVersion("photos", photoId);
             const draftUrl = `/admin/site/photos/${photoId}/versions/${draftVersion.page_version_id}`;
             assert.equal((await viewer.c(draftUrl + "/preview")).status, 200);
@@ -172,6 +192,12 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             assert.equal((await post(admin.c, `/admin/site/photos/${photoId}/draft`, photoDraft)).status, 303);
             assert.equal((await publish("photos", photoId)).status, 409, "every child needs consent");
             assert.equal((await local("srca.photo").where({ photo_id: photoId }).first()).caption, "Shared photo");
+            const blocked = await admin.c("/admin/site/photos/" + photoId);
+            assert.match(blocked.body, /one consent per person/);
+            assert.doesNotMatch(blocked.body, /Publish saved draft/);
+            const wrongPerson = { ...photoDraft, people_count: "1", children_count: "0" };
+            await post(admin.c, "/admin/site/photos/" + photoId + "/draft", wrongPerson);
+            assert.equal((await publish("photos", photoId)).status, 409, "a child's permission cannot stand in for an adult");
             await post(admin.c, `/admin/site/photos/${photoId}/withdraw`, { _csrf: csrf });
             assert.equal((await post(admin.c, `/admin/consents/${consentId}/withdraw`, { _csrf: csrf })).status, 303);
             assert.doesNotMatch((await anon("/our-work/job-creation")).body, /A new shared story/);
@@ -182,17 +208,78 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             assert.equal(freshConsent.status, 303);
             const freshId = freshConsent.location.split("/").pop();
             assert.equal((await post(admin.c, `/admin/site/photos/${photoId}/draft`, { ...photoDraft, people_count: "1", children_count: "1", consent_ids: freshId })).status, 303);
+            const priorConsent = (await admin.c(recorded.location)).body;
+            assert.match(priorConsent, /Shared photo<\/a> · item withdrawn/);
+            assert.doesNotMatch(priorConsent, /More children<\/a> · saved draft/);
+            assert.match((await admin.c(freshConsent.location)).body, /More children<\/a> · saved draft/);
             await local("srca.field_entry").where({ entry_id: 1 }).update({ review_status: "pending" });
             assert.equal((await publish("photos", photoId)).status, 409);
             await local("srca.field_entry").where({ entry_id: 1 }).update({ review_status: "approved" });
             assert.equal((await publish("photos", photoId)).status, 303, "a reviewed draft can replace withdrawn consent");
             assert.equal((await anon("/media/photos/" + photoId)).status, 200);
             assert.doesNotMatch((await anon("/our-work/job-creation")).body, /A new shared story/);
+            const linkUrl = "/admin/consents/" + adultId + "/photos";
+            const linkInput = { _csrf: csrf, photo_id: String(photoId) };
+            const editor = await signIn("editor");
+            const consentPage = await editor.c("/admin/consents/" + adultId);
+            assert.match(consentPage.body, /Link consent to photo draft/);
+            const editorToken = token(consentPage.body);
+            assert.doesNotMatch((await viewer.c("/admin/consents/" + adultId)).body, /Link consent to photo draft/);
+            assert.equal((await post(viewer.c, linkUrl, { ...linkInput, _csrf: viewerCsrf })).status, 403);
+            assert.equal((await post(admin.c, linkUrl, { ...linkInput, _csrf: "expired" })).status, 403);
+            assert.equal((await post(admin.c, "/admin/consents/" + consentId + "/photos", linkInput)).status, 409);
+            assert.equal((await post(admin.c, linkUrl, { ...linkInput, photo_id: "invalid" })).status, 400);
+            assert.equal((await post(admin.c, linkUrl, { ...linkInput, photo_id: "9999" })).status, 404);
+
+            await post(admin.c, "/admin/site/photos/" + photoId + "/draft", {
+                ...photoDraft, caption: "Community meeting", people_count: "2", children_count: "1", consent_ids: freshId
+            });
+            const beforeLink = await newestVersion("photos", photoId);
+            const linked = await post(editor.c, linkUrl, { ...linkInput, _csrf: editorToken });
+            assert.equal(linked.status, 303);
+            assert.match((await editor.c(linked.location)).body, /Consent linked to the saved photo draft/);
+            const afterLink = await newestVersion("photos", photoId);
+            assert.deepEqual(afterLink.content_json, { ...beforeLink.content_json, consent_ids: [freshId, adultId] });
+            assert.equal(afterLink.created_by, accounts.editor.id);
+            assert.match((await admin.c("/admin/consents/" + adultId)).body, /Community meeting<\/a> · saved draft/);
+            assert.equal(await local("srca.photo_consent").where({ photo_id: photoId, consent_id: adultId }).first(), undefined);
+            assert.match((await post(admin.c, linkUrl, linkInput)).location, /alreadyLinked/);
+            assert.equal((await newestVersion("photos", photoId)).page_version_id, afterLink.page_version_id);
+            assert.equal((await publish("photos", photoId)).status, 303);
+            assert.ok(await local("srca.photo_consent").where({ photo_id: photoId, consent_id: adultId }).first());
+
+            const [legacy] = await local("srca.photo").insert({ storage_key: "photos/full/photo-01.webp", alt_text: "Archive photo", shows_people: true }).returning("photo_id");
+            const archiveImage = "/admin/photos/" + legacy.photo_id + "/image";
+            assert.equal((await viewer.c(archiveImage)).status, 404);
+            assert.match((await admin.c("/admin/site")).body, /Preview unavailable · photos\/full\/photo-01.webp/);
+            await fs.promises.writeFile(path.join(library, "photo-01.webp"), photoBytes);
+            for (const url of ["/admin/site", "/admin/stories", "/admin/site/photos/" + legacy.photo_id]) {
+                assert.ok((await viewer.c(url)).body.includes('src="' + archiveImage + '"'), url);
+            }
+            const served = await viewer.c(archiveImage);
+            assert.equal(served.status, 200);
+            assert.ok(served.body.startsWith("RIFF"));
+            assert.equal((await anon(archiveImage)).status, 303);
+            assert.equal((await anon("/media/photos/" + legacy.photo_id)).status, 404);
+            await fs.promises.unlink(path.join(library, "photo-01.webp"));
+            process.env.MEDIA_BASE_URL = "https://media.example.test";
+            assert.equal((await viewer.c(archiveImage)).location, "https://media.example.test/photos/full/photo-01.webp");
+            delete process.env.MEDIA_BASE_URL;
+            const linkedLegacy = await post(admin.c, linkUrl, { ...linkInput, photo_id: String(legacy.photo_id) });
+            assert.equal(linkedLegacy.status, 303);
+            const legacyEditor = await admin.c(linkedLegacy.location);
+            assert.match(legacyEditor.body, /Enter the total number of people and children shown/);
+            assert.doesNotMatch(legacyEditor.body, /Publish saved draft/);
+            assert.equal((await newestVersion("photos", legacy.photo_id)).content_json.people_count, "");
             await require("../services/photo-storage").removePhoto(photo.storage_key);
             assert.equal((await admin.c("/admin/stories")).status, 200);
             await trx.rollback();
         });
     } finally {
+        if (originalLibrary === undefined) delete process.env.PHOTO_LIBRARY_DIR; else process.env.PHOTO_LIBRARY_DIR = originalLibrary;
+        if (originalMediaUrl === undefined) delete process.env.MEDIA_BASE_URL; else process.env.MEDIA_BASE_URL = originalMediaUrl;
+        await fs.promises.rm(path.join(library, "photo-01.webp"), { force: true });
+        await fs.promises.rmdir(library);
         if (storedPhoto) await require("../services/photo-storage").removePhoto(storedPhoto);
         if (server) await new Promise(resolve => server.close(resolve));
         await testDb.destroy();
