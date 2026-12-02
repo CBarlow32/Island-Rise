@@ -112,7 +112,17 @@ function captureLocation() {
 
     navigator.geolocation.getCurrentPosition(
         (position) => {
-            const latitude = position.coords.latitude;
+
+    // Preserve a manually selected fallback location.
+    if (
+        document.getElementById("location-source").value ===
+        "project_fallback"
+    ) {
+        button.disabled = false;
+        return;
+    }
+
+    const latitude = position.coords.latitude;
             const longitude = position.coords.longitude;
 
             document.getElementById("latitude").value = latitude;
@@ -125,8 +135,14 @@ function captureLocation() {
             button.disabled = false;
         },
         (error) => {
-            status.textContent =
-                "Location unavailable. You can try again or continue without GPS.";
+
+            if (
+                document.getElementById("location-source").value !==
+                "project_fallback"
+            ) {
+                status.textContent =
+                    "Location unavailable. You can retry GPS or use the approximate project location.";
+            }
 
             button.disabled = false;
         },
@@ -151,7 +167,18 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (gpsButton) {
-        gpsButton.addEventListener("click", captureLocation);
+        gpsButton.addEventListener("click", () => {
+
+            // Allow staff to explicitly replace a fallback with GPS.
+            document.getElementById("location-source").value = "";
+            document.getElementById("latitude").value = "";
+            document.getElementById("longitude").value = "";
+
+            captureLocation();
+        });
+
+        // Automatically capture location when New Entry opens.
+        captureLocation();
     }
 });
 
@@ -254,6 +281,22 @@ const photosWithChildren = Array.from(
 const needsConsent =
     photosWithPeople || formData.get("entry_type") === "story";
 
+// Collect story information when applicable.
+const isStory = formData.get("entry_type") === "story";
+
+const storyTitle = isStory
+    ? String(formData.get("story_title") || "").trim()
+    : null;
+
+const storyBody = isStory
+    ? String(formData.get("story_body") || "").trim()
+    : null;
+
+if (isStory && (!storyTitle || !storyBody)) {
+    status.textContent = "Please provide a story title and description.";
+    return;
+}
+
 const consentRecords = [];
 
 if (needsConsent) {
@@ -288,6 +331,12 @@ if (needsConsent) {
         });
     }
 }
+
+// Identify the primary consent record for a story.
+const storyConsentUuid =
+    formData.get("entry_type") === "story"
+        ? consentRecords[0]?.client_uuid ?? null
+        : null;
 
 // Validate consent for each individual photo
 const photoDetailsList = document.querySelectorAll(".photo-detail");
@@ -374,6 +423,10 @@ for (let i = 0; i < photoDetailsList.length; i++) {
         photos: [],
         consent_records: consentRecords,
 
+        story_title: storyTitle,
+        story_body: storyBody,
+        story_consent_uuid: storyConsentUuid,
+
         sync_status: "pending",
 
         location_required:
@@ -439,7 +492,7 @@ for (let i = 0; i < photoDetailsList.length; i++) {
             "Location not captured";
 
         status.textContent =
-            "Entry saved on this device. Server sync is not available yet.";
+            "Entry saved on this device. It will synchronize when connected.";
 
     } catch (error) {
         console.error("Offline save failed:", error);
@@ -512,6 +565,11 @@ async function loadEntryHistory() {
             if (entry.sync_status === "synced") {
                 status.className = "entry-status synced";
                 status.textContent = "Submitted";
+
+            } else if (entry.sync_status === "conflict") {
+                status.className = "entry-status conflict";
+                status.textContent = "Conflict - Review Required";
+
             } else {
                 status.className = "entry-status pending";
                 status.textContent = "Pending Sync";
@@ -556,6 +614,28 @@ async function loadEntryHistory() {
                 card.appendChild(locationButton);
             }
             list.appendChild(card);
+            // Allow staff to review synchronization conflicts.
+            if (entry.sync_status === "conflict") {
+
+                const warning = document.createElement("p");
+
+                warning.textContent =
+                    "Two versions of this entry exist. Both have been preserved.";
+
+                warning.className = "location-warning";
+
+                const reviewButton = document.createElement("button");
+
+                reviewButton.type = "button";
+                reviewButton.className = "btn secondary";
+                reviewButton.textContent = "Review Conflict";
+
+                reviewButton.addEventListener("click", () => {
+                    reviewEntryConflict(entry);
+                });
+
+                card.append(warning, reviewButton);
+            }
         });
 
     } catch (error) {
@@ -570,6 +650,7 @@ document.addEventListener("DOMContentLoaded", loadEntryHistory);
 async function updateDashboardCounts() {
     const pendingCount = document.getElementById("pending-count");
     const submittedCount = document.getElementById("submitted-count");
+    const conflictCount = document.getElementById("conflict-count");
 
     if (!pendingCount || !submittedCount) return;
 
@@ -584,11 +665,26 @@ async function updateDashboardCounts() {
             entry => entry.sync_status === "synced"
         ).length;
 
+        if (conflictCount) {
+            const conflicts = entries.filter(
+                entry => entry.sync_status === "conflict"
+            ).length;
+
+            conflictCount.textContent = conflicts;
+
+            conflictCount.style.color =
+                conflicts > 0 ? "#92400e" : "";
+        }
+
     } catch (error) {
         console.error("Unable to load dashboard counts:", error);
 
         pendingCount.textContent = "Unavailable";
         submittedCount.textContent = "Unavailable";
+
+        if (conflictCount) {
+            conflictCount.textContent = "Unavailable";
+        }
     }
 }
 
@@ -1061,6 +1157,16 @@ if ("serviceWorker" in navigator) {
 
 // Sign out of the field application.
 async function handleFieldLogout() {
+        const confirmed = window.confirm(
+        "Are you sure you want to sign out?\n\n" +
+        "You will need an internet connection and your verification " +
+        "code to sign back in. Unsynchronized entries will remain " +
+        "saved on this device."
+    );
+
+    if (!confirmed) {
+        return;
+    }
     const button = document.getElementById("logout-button");
     const status = document.getElementById("logout-status");
 
@@ -1134,17 +1240,26 @@ async function syncPendingEntries() {
     }
 
     if (!navigator.onLine) {
-        status.textContent = "You are offline. Entries remain saved on this device.";
+        if (status) {
+            status.textContent = "You are offline. Entries remain saved on this device.";
+        }
         return;
     }
 
     syncInProgress = true;
-    button.disabled = true;
-    status.textContent = "Synchronizing entries...";
+
+    if (button) {
+        button.disabled = true;
+    }
+
+    if (status) {
+        status.textContent = "Synchronizing entries...";
+    }
 
     let submitted = 0;
     let failed = 0;
     let skipped = 0;
+    let conflicts = 0;
 
     try {
         // Verify the current authenticated staff session.
@@ -1175,16 +1290,68 @@ async function syncPendingEntries() {
                 entry.longitude == null ||
                 !Array.isArray(entry.photos) ||
                 !Array.isArray(entry.consent_records) ||
-                entry.photos.length > 0 ||
-                entry.consent_records.length > 0 ||
-                entry.entry_type === "story"
+                (
+                    entry.entry_type !== "story" &&
+                    entry.photos.length === 0 &&
+                    entry.consent_records.length > 0
+                ) ||
+                (
+                    entry.entry_type === "story" &&
+                    (
+                        !entry.story_title ||
+                        !entry.story_body ||
+                        !entry.story_consent_uuid
+                    )
+                )
             ) {
                 skipped++;
                 continue;
             }
 
             try {
-                const response = await fetch("/api/field/entries", {
+            let response;
+
+            if (
+                entry.photos.length > 0 ||
+                entry.entry_type === "story"
+            ) {
+
+                // Prepare entry metadata without the binary photo files.
+                const metadata = {
+                    ...entry,
+                    photos: entry.photos.map(({ blob, ...photo }) => photo)
+                };
+
+                const formData = new FormData();
+
+                formData.append("entry", JSON.stringify(metadata));
+
+                // Attach each compressed photo in its original order.
+                for (const photo of entry.photos) {
+                    if (!(photo.blob instanceof Blob)) {
+                        throw new Error("Missing local photo file.");
+                    }
+
+                    formData.append(
+                        "photos",
+                        photo.blob,
+                        `${photo.client_uuid}.webp`
+                    );
+                }
+
+                response = await fetch("/api/field/entries/with-photos", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "X-CSRF-Token": session.csrf_token
+                    },
+                    body: formData
+                });
+
+            } else {
+
+                // Synchronize basic entries without photos.
+                response = await fetch("/api/field/entries", {
                     method: "POST",
                     credentials: "same-origin",
                     headers: {
@@ -1193,12 +1360,28 @@ async function syncPendingEntries() {
                     },
                     body: JSON.stringify(entry)
                 });
+            }
 
                 if (response.status === 401 || response.status === 403) {
                     throw new Error("Authentication or permission error.");
                 }
 
                 const result = await response.json();
+                // Preserve conflicting entries for manual resolution.
+                if (
+                    response.status === 409 &&
+                    Number.isInteger(result.conflict_id)
+                ) {
+                    await saveOfflineEntry({
+                        ...entry,
+                        sync_status: "conflict",
+                        conflict_id: result.conflict_id,
+                        conflict_detected_at: new Date().toISOString()
+                    });
+
+                    conflicts++;
+                    continue;
+                }
 
                 if (
                     !response.ok ||
@@ -1226,24 +1409,706 @@ async function syncPendingEntries() {
             }
         }
 
-        status.textContent =
-            `${submitted} submitted, ${failed} failed, ${skipped} deferred.`;
+if (status) {
+    status.textContent =
+        `${submitted} submitted, ${failed} failed, ` +
+        `${skipped} deferred, ${conflicts} conflicts.`;
+}
 
     } catch (error) {
-        status.textContent = error.message;
+        if (status) {
+            status.textContent = error.message;
+        }
+
+        console.error("Synchronization error:", error.message);
 
     } finally {
-        syncInProgress = false;
-        button.disabled = false;
-        await updateDashboardCounts();
+        try {
+            if (button) {
+                button.disabled = false;
+                await updateDashboardCounts();
+            }
+        } finally {
+            syncInProgress = false;
+        }
+    }
+}
+// Automatically synchronize pending entries when online.
+async function autoSync() {
+    if (!navigator.onLine || syncInProgress) {
+        return;
+    }
+
+    try {
+        const pending = await getPendingEntries();
+
+        if (pending.length > 0) {
+            await syncPendingEntries();
+        }
+    } catch (error) {
+        console.error("Automatic synchronization failed:", error.message);
     }
 }
 
-// Connect the manual synchronization button.
+// Initialize manual and automatic synchronization.
 document.addEventListener("DOMContentLoaded", () => {
     const syncButton = document.getElementById("sync-button");
 
+    // Preserve manual synchronization.
     if (syncButton) {
         syncButton.addEventListener("click", syncPendingEntries);
     }
+
+    // Synchronize when the application opens.
+    autoSync();
+
+    // Synchronize when internet connectivity returns.
+    window.addEventListener("online", autoSync);
+
+    // Retry pending entries every 30 seconds.
+    setInterval(autoSync, 30000);
+
+    // Synchronize when staff return to the application.
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            autoSync();
+        }
+    });
 });
+
+// Verify that all essential field resources are available offline.
+async function updateOfflineReadiness() {
+
+    const status = document.getElementById("offline-ready-status");
+
+    if (!status) {
+        return;
+    }
+
+    const requiredFiles = [
+        "/field/",
+        "/field/new-entry",
+        "/field/history",
+        "/field/field.css",
+        "/field/field.js",
+        "/field/offline-db.js",
+        "/field/manifest.json",
+        "/field/icons/icon-192.png",
+        "/field/icons/icon-512.png"
+    ];
+
+    const fieldPages = [
+        "/field/",
+        "/field/new-entry",
+        "/field/history"
+    ];
+
+    try {
+        const cacheNames = await caches.keys();
+
+        const fieldCaches = cacheNames
+            .filter(name => /^srca-field-v\d+$/.test(name))
+            .sort((a, b) =>
+                Number(b.split("-v")[1]) -
+                Number(a.split("-v")[1])
+            );
+
+        let ready = false;
+
+        if (
+            fieldCaches.length === 1 &&
+            navigator.serviceWorker.controller
+        ) {
+            const cache = await caches.open(fieldCaches[0]);
+            const staffId = String(getCurrentStaffId());
+
+            ready = true;
+
+            for (const file of requiredFiles) {
+
+                const response = await cache.match(file);
+
+                if (!response || !response.ok) {
+                    ready = false;
+                    break;
+                }
+
+                if (
+                    fieldPages.includes(file) &&
+                    response.headers.get("X-Field-Staff-Id") !== staffId
+                ) {
+                    ready = false;
+                    break;
+                }
+            }
+        }
+
+        if (ready) {
+            status.textContent = "✓ Ready for offline use";
+            status.style.color = "#166534";
+        } else if (navigator.onLine) {
+            status.textContent = "Preparing offline access...";
+            status.style.color = "#92400e";
+        } else {
+            status.textContent = "Not ready for offline use";
+            status.style.color = "#b91c1c";
+        }
+
+    } catch (error) {
+        status.textContent = "Unable to verify offline readiness";
+        status.style.color = "#b91c1c";
+    }
+}
+
+// Keep the offline readiness indicator updated.
+document.addEventListener("DOMContentLoaded", () => {
+
+    if (!document.getElementById("offline-ready-status")) {
+        return;
+    }
+
+    updateOfflineReadiness();
+
+    window.addEventListener("online", updateOfflineReadiness);
+    window.addEventListener("offline", updateOfflineReadiness);
+
+    setInterval(updateOfflineReadiness, 5000);
+});
+
+let offlinePreparationInProgress = false;
+
+// Automatically prepare authenticated pages for offline use.
+async function prepareOfflineAccess() {
+
+    if (!navigator.onLine || offlinePreparationInProgress) {
+        return;
+    }
+
+    offlinePreparationInProgress = true;
+
+    try {
+        await navigator.serviceWorker.ready;
+
+        const cache = await caches.open("srca-field-v13");
+        const staffId = String(getCurrentStaffId());
+
+        const pages = [
+            "/field/",
+            "/field/new-entry",
+            "/field/history"
+        ];
+
+        for (const page of pages) {
+
+            const cached = await cache.match(page);
+
+            if (
+                cached &&
+                cached.ok &&
+                cached.headers.get("X-Field-Staff-Id") === staffId
+            ) {
+                continue;
+            }
+
+            const response = await fetch(page, {
+                credentials: "same-origin",
+                cache: "no-store",
+                signal: AbortSignal.timeout(15000)
+            });
+
+            if (
+                !response.ok ||
+                response.redirected ||
+                response.headers.get("X-Field-Staff-Id") !== staffId
+            ) {
+                throw new Error(
+                    "Unable to verify authenticated page."
+                );
+            }
+
+            await cache.put(page, response);
+        }
+
+    } catch (error) {
+        console.warn(
+            "Offline preparation incomplete:",
+            error.message
+        );
+
+    } finally {
+        offlinePreparationInProgress = false;
+        await updateOfflineReadiness();
+    }
+}
+
+// Prepare offline access automatically.
+document.addEventListener("DOMContentLoaded", () => {
+
+    prepareOfflineAccess();
+
+    window.addEventListener("online", prepareOfflineAccess);
+
+    navigator.serviceWorker.addEventListener(
+        "controllerchange",
+        prepareOfflineAccess
+    );
+
+    setInterval(prepareOfflineAccess, 30000);
+});
+
+// Show story fields only when the Story entry type is selected.
+function updateStoryFields() {
+
+    const entryType = document.getElementById("entry-type");
+    const section = document.getElementById("story-section");
+    const title = document.getElementById("story-title");
+    const body = document.getElementById("story-body");
+
+    if (!entryType || !section || !title || !body) {
+        return;
+    }
+
+    const isStory = entryType.value === "story";
+
+    section.hidden = !isStory;
+    const consentHelp = document.getElementById("story-consent-help");
+
+    if (consentHelp) {
+        consentHelp.hidden = !isStory;
+    }
+
+    title.disabled = !isStory;
+    title.required = isStory;
+
+    body.disabled = !isStory;
+    body.required = isStory;
+}
+
+// Update story fields when the entry type changes.
+document.addEventListener("DOMContentLoaded", () => {
+
+    const entryType = document.getElementById("entry-type");
+
+    if (entryType) {
+        entryType.addEventListener("change", updateStoryFields);
+        updateStoryFields();
+    }
+});
+
+// Retrieve and display both versions of a conflicting entry.
+async function reviewEntryConflict(entry) {
+
+    if (!navigator.onLine) {
+        alert("Connect to the internet to review this conflict.");
+        return;
+    }
+
+    try {
+        const response = await fetch(
+            `/api/field/conflicts/${entry.conflict_id}`,
+            {
+                credentials: "same-origin",
+                cache: "no-store"
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.error || "Unable to retrieve conflict."
+            );
+        }
+
+        if (
+            result.existing.client_uuid !== entry.client_uuid ||
+            result.existing.recorded_by !== getCurrentStaffId()
+        ) {
+            throw new Error("Conflict ownership could not be verified.");
+        }
+
+        displayConflictComparison(result);
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+// Display existing and incoming entry information.
+function displayConflictComparison(conflict) {
+
+    document.getElementById("conflict-comparison")?.remove();
+
+    const panel = document.createElement("section");
+    panel.id = "conflict-comparison";
+    panel.className = "entry-card";
+
+    const heading = document.createElement("h2");
+    heading.textContent = "Review Synchronization Conflict";
+
+    const explanation = document.createElement("p");
+    explanation.textContent =
+        "Compare the saved version with the incoming version.";
+
+    panel.append(heading, explanation);
+
+    const fields = [
+        ["Entry Type", "entry_type"],
+        ["Project ID", "project_id"],
+        ["Business ID", "business_id"],
+        ["Date", "entry_date"],
+        ["Latitude", "latitude"],
+        ["Longitude", "longitude"],
+        ["Location Source", "location_source"],
+        ["People Served", "people_served"],
+        ["Units Completed", "units_completed"],
+        ["Employees", "employees"],
+        ["Hours Worked", "hours_worked"],
+        ["Monthly Revenue", "monthly_revenue"],
+        ["Notes", "note"],
+        ["Version", "version"]
+    ];
+
+    for (const [label, key] of fields) {
+
+        const existing = conflict.existing[key];
+        const incoming = conflict.incoming[key];
+
+        const row = document.createElement("div");
+        row.className = "conflict-field";
+
+        const title = document.createElement("h3");
+        title.textContent = label;
+
+        const savedValue = document.createElement("p");
+        savedValue.textContent =
+            `Server: ${existing ?? "Not provided"}`;
+
+        const incomingValue = document.createElement("p");
+        incomingValue.textContent =
+            `Incoming: ${incoming ?? "Not provided"}`;
+
+        if (String(existing ?? "") !== String(incoming ?? "")) {
+            row.classList.add("conflict-difference");
+        }
+
+        row.append(title, savedValue, incomingValue);
+        panel.appendChild(row);
+    }
+
+    // Compare story content.
+const storyFields = [
+    [
+        "Story Title",
+        conflict.existing.story?.title,
+        conflict.incoming.story_title
+    ],
+    [
+        "Story Description",
+        conflict.existing.story?.body,
+        conflict.incoming.story_body
+    ]
+];
+
+for (const [label, existing, incoming] of storyFields) {
+
+    if (existing == null && incoming == null) continue;
+
+    const row = document.createElement("div");
+    row.className = "conflict-field";
+
+    const title = document.createElement("h3");
+    title.textContent = label;
+
+    const savedValue = document.createElement("p");
+    savedValue.textContent =
+        `Server: ${existing ?? "Not provided"}`;
+
+    const incomingValue = document.createElement("p");
+    incomingValue.textContent =
+        `Incoming: ${incoming ?? "Not provided"}`;
+
+    if (existing !== incoming) {
+        row.classList.add("conflict-difference");
+    }
+
+    row.append(title, savedValue, incomingValue);
+    panel.appendChild(row);
+}
+
+// Compare photo metadata and consent records.
+const attachmentSection = document.createElement("div");
+attachmentSection.className = "conflict-field";
+
+const attachmentHeading = document.createElement("h3");
+attachmentHeading.textContent = "Photos and Consent";
+
+attachmentSection.appendChild(attachmentHeading);
+
+const versions = [
+    ["Server Version", conflict.existing],
+    ["Incoming Version", conflict.incoming]
+];
+
+for (const [label, version] of versions) {
+
+    const heading = document.createElement("h4");
+    heading.textContent = label;
+
+    attachmentSection.appendChild(heading);
+
+    const photos = version.photos || [];
+
+    const count = document.createElement("p");
+    count.textContent = `Photos: ${photos.length}`;
+
+    attachmentSection.appendChild(count);
+
+    photos.forEach((photo, index) => {
+
+        const description = document.createElement("p");
+
+        description.textContent =
+            `Photo ${index + 1}: ${photo.alt_text || "No description"}\n` +
+            `Caption: ${photo.caption || "None"}\n` +
+            `Contains people: ${photo.shows_people ? "Yes" : "No"}\n` +
+            `Contains children: ${photo.shows_children ? "Yes" : "No"}`;
+
+        attachmentSection.appendChild(description);
+
+        const consents = photo.consent_records ||
+            (version.consent_records || []).filter(person =>
+                (photo.consent_uuids || []).includes(person.client_uuid)
+            );
+
+        for (const consent of consents) {
+
+            const details = document.createElement("p");
+
+            details.textContent =
+                `Consent: ${consent.person_name}\n` +
+                `Minor: ${consent.is_minor ? "Yes" : "No"}\n` +
+                `Guardian: ${consent.guardian_name || "Not applicable"}\n` +
+                `Withdrawn: ${consent.withdrawn_at ? "Yes" : "No"}`;
+
+            attachmentSection.appendChild(details);
+        }
+    });
+
+    const storyConsent = version.story ||
+        (version.consent_records || []).find(person =>
+            person.client_uuid === version.story_consent_uuid
+        );
+
+    if (storyConsent) {
+
+        const details = document.createElement("p");
+
+        details.textContent =
+            `Story consent: ${storyConsent.person_name}\n` +
+            `Minor: ${storyConsent.is_minor ? "Yes" : "No"}\n` +
+            `Guardian: ${storyConsent.guardian_name || "Not applicable"}`;
+
+        if (storyConsent.withdrawn_at) {
+            details.textContent += "\nConsent withdrawn";
+        }
+
+        attachmentSection.appendChild(details);
+    }
+}
+
+panel.appendChild(attachmentSection);
+    
+    // Allow staff to choose which version to retain.
+const actions = document.createElement("div");
+actions.className = "conflict-actions";
+
+if (!conflict.resolved) {
+
+    const keepButton = document.createElement("button");
+    keepButton.type = "button";
+    keepButton.className = "btn secondary";
+    keepButton.textContent = "Keep Server Version";
+
+    keepButton.addEventListener("click", () => {
+        resolveEntryConflict(conflict, "keep_existing");
+    });
+
+    const incomingButton = document.createElement("button");
+    incomingButton.type = "button";
+    incomingButton.className = "btn";
+    incomingButton.textContent = "Use Incoming Version";
+
+    const hasAttachments =
+        conflict.existing.photos?.length > 0 ||
+        conflict.incoming.photos?.length > 0 ||
+        conflict.incoming.consent_records?.length > 0 ||
+        conflict.existing.entry_type === "story" ||
+        conflict.incoming.entry_type === "story";
+
+    incomingButton.disabled =
+        hasAttachments ||
+        conflict.existing.version !== conflict.base_version;
+
+    incomingButton.addEventListener("click", () => {
+        resolveEntryConflict(conflict, "use_incoming");
+    });
+
+    actions.append(keepButton, incomingButton);
+
+    if (incomingButton.disabled) {
+        const warning = document.createElement("p");
+        warning.className = "location-warning";
+        warning.textContent =
+            "Incoming changes require additional review. Both versions remain preserved.";
+
+        actions.appendChild(warning);
+    }
+
+} else {
+
+    const refreshButton = document.createElement("button");
+    refreshButton.type = "button";
+    refreshButton.className = "btn secondary";
+    refreshButton.textContent = "Refresh Resolved Entry";
+
+    refreshButton.addEventListener("click", () => {
+        resolveEntryConflict(conflict, "keep_existing");
+    });
+
+    actions.appendChild(refreshButton);
+}
+
+panel.appendChild(actions);
+
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "btn secondary";
+    closeButton.textContent = "Close Comparison";
+
+    closeButton.addEventListener("click", () => panel.remove());
+
+    panel.appendChild(closeButton);
+
+    document.querySelector("main").prepend(panel);
+
+    panel.scrollIntoView({ behavior: "smooth" });
+}
+
+// Submit the selected conflict resolution.
+async function resolveEntryConflict(conflict, choice) {
+
+    if (!navigator.onLine) {
+        alert("Connect to the internet before resolving conflicts.");
+        return;
+    }
+
+    const confirmed = confirm(
+        conflict.resolved
+            ? "Refresh this resolved entry?"
+            : choice === "keep_existing"
+                ? "Keep the current server version?"
+                : "Accept incoming changes and return the entry to pending approval?"
+    );
+
+    if (!confirmed) return;
+
+    const panel = document.getElementById("conflict-comparison");
+    const buttons = Array.from(
+        panel?.querySelectorAll("button") || []
+    );
+
+    const previousStates = buttons.map(button => button.disabled);
+
+    buttons.forEach(button => button.disabled = true);
+
+    try {
+        const sessionResponse = await fetch("/api/field/status", {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+
+        if (!sessionResponse.ok) {
+            throw new Error("Please sign in again.");
+        }
+
+        const session = await sessionResponse.json();
+
+        if (session.staff_id !== getCurrentStaffId()) {
+            throw new Error("Staff account changed.");
+        }
+
+        const response = await fetch(
+            `/api/field/conflicts/${conflict.conflict_id}/resolve`,
+            {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": session.csrf_token
+                },
+                body: JSON.stringify({ choice })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success || !result.resolved) {
+            throw new Error(
+                result.error || "Unable to resolve conflict."
+            );
+        }
+
+        const entries = await getOfflineEntries();
+
+        const local = entries.find(entry =>
+            entry.conflict_id === conflict.conflict_id &&
+            entry.client_uuid === result.entry.client_uuid
+        );
+
+        if (!local) {
+            throw new Error("Local entry could not be located.");
+        }
+
+        // Preserve the original local submission for reference.
+        await saveOfflineEntry({
+            ...local,
+            ...result.entry,
+
+            original_local_version:
+                local.original_local_version || { ...local },
+
+            project_name:
+                local.project_id === result.entry.project_id &&
+                local.business_id === result.entry.business_id
+                    ? local.project_name
+                    : "Updated project or business",
+
+            photos: [],
+            consent_records: [],
+            story_title: null,
+            story_body: null,
+            story_consent_uuid: null,
+
+            sync_status: "synced",
+            conflict_id: null,
+            resolved_conflict_id: conflict.conflict_id,
+            location_required: false
+        });
+
+        panel?.remove();
+
+        await loadEntryHistory();
+        await updateDashboardCounts();
+
+        alert("Conflict resolved successfully.");
+
+    } catch (error) {
+        alert(error.message);
+
+    } finally {
+        buttons.forEach((button, index) => {
+            button.disabled = previousStates[index];
+        });
+    }
+}

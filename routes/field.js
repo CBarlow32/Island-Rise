@@ -1,7 +1,12 @@
 const express = require("express");
 const multer = require("multer");
 const db = require("../db");
-const { savePhoto, validatePhotoBuffer } = require("../services/photo-storage");
+const {
+    savePhoto,
+    validatePhotoBuffer,
+    photoMatches,
+    saveConflictPhoto
+} = require("../services/photo-storage");
 
 const router = express.Router();
 
@@ -224,27 +229,8 @@ router.post("/entries", async (req, res) => {
     try {
         const result = await db.transaction(async trx => {
 
-            // Only insert approved fields from the request.
-            const data = {
-                client_uuid: entry.client_uuid,
-                project_id: entry.project_id ?? null,
-                business_id: entry.business_id ?? null,
-                entry_type: entry.entry_type,
-                entry_date: entry.entry_date,
-                latitude: entry.latitude,
-                longitude: entry.longitude,
-                location_source: entry.location_source,
-                people_served: entry.people_served ?? null,
-                units_completed: entry.units_completed ?? null,
-                employees: entry.employees ?? null,
-                hours_worked: entry.hours_worked ?? null,
-                monthly_revenue: entry.monthly_revenue ?? null,
-                note: entry.note ?? null,
-                recorded_by: req.staff.staff_id,
-                recorded_at: entry.recorded_at,
-                version: 1,
-                review_status: "pending"
-            };
+        // Only insert approved fields from the request.
+        const data = buildEntryData(entry, req.staff.staff_id);
 
             // Insert once, even if synchronization is retried.
             const [created] = await trx("srca.field_entry")
@@ -281,34 +267,21 @@ if (!existing) {
     };
 }
 
-// Compare numeric values using database precision.
-const sameNumber = (a, b, decimals = 0) => {
-    if (a == null || b == null) {
-        return a == null && b == null;
-    }
+// Check whether the existing entry contains photos.
+const existingPhoto = await trx("srca.photo")
+    .where({ entry_id: existing.entry_id })
+    .first();
 
-    return Number(a).toFixed(decimals) ===
-           Number(b).toFixed(decimals);
-};
+// Photo entries must be retried through the multipart endpoint.
+if (existingPhoto || existing.entry_type === "story") {
+    return {
+        status: 409,
+        error: "Entry requires attachment synchronization."
+    };
+}
 
 // Check whether the submitted data matches the saved record.
-const identical =
-    existing.project_id === data.project_id &&
-    existing.business_id === data.business_id &&
-    existing.entry_type === data.entry_type &&
-    new Date(existing.entry_date).getTime() ===
-        new Date(data.entry_date + "T00:00:00").getTime() &&
-    sameNumber(existing.latitude, data.latitude, 6) &&
-    sameNumber(existing.longitude, data.longitude, 6) &&
-    existing.location_source === data.location_source &&
-    sameNumber(existing.people_served, data.people_served) &&
-    sameNumber(existing.units_completed, data.units_completed) &&
-    sameNumber(existing.employees, data.employees) &&
-    sameNumber(existing.hours_worked, data.hours_worked, 1) &&
-    sameNumber(existing.monthly_revenue, data.monthly_revenue, 2) &&
-    existing.note === data.note &&
-    new Date(existing.recorded_at).getTime() ===
-        new Date(data.recorded_at).getTime();
+const identical = entriesMatch(existing, data);
 
 // Confirm an identical entry without inserting it again.
 if (identical) {
@@ -323,19 +296,30 @@ if (identical) {
     };
 }
 
-// Preserve the existing database record.
+// Preserve the conflicting version separately.
+const conflictId = await recordEntryConflict(
+    trx,
+    existing,
+    {
+        ...data,
+        version: entry.version ?? 1
+    },
+    req.staff.staff_id
+);
+
 return {
     status: 409,
-    error: "Entry conflict: submitted data differs from the saved record."
+    conflict_id: conflictId,
+    error: "Entry conflict: both versions have been preserved."
 };
         });
 
         if (result.error) {
             return res.status(result.status).json({
-                error: result.error
+                error: result.error,
+                conflict_id: result.conflict_id ?? null
             });
         }
-
         return res.status(result.status).json({
             success: true,
             entry: result.entry
@@ -467,5 +451,1078 @@ function validatePhotos(photos, files) {
 
     return null;
 }
+
+// Validate consent records and their photo associations.
+function validateConsentRecords(consents, photos) {
+    if (!Array.isArray(consents) || consents.length > 100) {
+        return "Invalid consent records.";
+    }
+
+    const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    const consentMap = new Map();
+
+    for (const consent of consents) {
+        if (!consent || typeof consent !== "object") {
+            return "Invalid consent record.";
+        }
+
+        if (
+            typeof consent.client_uuid !== "string" ||
+            !uuidPattern.test(consent.client_uuid)
+        ) {
+            return "Invalid consent UUID.";
+        }
+
+        const uuid = consent.client_uuid.toLowerCase();
+
+        if (consentMap.has(uuid)) {
+            return "Duplicate consent UUID.";
+        }
+
+        if (
+            typeof consent.person_name !== "string" ||
+            !consent.person_name.trim() ||
+            consent.person_name.length > 100
+        ) {
+            return "A valid person name is required.";
+        }
+
+        if (typeof consent.is_minor !== "boolean") {
+            return "Invalid minor consent flag.";
+        }
+
+        if (
+            consent.guardian_name != null &&
+            (
+                typeof consent.guardian_name !== "string" ||
+                consent.guardian_name.length > 100
+            )
+        ) {
+            return "Invalid guardian name.";
+        }
+
+        if (
+            consent.is_minor &&
+            !consent.guardian_name?.trim()
+        ) {
+            return "Guardian consent is required for minors.";
+        }
+
+        if (
+            typeof consent.given_at !== "string" ||
+            !Number.isFinite(Date.parse(consent.given_at))
+        ) {
+            return "Invalid consent timestamp.";
+        }
+
+        if (
+            !Array.isArray(consent.photo_indexes) ||
+            !consent.photo_indexes.every(index =>
+                Number.isInteger(index) &&
+                index >= 0 &&
+                index < photos.length
+            ) ||
+            new Set(consent.photo_indexes).size !==
+                consent.photo_indexes.length
+        ) {
+            return "Invalid consent photo associations.";
+        }
+
+        consentMap.set(uuid, consent);
+    }
+
+    // Verify that every photo has valid consent associations.
+    for (let i = 0; i < photos.length; i++) {
+        const photo = photos[i];
+
+        const linkedIds = photo.consent_uuids.map(
+            uuid => uuid.toLowerCase()
+        );
+
+        if (new Set(linkedIds).size !== linkedIds.length) {
+            return "Duplicate photo consent association.";
+        }
+
+        const linkedConsents = [];
+
+        for (const uuid of linkedIds) {
+            const consent = consentMap.get(uuid);
+
+            if (!consent) {
+                return "Photo references an unknown consent record.";
+            }
+
+            if (!consent.photo_indexes.includes(i)) {
+                return "Photo consent associations do not match.";
+            }
+
+            linkedConsents.push(consent);
+        }
+
+        if (photo.shows_people && linkedConsents.length === 0) {
+            return "Photos showing people require consent.";
+        }
+
+        if (!photo.shows_people && linkedConsents.length > 0) {
+            return "Unexpected consent for a photo without people.";
+        }
+
+        if (
+            photo.shows_children &&
+            !linkedConsents.some(consent =>
+                consent.is_minor &&
+                consent.guardian_name?.trim()
+            )
+        ) {
+            return "Photos showing children require guardian consent.";
+        }
+    }
+
+    // Verify associations in the opposite direction.
+    for (const [uuid, consent] of consentMap) {
+        for (const index of consent.photo_indexes) {
+            if (!photos[index].consent_uuids.some(
+                id => id.toLowerCase() === uuid
+            )) {
+                return "Missing photo consent association.";
+            }
+        }
+    }
+
+    return null;
+}
+
+// Save photo metadata, consent records and their relationships.
+async function insertPhotoRecords(
+    trx,
+    entryId,
+    entry,
+    storedPhotos,
+    staffId
+) {
+    const consentMap = new Map();
+
+    // Insert individual and guardian consent records.
+    for (const consent of entry.consent_records) {
+        const [created] = await trx("srca.consent")
+            .insert({
+                person_name: consent.person_name.trim(),
+                is_minor: consent.is_minor,
+                guardian_name: consent.guardian_name?.trim() || null,
+                given_at: consent.given_at,
+                recorded_by: staffId
+            })
+            .returning("consent_id");
+
+        consentMap.set(
+            consent.client_uuid.toLowerCase(),
+            created.consent_id
+        );
+    }
+
+    const savedPhotos = [];
+
+    // Insert metadata for each successfully stored photo.
+    for (let i = 0; i < entry.photos.length; i++) {
+        const photo = entry.photos[i];
+        const stored = storedPhotos[i];
+
+        const [created] = await trx("srca.photo")
+            .insert({
+                entry_id: entryId,
+                project_id: entry.project_id ?? null,
+                business_id: entry.business_id ?? null,
+                client_uuid: photo.client_uuid,
+                storage_key: stored.storage_key,
+                original_file: `${photo.client_uuid}.webp`,
+                caption: photo.caption || null,
+                shows_people: photo.shows_people,
+                shows_children: photo.shows_children,
+                width_px: photo.width_px,
+                size_bytes: stored.size_bytes,
+                alt_text: photo.alt_text.trim()
+            })
+            .returning([
+                "photo_id",
+                "client_uuid",
+                "storage_key"
+            ]);
+
+        // Connect the photo to its individual consent records.
+        for (const uuid of photo.consent_uuids) {
+            const consentId = consentMap.get(
+                uuid.toLowerCase()
+            );
+
+            if (!consentId) {
+                throw new Error("Missing consent association.");
+            }
+
+            await trx("srca.photo_consent").insert({
+                photo_id: created.photo_id,
+                consent_id: consentId
+            });
+        }
+
+        savedPhotos.push(created);
+    }
+
+    // Save story information when the entry is a story.
+    if (entry.entry_type === "story") {
+
+        const consentId = consentMap.get(
+            entry.story_consent_uuid.toLowerCase()
+        );
+
+        if (!consentId) {
+            throw new Error("Missing primary story consent.");
+        }
+
+        await trx("srca.story").insert({
+            entry_id: entryId,
+            consent_id: consentId,
+            title: entry.story_title.trim(),
+            body: entry.story_body.trim(),
+            status: "draft"
+        });
+    }
+
+    return savedPhotos;
+}
+
+// Prepare field entry data for database insertion.
+function buildEntryData(entry, staffId) {
+    return {
+        client_uuid: entry.client_uuid,
+        project_id: entry.project_id ?? null,
+        business_id: entry.business_id ?? null,
+        entry_type: entry.entry_type,
+        entry_date: entry.entry_date,
+        latitude: entry.latitude,
+        longitude: entry.longitude,
+        location_source: entry.location_source,
+        people_served: entry.people_served ?? null,
+        units_completed: entry.units_completed ?? null,
+        employees: entry.employees ?? null,
+        hours_worked: entry.hours_worked ?? null,
+        monthly_revenue: entry.monthly_revenue ?? null,
+        note: entry.note ?? null,
+        recorded_by: staffId,
+        recorded_at: entry.recorded_at,
+        version: 1,
+        review_status: "pending"
+    };
+}
+
+// Synchronize a field entry with photos and consent records.
+router.post("/entries/with-photos", (req, res) => {
+
+    upload.array("photos", 10)(req, res, async uploadError => {
+
+        if (uploadError) {
+            return res.status(400).json({
+                error: uploadError.message
+            });
+        }
+
+        let entry;
+
+        try {
+            entry = JSON.parse(req.body.entry);
+        } catch (error) {
+            return res.status(400).json({
+                error: "Invalid entry metadata."
+            });
+        }
+
+        // Validate the field entry.
+        const entryError = validateEntry(entry);
+
+        if (entryError) {
+            return res.status(400).json({
+                error: entryError
+            });
+        }
+
+        // Verify staff ownership.
+        if (entry.recorded_by !== req.staff.staff_id) {
+            return res.status(403).json({
+                error: "This entry belongs to another staff member."
+            });
+        }
+
+        const files = req.files || [];
+
+        // Validate photos.
+        const photoError = validatePhotos(entry.photos, files);
+
+        if (photoError) {
+            return res.status(400).json({
+                error: photoError
+            });
+        }
+
+        // Stories may be submitted without photos.
+        if (
+            entry.photos.length === 0 &&
+            entry.entry_type !== "story"
+        ) {
+            return res.status(400).json({
+                error: "At least one photo is required."
+            });
+        }
+
+        // Validate consent records.
+        const consentError = validateConsentRecords(
+            entry.consent_records,
+            entry.photos
+        );
+
+        if (consentError) {
+            return res.status(400).json({
+                error: consentError
+            });
+        }
+
+        // Validate story information and primary consent.
+        const storyError = validateStory(entry);
+
+        if (storyError) {
+            return res.status(400).json({
+                error: storyError
+            });
+        }
+
+        try {
+            const result = await db.transaction(async trx => {
+
+                // Insert the field entry first.
+                const data = buildEntryData(
+                    entry,
+                    req.staff.staff_id
+                );
+
+                const [created] = await trx("srca.field_entry")
+                    .insert(data)
+                    .onConflict("client_uuid")
+                    .ignore()
+                    .returning([
+                        "entry_id",
+                        "client_uuid",
+                        "version",
+                        "review_status"
+                    ]);
+
+            // Verify whether this is a retry of an existing submission.
+            if (!created) {
+
+                const existing = await trx("srca.field_entry")
+                    .where({ client_uuid: entry.client_uuid })
+                    .forUpdate()
+                    .first();
+
+                // Prevent access to another staff member's entry.
+                if (
+                    !existing ||
+                    existing.recorded_by !== req.staff.staff_id
+                ) {
+                    return {
+                        status: 409,
+                        error: "Entry UUID conflict."
+                    };
+                }
+
+                const identicalEntry = entriesMatch(existing, data);
+
+                const identicalAttachments = identicalEntry &&
+                    await attachmentsMatch(
+                        trx,
+                        existing.entry_id,
+                        entry,
+                        files
+                    );
+
+                    const identicalStory = identicalEntry &&
+                        await storyMatches(
+                            trx,
+                            existing.entry_id,
+                            entry
+                        );
+
+                    // Confirm an identical retry without inserting duplicates.
+                    if (
+                        identicalEntry &&
+                        identicalAttachments &&
+                        identicalStory
+                    ) {
+
+                    const savedPhotos = await trx("srca.photo")
+                        .where({ entry_id: existing.entry_id })
+                        .select(
+                            "photo_id",
+                            "client_uuid",
+                            "storage_key"
+                        );
+
+                    return {
+                        status: 200,
+                        entry: {
+                            entry_id: existing.entry_id,
+                            client_uuid: existing.client_uuid,
+                            version: existing.version,
+                            review_status: existing.review_status
+                        },
+                        photos: savedPhotos
+                    };
+                }
+
+            // Preserve conflicting photos without overwriting originals.
+            const conflictPhotos = [];
+
+            for (let i = 0; i < entry.photos.length; i++) {
+
+                const stored = await saveConflictPhoto(files[i].buffer);
+
+                conflictPhotos.push({
+                    ...entry.photos[i],
+                    storage_key: stored.storage_key,
+                    size_bytes: stored.size_bytes
+                });
+            }
+
+            // Preserve the complete incoming version.
+            const conflictId = await recordEntryConflict(
+                trx,
+                existing,
+                {
+                    ...data,
+                    version: entry.version ?? 1,
+                    photos: conflictPhotos,
+                    consent_records: entry.consent_records,
+                    story_title: entry.story_title ?? null,
+                    story_body: entry.story_body ?? null,
+                    story_consent_uuid: entry.story_consent_uuid ?? null
+                },
+                req.staff.staff_id
+            );
+
+            return {
+                status: 409,
+                conflict_id: conflictId,
+                error: "Entry conflict: both versions have been preserved."
+            };
+            }
+
+                // Store the compressed photo files.
+                const storedPhotos = [];
+
+                for (let i = 0; i < entry.photos.length; i++) {
+                    const stored = await savePhoto(
+                        entry.photos[i].client_uuid,
+                        files[i].buffer
+                    );
+
+                    storedPhotos.push(stored);
+                }
+
+                // Insert photo metadata and consent relationships.
+                const savedPhotos = await insertPhotoRecords(
+                    trx,
+                    created.entry_id,
+                    entry,
+                    storedPhotos,
+                    req.staff.staff_id
+                );
+
+                return {
+                    status: 201,
+                    entry: created,
+                    photos: savedPhotos
+                };
+            });
+
+            if (result.error) {
+                return res.status(result.status).json({
+                    error: result.error,
+                    conflict_id: result.conflict_id ?? null
+                });
+            }
+
+            return res.status(result.status).json({
+                success: true,
+                entry: result.entry,
+                photos: result.photos
+            });
+
+        } catch (error) {
+            console.error(
+                "Photo synchronization failed:",
+                error.code || error.message
+            );
+
+            return res.status(500).json({
+                error: "Unable to synchronize entry and photos."
+            });
+        }
+    });
+});
+
+// Determine whether an incoming entry matches a saved entry.
+function entriesMatch(existing, data) {
+
+    const sameNumber = (a, b, decimals = 0) => {
+        if (a == null || b == null) {
+            return a == null && b == null;
+        }
+
+        return Number(a).toFixed(decimals) ===
+               Number(b).toFixed(decimals);
+    };
+
+    return (
+        existing.project_id === data.project_id &&
+        existing.business_id === data.business_id &&
+        existing.entry_type === data.entry_type &&
+        new Date(existing.entry_date).getTime() ===
+            new Date(data.entry_date + "T00:00:00").getTime() &&
+        sameNumber(existing.latitude, data.latitude, 6) &&
+        sameNumber(existing.longitude, data.longitude, 6) &&
+        existing.location_source === data.location_source &&
+        sameNumber(existing.people_served, data.people_served) &&
+        sameNumber(existing.units_completed, data.units_completed) &&
+        sameNumber(existing.employees, data.employees) &&
+        sameNumber(existing.hours_worked, data.hours_worked, 1) &&
+        sameNumber(existing.monthly_revenue, data.monthly_revenue, 2) &&
+        existing.note === data.note &&
+        new Date(existing.recorded_at).getTime() ===
+            new Date(data.recorded_at).getTime()
+    );
+}
+
+// Compare submitted photos and consent against saved records.
+async function attachmentsMatch(trx, entryId, entry, files) {
+
+    const existingPhotos = await trx("srca.photo")
+        .where({ entry_id: entryId });
+
+    if (existingPhotos.length !== entry.photos.length) {
+        return false;
+    }
+
+    for (let i = 0; i < entry.photos.length; i++) {
+
+        const photo = entry.photos[i];
+
+        const existing = existingPhotos.find(
+            p => p.client_uuid === photo.client_uuid.toLowerCase()
+        );
+
+        if (!existing) {
+            return false;
+        }
+
+        // Compare photo metadata.
+        if (
+            existing.caption !== (photo.caption || null) ||
+            existing.shows_people !== photo.shows_people ||
+            existing.shows_children !== photo.shows_children ||
+            existing.width_px !== photo.width_px ||
+            existing.size_bytes !== photo.size_bytes ||
+            existing.alt_text !== photo.alt_text.trim()
+        ) {
+            return false;
+        }
+
+        // Compare actual image contents.
+        if (
+            !(await photoMatches(
+                photo.client_uuid,
+                files[i].buffer
+            ))
+        ) {
+            return false;
+        }
+
+        // Retrieve the saved consent records.
+        const existingConsents = await trx("srca.photo_consent as pc")
+            .join(
+                "srca.consent as c",
+                "pc.consent_id",
+                "c.consent_id"
+            )
+            .where("pc.photo_id", existing.photo_id)
+            .select("c.*");
+
+        const incomingConsents = entry.consent_records.filter(
+            consent => photo.consent_uuids.some(
+                uuid => uuid.toLowerCase() ===
+                    consent.client_uuid.toLowerCase()
+            )
+        );
+
+        if (existingConsents.length !== incomingConsents.length) {
+            return false;
+        }
+
+        // Match each consent record only once.
+        const unmatched = [...existingConsents];
+
+        for (const consent of incomingConsents) {
+
+            const index = unmatched.findIndex(saved =>
+                saved.person_name === consent.person_name.trim() &&
+                saved.is_minor === consent.is_minor &&
+                saved.guardian_name ===
+                    (consent.guardian_name?.trim() || null) &&
+                new Date(saved.given_at).getTime() ===
+                    new Date(consent.given_at).getTime()
+            );
+
+            if (index === -1) {
+                return false;
+            }
+
+            unmatched.splice(index, 1);
+        }
+    }
+
+    return true;
+}
+
+// Validate story information and primary consent.
+function validateStory(entry) {
+
+    if (entry.entry_type !== "story") {
+        return null;
+    }
+
+    if (
+        typeof entry.story_title !== "string" ||
+        !entry.story_title.trim() ||
+        entry.story_title.length > 150
+    ) {
+        return "A valid story title is required.";
+    }
+
+    if (
+        typeof entry.story_body !== "string" ||
+        !entry.story_body.trim() ||
+        entry.story_body.length > 10000
+    ) {
+        return "A valid story description is required.";
+    }
+
+    if (
+        typeof entry.story_consent_uuid !== "string" ||
+        !Array.isArray(entry.consent_records)
+    ) {
+        return "Story consent is required.";
+    }
+
+    const primaryConsent = entry.consent_records.find(
+        consent =>
+            consent.client_uuid.toLowerCase() ===
+            entry.story_consent_uuid.toLowerCase()
+    );
+
+    if (!primaryConsent) {
+        return "Primary story consent was not found.";
+    }
+
+    // Ensure additional consent records are associated with photos.
+    for (const consent of entry.consent_records) {
+        if (
+            consent !== primaryConsent &&
+            consent.photo_indexes.length === 0
+        ) {
+            return "Additional consent records must be linked to photos.";
+        }
+    }
+
+    return null;
+}
+
+// Compare an incoming story against the saved story.
+async function storyMatches(trx, entryId, entry) {
+
+    if (entry.entry_type !== "story") {
+        return true;
+    }
+
+    const existing = await trx("srca.story as s")
+        .join(
+            "srca.consent as c",
+            "s.consent_id",
+            "c.consent_id"
+        )
+        .where("s.entry_id", entryId)
+        .select(
+            "s.title",
+            "s.body",
+            "c.person_name",
+            "c.is_minor",
+            "c.guardian_name",
+            "c.given_at"
+        )
+        .first();
+
+    if (!existing) {
+        return false;
+    }
+
+    const consent = entry.consent_records.find(
+        record =>
+            record.client_uuid.toLowerCase() ===
+            entry.story_consent_uuid.toLowerCase()
+    );
+
+    if (!consent) {
+        return false;
+    }
+
+    return (
+        existing.title === entry.story_title.trim() &&
+        existing.body === entry.story_body.trim() &&
+        existing.person_name === consent.person_name.trim() &&
+        existing.is_minor === consent.is_minor &&
+        existing.guardian_name ===
+            (consent.guardian_name?.trim() || null) &&
+        new Date(existing.given_at).getTime() ===
+            new Date(consent.given_at).getTime()
+    );
+}
+
+// Preserve conflicting entry data without overwriting the original.
+async function recordEntryConflict(
+    trx,
+    existing,
+    incomingData,
+    staffId
+) {
+    const baseVersion = Number(incomingData.version ?? 1);
+
+    if (
+        !Number.isInteger(baseVersion) ||
+        baseVersion < 1 ||
+        baseVersion > 2147483647
+    ) {
+        throw new Error("Invalid entry version.");
+    }
+
+    const serialized = JSON.stringify(incomingData);
+
+    // Prevent identical conflict retries from creating duplicates.
+    const previous = await trx("srca.entry_conflict")
+        .where({
+            entry_id: existing.entry_id,
+            incoming_by: staffId,
+            base_version: baseVersion,
+            resolved: false
+        })
+        .whereRaw("incoming_data = ?::jsonb", [serialized])
+        .first();
+
+    if (previous) {
+        return previous.conflict_id;
+    }
+
+    const [created] = await trx("srca.entry_conflict")
+        .insert({
+            entry_id: existing.entry_id,
+            incoming_data: serialized,
+            incoming_by: staffId,
+            base_version: baseVersion,
+            resolved: false
+        })
+        .returning("conflict_id");
+
+    return created.conflict_id;
+}
+
+// Retrieve both versions of an entry for conflict review.
+router.get("/conflicts/:id", async (req, res) => {
+
+    const conflictId = Number(req.params.id);
+    const staffId = req.staff.staff_id;
+
+    if (
+        !Number.isInteger(conflictId) ||
+        conflictId < 1 ||
+        conflictId > 2147483647
+    ) {
+        return res.status(400).json({
+            error: "Invalid conflict ID."
+        });
+    }
+
+    try {
+        // Only allow staff to access their own conflicts.
+        const conflict = await db("srca.entry_conflict")
+            .where({
+                conflict_id: conflictId,
+                incoming_by: staffId
+            })
+            .first();
+
+        if (!conflict) {
+            return res.status(404).json({
+                error: "Conflict not found."
+            });
+        }
+
+        // Retrieve the original database entry.
+        const existing = await db("srca.field_entry")
+            .where({
+                entry_id: conflict.entry_id,
+                recorded_by: staffId
+            })
+            .first();
+
+        if (!existing) {
+            return res.status(404).json({
+                error: "Original entry not found."
+            });
+        }
+
+        // Retrieve original photo metadata.
+        const photos = await db("srca.photo")
+            .where({ entry_id: existing.entry_id })
+            .select(
+                "photo_id",
+                "client_uuid",
+                "caption",
+                "alt_text",
+                "shows_people",
+                "shows_children",
+                "size_bytes"
+            );
+
+        // Retrieve original photo consent information.
+        for (const photo of photos) {
+            photo.consent_records =
+                await db("srca.photo_consent as pc")
+                    .join(
+                        "srca.consent as c",
+                        "pc.consent_id",
+                        "c.consent_id"
+                    )
+                    .where("pc.photo_id", photo.photo_id)
+                    .select(
+                        "c.person_name",
+                        "c.is_minor",
+                        "c.guardian_name",
+                        "c.given_at",
+                        "c.withdrawn_at"
+                    );
+        }
+
+        // Retrieve original story information, if applicable.
+        const story = await db("srca.story as s")
+            .join(
+                "srca.consent as c",
+                "s.consent_id",
+                "c.consent_id"
+            )
+            .where("s.entry_id", existing.entry_id)
+            .select(
+                "s.title",
+                "s.body",
+                "s.status",
+                "c.person_name",
+                "c.is_minor",
+                "c.guardian_name",
+                "c.given_at",
+                "c.withdrawn_at"
+            )
+            .first();
+
+        return res.json({
+            success: true,
+            conflict_id: conflict.conflict_id,
+            resolved: conflict.resolved,
+            base_version: conflict.base_version,
+            created_at: conflict.created_at,
+
+            existing: {
+                ...existing,
+                photos,
+                story: story || null
+            },
+
+            incoming: conflict.incoming_data
+        });
+
+    } catch (error) {
+        console.error("Conflict retrieval failed:", error.code);
+
+        return res.status(500).json({
+            error: "Unable to retrieve conflict."
+        });
+    }
+});
+
+// Resolve a conflict by retaining the existing server version.
+router.post("/conflicts/:id/resolve", async (req, res) => {
+
+    const conflictId = Number(req.params.id);
+    const staffId = req.staff.staff_id;
+    const { choice } = req.body || {};
+
+    if (
+        !Number.isInteger(conflictId) ||
+        conflictId < 1 ||
+        conflictId > 2147483647
+    ) {
+        return res.status(400).json({
+            error: "Invalid conflict ID."
+        });
+    }
+
+    if (!["keep_existing", "use_incoming"].includes(choice)) {
+        return res.status(400).json({
+            error: "Invalid or unsupported resolution choice."
+        });
+    }
+
+    try {
+        const result = await db.transaction(async trx => {
+
+            const conflict = await trx("srca.entry_conflict")
+                .where({
+                    conflict_id: conflictId,
+                    incoming_by: staffId
+                })
+                .first()
+                .forUpdate();
+
+            if (!conflict) {
+                return {
+                    status: 404,
+                    error: "Conflict not found."
+                };
+            }
+
+            let existing = await trx("srca.field_entry")
+                .where({
+                    entry_id: conflict.entry_id,
+                    recorded_by: staffId
+                })
+                .first()
+                .forUpdate();
+
+            if (!existing) {
+                return {
+                    status: 404,
+                    error: "Original entry not found."
+                };
+            }
+
+            // Accept incoming changes for entries without attachments.
+if (!conflict.resolved && choice === "use_incoming") {
+
+    const incoming = conflict.incoming_data;
+
+    const originalPhoto = await trx("srca.photo")
+        .where({ entry_id: existing.entry_id })
+        .first();
+
+    const originalStory = await trx("srca.story")
+        .where({ entry_id: existing.entry_id })
+        .first();
+
+    if (
+        originalPhoto ||
+        originalStory ||
+        existing.entry_type === "story" ||
+        incoming.entry_type === "story" ||
+        incoming.photos?.length ||
+        incoming.consent_records?.length
+    ) {
+        return {
+            status: 400,
+            error: "Attachment conflicts require additional review. Both versions remain preserved."
+        };
+    }
+
+    // Prevent outdated versions from overwriting newer changes.
+    if (existing.version !== conflict.base_version) {
+        return {
+            status: 409,
+            error: "The server version has changed. Incoming changes cannot be safely applied."
+        };
+    }
+
+    const validationError = validateEntry(incoming);
+
+    if (validationError) {
+        return {
+            status: 400,
+            error: validationError
+        };
+    }
+
+    // Preserve the previous server version for reference.
+    await trx("srca.entry_conflict")
+        .where({ conflict_id: conflictId })
+        .update({
+            incoming_data: JSON.stringify({
+                ...incoming,
+                previous_server_version: existing,
+                resolution_choice: "use_incoming"
+            })
+        });
+
+    // Prepare the validated incoming fields.
+    const updatedData = buildEntryData(incoming, staffId);
+
+    delete updatedData.client_uuid;
+    delete updatedData.recorded_by;
+
+    updatedData.version = existing.version + 1;
+    updatedData.review_status = "pending";
+    updatedData.reviewed_by = null;
+    updatedData.reviewed_at = null;
+    updatedData.review_comment = null;
+    updatedData.synced_at = new Date();
+
+    const [updated] = await trx("srca.field_entry")
+        .where({ entry_id: existing.entry_id })
+        .update(updatedData)
+        .returning("*");
+
+    existing = updated;
+}
+
+            // Preserve both versions and mark the conflict resolved.
+            if (!conflict.resolved) {
+                await trx("srca.entry_conflict")
+                    .where({ conflict_id: conflictId })
+                    .update({
+                        resolved: true,
+                        resolved_by: staffId
+                    });
+            }
+
+            return {
+                status: 200,
+                success: true,
+                conflict_id: conflictId,
+                resolved: true,
+                entry: existing
+            };
+        });
+
+        return res.status(result.status).json(result);
+
+    } catch (error) {
+        console.error("Conflict resolution failed:", error.code);
+
+        return res.status(500).json({
+            error: "Unable to resolve conflict."
+        });
+    }
+});
 
 module.exports = router;
