@@ -423,6 +423,82 @@ router.get("/businesses", page(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------------
+// One profile per business: stage, progress toward self-sustaining, and the
+// month-by-month history behind it. Only APPROVED business_metrics field entries
+// are used, so a pending report changes nothing until staff approve it.
+// "Self-sustaining" here means a month's revenue covers the business's monthly
+// cost (business.monthly_cost_sbd).
+// ---------------------------------------------------------------------
+const BUSINESS_STAGES = [
+    { key: "proposed", label: "Proposed", text: "Being planned and costed" },
+    { key: "pilot", label: "Pilot", text: "Trial run with a small team" },
+    { key: "operating", label: "Operating", text: "Running and hiring locally" },
+    { key: "self-sustaining", label: "Self-sustaining", text: "Revenue covers its costs" }
+];
+
+router.get("/businesses/:id", page(async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const business = Number.isInteger(id) && id > 0 && String(id) === req.params.id
+        ? await db("srca.business as b")
+            .join("srca.province as pr", "pr.province_id", "b.province_id")
+            .where("b.business_id", id)
+            .whereNot("b.status", "closed")   // closed businesses are hidden from the public site
+            .first("b.business_id", "b.business_name", "b.description", "b.start_date", "b.status",
+                "b.monthly_cost_sbd", "pr.province_name")
+        : null;
+    if (!business) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+
+    const [history, profiles] = await Promise.all([
+        safe(
+            db("srca.field_entry")
+                .where({ business_id: id, entry_type: "business_metrics", review_status: "approved" })
+                .select("entry_date", "employees", "hours_worked", "monthly_revenue")
+                .orderBy("entry_date", "asc"),
+            []
+        ),
+        // Staff can edit the public name and description in Site management
+        safe(liveRecords(db, "businesses", [id]), new Map())
+    ]);
+    const profile = profiles.get(id) || {};
+
+    const cost = business.monthly_cost_sbd == null ? null : Number(business.monthly_cost_sbd);
+    const months = history.map((h) => {
+        const revenue = h.monthly_revenue == null ? null : Number(h.monthly_revenue);
+        return {
+            date: h.entry_date,
+            employees: h.employees == null ? null : Number(h.employees),
+            hours: h.hours_worked == null ? null : Number(h.hours_worked),
+            revenue,
+            // Uncapped here (a month can cover more than 100% of costs); bars cap at 100%
+            pct: revenue != null && cost ? Math.round((revenue / cost) * 100) : null
+        };
+    });
+    const latest = months.length ? months[months.length - 1] : null;
+    const previous = months.length > 1 ? months[months.length - 2] : null;
+    const stageIndex = Math.max(0, BUSINESS_STAGES.findIndex((s) => s.key === business.status));
+
+    await renderPage(req, res, "business", {
+        title: profile.name || business.business_name,
+        business: {
+            ...business,
+            business_name: profile.name || business.business_name,
+            description: profile.description || business.description,
+            cost
+        },
+        stages: BUSINESS_STAGES,
+        stageIndex,
+        months,
+        latest,
+        // Change in % covered since the previous approved month (null if only one month)
+        change: latest && previous && latest.pct != null && previous.pct != null ? latest.pct - previous.pct : null,
+        biggestRevenue: Math.max(cost || 0, ...months.map((m) => m.revenue || 0))
+    });
+}));
+
+// ---------------------------------------------------------------------
 // Impact map
 // Pins mark a PROVINCE, never a project site or a home: each area uses the
 // fixed point below, not field GPS. views/public/impact.ejs lists the areas

@@ -1,0 +1,116 @@
+<%- include("partials/header") %>
+<link rel="stylesheet" href="/site/business.css">
+<%
+    const sbd = (n) => "SI$" + Math.round(n).toLocaleString("en-US");
+    const capped = (pct) => Math.max(0, Math.min(100, pct));
+    const b = business;
+%>
+
+<main id="main">
+
+    <%# 1. WHO: name, stage, what it does %>
+    <section class="hero">
+        <div class="container split">
+            <div class="grow">
+                <p class="eyebrow"><a href="/businesses">Our businesses</a></p>
+                <h1><%= b.business_name %></h1>
+                <% if (b.description) { %><p class="lead"><%= b.description %></p><% } %>
+            </div>
+            <dl class="side facts">
+                <div><dt>Stage</dt><dd><%= stages[stageIndex].label %></dd></div>
+                <% if (b.province_name) { %><div><dt>Where</dt><dd><%= b.province_name %></dd></div><% } %>
+                <div><dt>Started</dt><dd><%= b.start_date ? formatMonthYear(b.start_date) : "Not started yet" %></dd></div>
+                <div><dt>People employed</dt><dd><%= latest && latest.employees != null ? latest.employees : "None yet" %></dd></div>
+            </dl>
+        </div>
+    </section>
+
+    <%# 2. STAGE TRACKER: proposed -> pilot -> operating -> self-sustaining %>
+    <section class="section-sm" aria-labelledby="stage-title">
+        <div class="container">
+            <h2 id="stage-title" class="sr-only">Stage</h2>
+            <ol class="stage-track">
+                <% stages.forEach((s, i) => { %>
+                <li class="<%= i < stageIndex ? 'is-done' : i === stageIndex ? 'is-current' : '' %>"<% if (i === stageIndex) { %> aria-current="step"<% } %>>
+                    <span class="stage-dot" aria-hidden="true"><%= i < stageIndex ? "✓" : i + 1 %></span>
+                    <span class="stage-name"><%= s.label %><% if (i === stageIndex) { %><span class="sr-only"> (current stage)</span><% } %></span>
+                    <span class="stage-text"><%= s.text %></span>
+                </li>
+                <% }) %>
+            </ol>
+        </div>
+    </section>
+
+    <%# 3. PROGRESS: latest approved month vs. monthly cost %>
+    <section class="section tint" id="progress" aria-labelledby="progress-title">
+        <div class="container split">
+            <div class="side">
+                <p class="eyebrow">Progress toward self-sustaining</p>
+                <% if (latest && latest.pct != null) { %>
+                <h2 id="progress-title"><%= latest.pct %>% of monthly costs covered</h2>
+                <p class="muted">
+                    In <%= formatMonthYear(latest.date) %> the business earned <strong><%= sbd(latest.revenue) %></strong>
+                    against monthly costs of <strong><%= sbd(b.cost) %></strong>.
+                    <% if (change != null && change !== 0) { %>That's <%= Math.abs(change) %> points <%= change > 0 ? "higher" : "lower" %> than the month before.<% } %>
+                </p>
+                <div class="progress progress-lg" role="progressbar" aria-valuenow="<%= capped(latest.pct) %>" aria-valuemin="0" aria-valuemax="100" aria-label="Share of monthly costs covered by its own revenue">
+                    <span style="width: <%= capped(latest.pct) %>%"></span>
+                </div>
+                <p class="muted small">It becomes self-sustaining when its own revenue covers its monthly costs. Figures come from field reports approved by SRCA staff.</p>
+                <% } else if (b.status === "proposed") { %>
+                <h2 id="progress-title">Still being planned</h2>
+                <p class="muted">This business hasn't started yet. Its progress will appear here once it opens and its first monthly report is approved.</p>
+                <% } else { %>
+                <h2 id="progress-title">No approved monthly report yet</h2>
+                <p class="muted">Progress will appear here once field staff record this business's monthly figures and a coordinator approves them<% if (b.cost == null) { %>, and its monthly costs are set<% } %>.</p>
+                <% } %>
+            </div>
+
+            <%# Month by month: a table that works for screen readers, with bars for sighted readers %>
+            <div class="grow">
+                <% if (months.length) { %>
+                <div class="table-wrap">
+                <table class="month-table">
+                    <caption>Month by month (approved reports)</caption>
+                    <thead>
+                        <tr><th scope="col">Month</th><th scope="col">Revenue</th><th scope="col">Costs covered</th><th scope="col">Employees</th><th scope="col">Hours worked</th></tr>
+                    </thead>
+                    <tbody>
+                        <% months.slice().reverse().forEach((m) => { %>
+                        <tr>
+                            <th scope="row"><%= formatMonthYear(m.date) %></th>
+                            <td>
+                                <%= m.revenue != null ? sbd(m.revenue) : "—" %>
+                                <% if (m.revenue != null && biggestRevenue) { %>
+                                <span class="month-bar" style="width: <%= Math.round((m.revenue / biggestRevenue) * 100) %>%" aria-hidden="true"></span>
+                                <% } %>
+                            </td>
+                            <td><%= m.pct != null ? m.pct + "%" : "—" %></td>
+                            <td><%= m.employees != null ? m.employees : "—" %></td>
+                            <td><%= m.hours != null ? m.hours.toLocaleString("en-US") : "—" %></td>
+                        </tr>
+                        <% }) %>
+                    </tbody>
+                </table>
+                </div>
+                <% if (b.cost != null) { %><p class="muted small">Monthly costs: <%= sbd(b.cost) %>.</p><% } %>
+                <% } %>
+            </div>
+        </div>
+    </section>
+
+    <section class="section-sm">
+        <div class="container section-head" style="margin-bottom: 0; align-items: center">
+            <div>
+                <h2 style="font-size: 1.4rem; margin-bottom: 6px">Help this business grow</h2>
+                <p class="muted" style="margin: 0">Mentoring, expertise, and supplies make a real difference to a new local business.</p>
+            </div>
+            <div class="actions">
+                <a class="btn btn-primary" href="/get-involved?type=business">Start a business inquiry</a>
+                <a class="btn btn-outline" href="/businesses">All businesses</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>
