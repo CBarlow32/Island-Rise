@@ -535,7 +535,12 @@ CREATE TABLE milestone (
     due_date         DATE         NOT NULL,
     funding_usd      NUMERIC(10,2) NOT NULL CHECK (funding_usd >= 0),
     progress_report  TEXT,
-    released_at      TIMESTAMPTZ                             -- money released only after report
+    released_at      TIMESTAMPTZ,                            -- actual funding release
+    released_by      INT REFERENCES staff_user(staff_id),
+    report_reviewed_by INT REFERENCES staff_user(staff_id),
+    report_approved_at TIMESTAMPTZ,
+    report_feedback  TEXT,
+    revision         INT NOT NULL DEFAULT 0
 );
 
 -- ---------------------------------------------------------------------

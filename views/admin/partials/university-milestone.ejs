@@ -1,0 +1,39 @@
+<%
+const endpoint = base + '/milestones/' + m.milestone_id;
+const status = m.released_at ? 'Funding released' : m.report_approved_at ? 'Report approved' : m.report_feedback ? 'Changes requested' : m.progress_report ? 'Awaiting review' : 'Awaiting report';
+%>
+<article class="entry">
+  <div class="entry-heading"><h3><%= m.title %></h3><span class="badge"><%= status %></span></div>
+  <p>Due <%= date(m.due_date) %> · <%= money(m.funding_usd) %> USD</p>
+  <% if (m.progress_report) { %><h4>Progress report</h4><p class="preserve"><%= m.progress_report %></p><% } %>
+  <% if (m.report_feedback) { %><p class="preserve"><strong>Requested changes</strong> · <%= m.report_feedback %></p><% } %>
+  <% if (m.reviewerFirst) { %><p>Reviewed by <%= m.reviewerFirst %> <%= m.reviewerLast %><% if (m.report_approved_at) { %> on <%= date(m.report_approved_at) %><% } %></p><% } %>
+  <% if (m.released_at) { %><p>Released <%= date(m.released_at) %><% if (m.recorderFirst) { %> · Recorded by <%= m.recorderFirst %> <%= m.recorderLast %><% } %></p><% } %>
+  <% if (manage && !m.released_at) { %>
+    <% if (!m.report_approved_at) { %>
+      <details <%= !m.progress_report || m.report_feedback ? 'open' : '' %>><summary><%= m.progress_report ? 'Revise progress report' : 'Enter progress report' %></summary>
+        <form method="post" action="<%= endpoint %>" class="form-stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="version" value="<%= m.revision %>">
+          <label>Report from the team<textarea name="report" maxlength="20000" rows="4" required><%= m.progress_report || '' %></textarea></label>
+          <div><button class="button" name="action" value="save_report">Save report for review</button></div>
+        </form>
+      </details>
+      <% if (m.progress_report && !m.report_feedback) { %>
+        <form method="post" action="<%= endpoint %>" class="form-stack">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="version" value="<%= m.revision %>">
+          <div><button class="button" name="action" value="approve_report">Approve report</button></div>
+          <details><summary>Request changes</summary>
+            <label>Changes needed<textarea name="feedback" maxlength="2000" rows="2"></textarea></label>
+            <button class="button outline" name="action" value="request_changes">Save change request</button>
+          </details>
+        </form>
+      <% } %>
+    <% } else { %>
+      <form method="post" action="<%= endpoint %>" class="form-stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="version" value="<%= m.revision %>">
+        <label>Date funds were released<input type="date" name="release_date" max="<%= new Date().toISOString().slice(0,10) %>" required></label>
+        <div><button class="button" name="action" value="record_release">Record release of <%= money(m.funding_usd) %></button></div>
+      </form>
+    <% } %>
+  <% } %>
+</article>

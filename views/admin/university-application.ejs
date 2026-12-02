@@ -1,0 +1,57 @@
+<%- include('partials/head') %>
+<%
+const base = '/admin/university/' + application.application_id;
+const edit = staff.role_name !== 'viewer';
+const money = value => Number(value).toLocaleString('en-US', {style:'currency', currency:'USD'});
+const maximum = criteria.reduce((total, c) => total + c.max_points, 0);
+%>
+<a class="back" href="/admin/university">← University applications</a>
+<section class="page-heading"><div><h1><%= application.team_name %></h1><p><%= application.project %> · Submitted <%= date(application.submitted_at) %></p></div><span class="badge"><%= application.status %></span></section>
+<% if (flash) { %><p class="notice" role="status"><%= flash %></p><% } %>
+<section class="panel"><h2>Team proposal</h2>
+  <p>Team lead · <a href="/admin/contacts/<%= application.contact_id %>"><%= application.first_name %> <%= application.last_name %></a></p>
+  <p class="preserve"><%= application.proposal %></p>
+</section>
+<section class="panel"><h2>Rubric scores</h2>
+  <% if (reviewers.length) { %>
+    <div class="table-wrap"><table><thead><tr><th>Reviewer</th><% for (const c of criteria) { %><th><%= c.criterion_name %> (/<%= c.max_points %>)</th><% } %><th>Total</th></tr></thead>
+      <tbody><% for (const r of reviewers) { %><tr><th scope="row"><%= r.name %></th>
+        <% for (const c of criteria) { %><td><%= r.points[c.criterion_id] ?? '—' %></td><% } %>
+        <td><%= r.complete ? r.total + ' / ' + maximum : 'Incomplete' %></td></tr><% } %></tbody>
+    </table></div>
+  <% } else { %><p>No scorecards have been saved.</p><% } %>
+  <% if (open && edit && criteria.length) { %>
+    <form method="post" action="<%= base %>/scores" class="form-stack">
+      <h3>Your scorecard</h3><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="version" value="<%= scoreVersion %>">
+      <% for (const c of criteria) { %><label><%= c.criterion_name %> (0–<%= c.max_points %>)
+        <input type="number" name="points_<%= c.criterion_id %>" min="0" max="<%= c.max_points %>" step="1" value="<%= own[c.criterion_id] ?? '' %>" required></label><% } %>
+      <div><button class="button" type="submit">Save my scores</button></div>
+    </form>
+  <% } %>
+</section>
+<% if (open && edit) { %>
+<section class="panel"><h2>Team decision</h2>
+  <p>Approval opens milestone tracking and closes scoring.</p>
+  <% const ready = reviewers.some(r => r.complete); if (!ready) { %><p>Save at least one complete scorecard to approve this team.</p><% } %>
+  <form method="post" action="<%= base %>/decision" class="actions">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="version" value="<%= decisionVersion %>">
+    <button class="button" name="decision" value="approved" <%= ready ? '' : 'disabled' %>>Approve team</button>
+    <button class="button outline" name="decision" value="declined">Decline team</button>
+  </form>
+</section>
+<% } %>
+<section class="panel"><h2>Milestones and funding</h2>
+  <p><% if (application.budget_usd != null) { %>Project budget <strong><%= money(application.budget_usd) %></strong> · <% } %>Team funding released <strong><%= money(milestones.reduce((n, m) => n + (m.released_at ? Number(m.funding_usd) : 0), 0)) %></strong> USD</p>
+  <% if (!milestones.length) { %><p>No milestones recorded.</p><% } %>
+  <% for (const m of milestones) { %><%- include('partials/university-milestone', {m, base, money, manage: edit && application.status === 'approved'}) %><% } %>
+  <% if (edit && application.status === 'approved') { %>
+    <details><summary>Add a milestone</summary><form method="post" action="<%= base %>/milestones" class="form-stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="count" value="<%= milestoneCount %>">
+      <label>Milestone title<input name="title" maxlength="150" required></label>
+      <label>Due date<input name="due_date" type="date" required></label>
+      <label>Funding amount (USD)<input name="amount" type="number" min="0" max="99999999.99" step="0.01" required></label>
+      <div><button class="button">Add milestone</button></div>
+    </form></details>
+  <% } %>
+</section>
+<%- include('partials/foot') %>
