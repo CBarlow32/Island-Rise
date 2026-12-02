@@ -1,12 +1,13 @@
 const express = require("express");
 const pages = require("../services/page-content");
-const { loadItem, validate, fail } = require("../services/site-content");
+const { loadItem, validate, fail, addVersion } = require("../services/site-content");
+const media = require("../services/media-management");
 
 module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
     const router = express.Router();
     const validId = value => /^[1-9]\d*$/.test(value) && Number(value) <= 2147483647;
     router.get("/", async (req, res) => {
-        const [versions, businesses, results, stories, spending] = await Promise.all([
+        const [versions, businesses, results, stories, spending, photos] = await Promise.all([
             db("srca.page as p").leftJoin("srca.page_version as v", "v.page_id", "p.page_id")
                 .select("p.page_id", "p.title", "p.slug")
                 .select(db.raw("count(*) FILTER (WHERE v.status = 'draft' AND v.content_json IS NOT NULL) as drafts"))
@@ -17,9 +18,10 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
             db("srca.v_public_results as r").join("srca.pillar as p", "p.pillar_name", "r.pillar_name")
                 .select("p.pillar_id", "r.*").orderBy("p.pillar_name"),
             db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id")
-                .select("s.story_id", "s.title", "s.status", "c.withdrawn_at").orderBy("s.title"),
+                .select("s.story_id", "s.title", "s.status", "s.withdrawn_at", "c.withdrawn_at as consent_withdrawn_at").orderBy("s.title"),
             db("srca.spending as s").leftJoin("srca.pillar as p", "p.pillar_id", "s.pillar_id")
-                .select("s.*", "p.pillar_name").orderBy("s.fiscal_year", "desc").orderBy("s.spending_id")
+                .select("s.*", "p.pillar_name").orderBy("s.fiscal_year", "desc").orderBy("s.spending_id"),
+            db("srca.photo").select("photo_id", "caption", "alt_text", "withdrawn_at", "is_published").orderBy("uploaded_at", "desc")
         ]);
         const tracked = new Map(versions.map(row => [row.slug, row]));
         function record(kind, id, title, description, original) {
@@ -37,7 +39,9 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
                 s.is_published ? "Published amount" : "Unpublished amount")) },
             { kind: "businesses", title: "Business profiles", rows: businesses.map(b => record("businesses", b.business_id, b.business_name, b.status, "Directory profile")) },
             { kind: "stories", title: "Stories", rows: stories.map(s => record("stories", s.story_id, s.title,
-                s.withdrawn_at ? "Consent withdrawn" : "Consent on file", s.status === "published" ? "Published story" : "Unpublished")) }
+                s.withdrawn_at ? "Item withdrawn" : s.consent_withdrawn_at ? "Consent withdrawn" : "Consent on file", s.status === "published" ? "Published story" : "Unpublished")) },
+            { kind: "photos", title: "Photos", rows: photos.map(p => record("photos", p.photo_id, p.caption || p.alt_text,
+                p.withdrawn_at ? "Item withdrawn" : "Photo library", p.is_published ? "Published photo" : "Unpublished")) }
         ];
         res.render("admin/site", { title: "Site management", groups });
     });
@@ -56,20 +60,13 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
                 "publisher.last_name as published_last", "source.version_number as restored_from_number").orderBy("v.version_number", "desc") : [];
         const selected = versions.find(v => v.status !== "archived" && v.content_json);
         const editing = { ...item.original, ...selected?.content_json, ...input };
-        const notices = { saved: "Draft saved.", restored: "Restored as a new draft.", published: "Version published." };
+        const notices = { saved: "Draft saved.", restored: "Restored as a new draft.", published: "Version published.", withdrawn: "Item withdrawn from the public site.", reinstated: "Item restored. Its publication and consent checks still apply." };
         res.status(error?.status || 200).render("admin/page", { title: item.title, item, versions, editing, selected,
             error: error?.message, notice: Object.hasOwn(notices, req.query.action) ? notices[req.query.action] : null,
             base: "/admin/site/" + kind + "/" + id });
     }
     router.get("/:kind/:id", (req, res) => editor(req, res));
 
-    async function addVersion(trx, item, staff, content, status, source, details = {}) {
-        const last = await trx("srca.page_version").where({ page_id: item.pageId }).max("version_number as n").first();
-        const [row] = await trx("srca.page_version").insert({ page_id: item.pageId, version_number: Number(last.n || 0) + 1,
-            body_markdown: content.extra_body || "", content_json: JSON.stringify(content), status, created_by: staff.staff_id,
-            restored_from_version_id: source || null }).returning("page_version_id");
-        await audit(trx, staff, "create", "page_version", row.page_version_id, details);
-    }
     async function getVersion(trx, item, id) {
         const version = item.pageId && await trx("srca.page_version").where({ page_version_id: id, page_id: item.pageId }).first();
         if (!version?.content_json) throw fail(404, "Managed version not found.");
@@ -113,18 +110,39 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         if (version.status !== "draft") throw fail(409, "Only a draft can be published.");
         if (item.publishBlock) throw fail(409, item.publishBlock);
         const content = validate(item, version.content_json);
+        if (item.isMedia) {
+            const problem = await media.publicationProblem(trx, item.kind, content, true);
+            if (problem) throw fail(409, problem);
+        }
         const current = await trx("srca.page_version").where({ page_id: item.pageId, status: "published" }).first();
         if (!current?.content_json) await addVersion(trx, item, req.staff, item.original, "archived", null, { original_copy_snapshot: true });
         await trx("srca.page_version").where({ page_id: item.pageId, status: "published" }).update({ status: "archived" });
         const publication = { status: "published", published_by: req.staff.staff_id, published_at: trx.fn.now() };
         await trx("srca.page_version").where({ page_version_id: version.page_version_id }).update(publication);
-        if (item.kind === "stories") await trx("srca.story").where({ story_id: item.id }).update({ ...content, ...publication });
+        if (item.kind === "stories") await trx("srca.story").where({ story_id: item.id }).update({ ...content, ...publication, withdrawn_at: null, withdrawn_by: null });
+        if (item.kind === "photos") await media.publishPhoto(trx, item.id, content);
         if (item.kind === "spending") {
             await trx("srca.spending").where({ spending_id: item.id }).update({ ...content, is_published: true });
             await audit(trx, req.staff, "update", "spending", Number(item.id), { ...content, page_version_id: version.page_version_id });
         }
         await audit(trx, req.staff, "publish", "page_version", version.page_version_id, { page_id: item.pageId });
     }, "published"));
+
+    router.post("/:kind/:id/withdraw", writable, action(async (trx, item, req) => {
+        if (!item.isMedia) throw fail(404, "Item not found.");
+        if (item.withdrawnAt) return;
+        const table = item.kind === "photos" ? "photo" : "story";
+        await trx("srca." + table).where({ [table + "_id"]: item.id }).update({ withdrawn_at: trx.fn.now(), withdrawn_by: req.staff.staff_id });
+        await audit(trx, req.staff, "update", table, Number(item.id), { item_withdrawn: true });
+    }, "withdrawn"));
+    router.post("/:kind/:id/reinstate", writable, action(async (trx, item, req) => {
+        if (!item.isMedia || !item.withdrawnAt) throw fail(409, "This item is already available.");
+        const problem = await media.publicationProblem(trx, item.kind, item.original, true);
+        if (problem) throw fail(409, problem);
+        const table = item.kind === "photos" ? "photo" : "story";
+        await trx("srca." + table).where({ [table + "_id"]: item.id }).update({ withdrawn_at: null, withdrawn_by: null });
+        await audit(trx, req.staff, "update", table, Number(item.id), { item_reinstated: true });
+    }, "reinstated"));
 
     function renderPublicLayout(req, res, next, item) {
         res.set("X-Robots-Tag", "noindex, nofollow, noarchive");

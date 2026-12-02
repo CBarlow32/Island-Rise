@@ -12,6 +12,17 @@
 </section>
 <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
 <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+<% if (item.isMedia) { %>
+<section class="panel">
+    <% if (item.imagePath) { %><a href="<%= item.imagePath %>" target="_blank" rel="noopener"><img class="media-image" src="<%= item.imagePath %>" alt="<%= item.original.alt_text %>"></a><% } %>
+    <% if (item.withdrawnAt) { %><p class="notice">This item was withdrawn on <%= date(item.withdrawnAt) %>. Restore it when its current consent is active, or publish a reviewed draft with updated consent.</p><% } %>
+    <div class="actions"><a class="button outline" href="/admin/stories">Stories & consent</a>
+    <% if (writable) { %><a class="button outline" href="/admin/consents/new" target="_blank" rel="noopener">Record consent ↗</a>
+        <% if (item.withdrawnAt) { %><form method="post" action="<%= base %>/reinstate"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Restore item</button></form>
+        <% } else { %><form method="post" action="<%= base %>/withdraw"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline">Withdraw this item</button></form><% } %>
+    <% } %></div>
+</section>
+<% } %>
 <% if (writable) { %>
 <section class="panel">
     <div class="panel-head"><div><h2>Edit draft</h2><p><%= selected ? 'Starting from version ' + selected.version_number + ' (' + selected.status + ').' : 'Starting from the original content.' %></p></div>
@@ -23,11 +34,7 @@
         <% let index = 0; for (const [label, fields] of groups) { %>
         <details class="field-group" <%= index++ === 0 ? 'open' : '' %>><summary><%= label %></summary><div class="form-stack">
             <% for (const field of fields) { %>
-            <label><%= field.label %>
-                <% if (field.multiline) { %><textarea name="<%= field.key %>" maxlength="<%= field.max %>" rows="4" <%= field.required ? 'required' : '' %>><%= editing[field.key] %></textarea>
-                <% } else if (field.type) { %><input type="<%= field.type %>" name="<%= field.key %>" value="<%= editing[field.key] %>" min="<%= field.min %>" max="<%= field.max %>" step="<%= field.step %>" <%= field.required ? 'required' : '' %>>
-                <% } else { %><input name="<%= field.key %>" value="<%= editing[field.key] %>" maxlength="<%= field.max %>" <%= field.required ? 'required' : '' %>><% } %>
-            </label>
+            <%- include('partials/content-field', { field, editing }) %>
             <% } %>
         </div></details>
         <% } %>
@@ -50,7 +57,7 @@
         <% if (version.content_json) { %>
         <% if (item.kind === 'spending') { %>
         <p>SBD <%= Number(version.content_json.amount_sbd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> · Figures current through <%= date(version.content_json.as_of_date) %></p>
-        <% } else { %><p><%= version.content_json.headline || version.content_json.name || version.content_json.title || version.content_json.heading %></p><% } %>
+        <% } else { %><p><%= version.content_json.headline || version.content_json.name || version.content_json.title || version.content_json.heading || version.content_json.caption || version.content_json.alt_text %></p><% } %>
         <div class="actions"><a class="button outline" href="<%= versionUrl %>/preview" target="_blank" rel="noopener">Preview version ↗</a>
             <% if (writable) { %>
             <% if (version.status === 'draft' && !item.publishBlock) { %><form method="post" action="<%= versionUrl %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Publish this version</button></form><% } %>
@@ -61,4 +68,5 @@
     </details>
     <% } %>
 </section>
+<% if (item.isMedia) { %><script src="/admin/media-editor.js" defer></script><% } %>
 <%- include('partials/foot') %>

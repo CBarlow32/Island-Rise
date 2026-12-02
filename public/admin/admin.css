@@ -9,6 +9,12 @@
 .field-group { border-top:1px solid var(--line); padding:12px 0 }
 .field-group summary { color:var(--navy); font-weight:600; cursor:pointer }
 .field-group[open] summary { margin-bottom:14px }
+.consent-options { border: 1px solid var(--line); border-radius: 6px; padding: 14px; max-height: 300px; overflow-y: auto }
+.consent-options legend { color: #475661; font-size: 12px; font-weight: 600 }
+.consent-options label { padding: 6px 0 }
+.form-stack > .text-button { justify-self: start; color: var(--green) }
+.media-image { display: block; max-width: 100%; max-height: 360px; object-fit: contain; margin-bottom: 18px; border-radius: 6px }
+.media-thumb { display: block; width: 120px; height: 90px; object-fit: contain; margin-bottom: 8px; background: #f0f5ef; border-radius: 6px }
 .main, .panel, .two-col > *, .detail-layout > * { min-width: 0 }
 .panel-head, .entry-heading, .list-row, .section-label { flex-wrap: wrap }
 .name-link, td, .entry-heading strong { overflow-wrap: anywhere }

@@ -40,7 +40,8 @@ function documentUrl(storageKey) {
     return null;
 }
 
-function mediaUrl(storageKey) {
+function mediaUrl(storageKey, photoId) {
+    if (storageKey?.startsWith("field-photos/")) return photoId ? "/media/photos/" + photoId : null;
     if (!MEDIA_BASE_URL || !storageKey) return null;
     return MEDIA_BASE_URL + "/" + String(storageKey).split("/").map(encodeURIComponent).join("/");
 }
@@ -224,6 +225,15 @@ async function pillars() {
     return safe(db("srca.pillar").select("pillar_id", "pillar_name", "slug").orderBy("pillar_id"), []);
 }
 
+router.get("/media/photos/:id", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!/^[1-9]\d*$/.test(req.params.id) || Number(req.params.id) > 2147483647) return res.sendStatus(404);
+    const photo = await db("srca.v_public_photos").where({ photo_id: req.params.id }).first("storage_key");
+    if (!photo || !photo.storage_key.startsWith("field-photos/")) return res.sendStatus(404);
+    try { res.type("webp").send(await require("../services/photo-storage").readPhoto(photo.storage_key)); }
+    catch (error) { if (error.code === "ENOENT") return res.sendStatus(404); throw error; }
+});
+
 // ---------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------
@@ -281,7 +291,7 @@ router.get("/accountability", page(async (req, res) => {
         safe(
             db("srca.leader as l")
                 .leftJoin("srca.v_public_photos as ph", "ph.photo_id", "l.photo_id")
-                .select("l.leader_id", "l.full_name", "l.title", "l.bio", "ph.storage_key", "ph.alt_text")
+                .select("l.leader_id", "l.full_name", "l.title", "l.bio", "ph.storage_key", "ph.alt_text", "ph.photo_id as public_photo_id")
                 .orderBy("l.sort_order"),
             []
         ),
@@ -305,7 +315,7 @@ router.get("/accountability", page(async (req, res) => {
             sizeKb: d.size_bytes ? Math.round(d.size_bytes / 1024) : null
         })),
         profile,
-        leaders: leaders.map((l) => ({ ...l, photoUrl: mediaUrl(l.storage_key) })),
+        leaders: leaders.map((l) => ({ ...l, photoUrl: mediaUrl(l.storage_key, l.public_photo_id) })),
         spending: spendingSummary(spendRows, req.query.year)
     });
 }));
@@ -381,25 +391,23 @@ router.get("/our-work/:slug", page(async (req, res) => {
                 .join("srca.consent as c", "c.consent_id", "s.consent_id")
                 .join("srca.v_entry_pillar as e", "e.entry_id", "s.entry_id")
                 .where({ "s.status": "published", "e.review_status": "approved", "e.pillar_id": pillar.pillar_id })
-                .whereNull("c.withdrawn_at")
+                .whereNull("c.withdrawn_at").whereNull("s.withdrawn_at")
                 .whereRaw("(NOT c.is_minor OR NULLIF(trim(c.guardian_name), '') IS NOT NULL)")
                 .select("s.story_id", "s.title", "s.body", "s.published_at")
                 .orderBy("s.published_at", "desc")
                 .limit(6),
             []
         ),
-        // Photos are only shown when the S3 location is configured
-        MEDIA_BASE_URL
-            ? safe(
-                db("srca.v_public_photos as ph")
-                    .join("srca.v_entry_pillar as e", "e.entry_id", "ph.entry_id")
-                    .where({ "e.pillar_id": pillar.pillar_id })
-                    .select("ph.photo_id", "ph.storage_key", "ph.alt_text", "ph.width_px")
-                    .orderBy("ph.uploaded_at", "desc")
-                    .limit(6),
-                []
-            )
-            : [],
+        safe(
+            db("srca.v_public_photos as ph")
+                .leftJoin("srca.v_entry_pillar as e", "e.entry_id", "ph.entry_id")
+                .leftJoin("srca.project as pp", "pp.project_id", "ph.project_id")
+                .leftJoin("srca.business as pb", "pb.business_id", "ph.business_id")
+                .whereRaw("COALESCE(e.pillar_id, pp.pillar_id, pb.pillar_id) = ?", [pillar.pillar_id])
+                .select("ph.photo_id", "ph.storage_key", "ph.alt_text", "ph.width_px")
+                .orderBy("ph.uploaded_at", "desc").limit(24),
+            []
+        ),
         slug === "job-creation" ? businessProgress() : []
     ]);
 
@@ -409,7 +417,7 @@ router.get("/our-work/:slug", page(async (req, res) => {
         result: results[slug] || { approved_entries: 0, people_served: 0, as_of_date: null },
         projects,
         stories,
-        photos: photos.map((p) => ({ ...p, url: mediaUrl(p.storage_key) })),
+        photos: photos.map((p) => ({ ...p, url: mediaUrl(p.storage_key, p.photo_id) })).filter(p => p.url).slice(0, 6),
         businesses
     });
 }));
@@ -550,23 +558,22 @@ router.get("/impact", page(async (req, res) => {
     );
 
     // One consented, public photo per project/business (only when S3 is configured)
-    const photoRows = MEDIA_BASE_URL
-        ? await safe(
+    const photoRows = await safe(
             db("srca.v_public_photos as ph")
                 .leftJoin("srca.field_entry as fe", "fe.entry_id", "ph.entry_id")
                 .select(
                     db.raw("COALESCE(ph.project_id, fe.project_id) AS project_id"),
                     db.raw("COALESCE(ph.business_id, fe.business_id) AS business_id"),
-                    "ph.storage_key", "ph.alt_text"
+                    "ph.photo_id", "ph.storage_key", "ph.alt_text"
                 )
                 .orderBy("ph.uploaded_at", "desc"),
             []
-        )
-        : [];
+        );
     const photoFor = {};
     photoRows.forEach((ph) => {
         const key = ph.project_id ? "project:" + ph.project_id : ph.business_id ? "business:" + ph.business_id : null;
-        if (key && !photoFor[key]) photoFor[key] = { url: mediaUrl(ph.storage_key), alt: ph.alt_text };
+        const url = mediaUrl(ph.storage_key, ph.photo_id);
+        if (key && url && !photoFor[key]) photoFor[key] = { url, alt: ph.alt_text };
     });
 
     // Group into areas, in the shape impact.ejs expects:

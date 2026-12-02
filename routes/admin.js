@@ -12,6 +12,8 @@ const {
 const { eligibleStaff, findEligibleOwner, enqueueOwnerNotices } = require("../services/inquiries");
 const { smtpSettings } = require("../services/email-outbox");
 const siteRouter = require("./site");
+const mediaRouter = require("./media");
+const multer = require("multer");
 
 function createAdminRouter(options = {}) {
 const db = options.db || require("../db");
@@ -28,11 +30,23 @@ router.use((req, res, next) => {
     next();
 });
 router.use(createStaffSession(db, options.sessionStore));
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 1100 } });
+router.use("/photos/new", (req, res, next) => {
+    if (req.method !== "POST") return next();
+    requireStaff(db, ["admin", "editor"])(req, res, () => {
+        res.locals.date = date;
+        res.locals.currentPath = "/stories";
+        photoUpload.single("photo")(req, res, error => {
+            if (error) { error.status = 400; error.message = "Choose one photo up to 10 MB."; }
+            next(error);
+        });
+    });
+});
 router.use((req, res, next) => {
     if (!req.session.csrf) req.session.csrf = crypto.randomBytes(32).toString("hex");
     res.locals.csrf = req.session.csrf;
     if (req.method !== "GET" && req.method !== "HEAD") {
-        const actual = Buffer.from(String(req.body._csrf || ""));
+        const actual = Buffer.from(String(req.body?._csrf || ""));
         const expected = Buffer.from(req.session.csrf);
         if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return res.status(403).send("Your session expired. Reload the page and try again.");
     }
@@ -119,7 +133,7 @@ router.use(requireStaff(db, ["admin", "editor", "viewer"]));
 
 router.use((req, res, next) => {
     res.locals.date = date;
-    res.locals.currentPath = req.path;
+    res.locals.currentPath = req.path.startsWith("/photos") || req.path.startsWith("/consents") ? "/stories" : req.path;
     next();
 });
 const writable = (req, res, next) => ["admin", "editor"].includes(req.staff.role_name) ? next() : res.status(403).send("You do not have permission to make changes.");
@@ -318,6 +332,7 @@ router.post("/inquiries/:id/triage", writable, wrap(async (req, res) => {
 }));
 
 router.use("/site", siteRouter({ db, publicRouter, writable, audit }));
+router.use(mediaRouter({ db, writable, audit }));
 // ---- Field entry review queue ---------------------------------------------
 // Field app entries arrive as 'pending'. Staff approve or reject them here.
 // Every public number reads views that only count APPROVED entries
@@ -381,10 +396,10 @@ router.post("/entries/:id/review", writable, wrap(async (req, res) => {
     res.redirect(303, `/admin/entries?status=${expected}`);
 }));
 router.get("/stories", wrap(async (req, res) => {
-    const stories = await db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id").select("s.*", "c.person_name", "c.given_at", "c.withdrawn_at", "c.is_minor", "c.guardian_name").orderBy("s.story_id", "desc");
-    const photos = await db("srca.photo as p").select("p.photo_id", "p.caption", "p.alt_text", "p.shows_people", "p.shows_children").select(db.raw("EXISTS (SELECT 1 FROM srca.v_public_photos v WHERE v.photo_id = p.photo_id) as eligible")).orderBy("p.uploaded_at", "desc");
+    const stories = await db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id").select("s.*", "c.person_name", "c.given_at", "c.withdrawn_at as consent_withdrawn_at", "c.is_minor", "c.guardian_name").orderBy("s.story_id", "desc");
+    const photos = await db("srca.photo as p").select("p.*").select(db.raw("EXISTS (SELECT 1 FROM srca.v_public_photos v WHERE v.photo_id = p.photo_id) as eligible")).orderBy("p.uploaded_at", "desc");
     const consents = await db("srca.consent").select("consent_id", "person_name", "is_minor", "guardian_name", "given_at", "withdrawn_at").orderBy("given_at", "desc");
-    res.render("admin/stories", { title: "Stories & consent", stories, photos, consents });
+    res.render("admin/stories", { title: "Stories & consent", stories, photos, consents, mediaConfigured: !!process.env.MEDIA_BASE_URL });
 }));
 router.post("/consents/:id/withdraw", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);

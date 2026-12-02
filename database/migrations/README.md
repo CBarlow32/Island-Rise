@@ -33,3 +33,4 @@ older database. The results should match.
 | File | What it does | From |
 |---|---|---|
 | `001_accountability_spending_and_documents.sql` | Adds the `spending` table with sample rows; publishes the two sample report PDFs | PR #32, PR #34 |
+| `002_story_photo_management.sql` | Adds consent details, individual withdrawal, photo drafts, and consent-count checks | Story and photo management |

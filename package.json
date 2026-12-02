@@ -6,7 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node index.js",
-    "test:admin": "node --test tests/admin-auth.test.js tests/admin-session-store.test.js tests/admin-triage-override.test.js tests/admin-entry-review.test.js",
+    "test:admin": "node --test tests/admin-auth.test.js tests/admin-session-store.test.js tests/admin-triage-override.test.js tests/admin-entry-review.test.js tests/admin-media.test.js",
     "test:inquiry": "node --test tests/inquiry-followup.test.js",
     "triage:pending": "node scripts/triage-pending.js",
     "ai:test": "node scripts/ai-accuracy-test.js"
@@ -31,6 +31,7 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.6.2",
     "otplib": "^13.6.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6"
   }
 }
