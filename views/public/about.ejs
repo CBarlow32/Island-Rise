@@ -5,16 +5,16 @@
     <section class="hero">
         <div class="container split">
             <div class="grow">
-                <p class="eyebrow">About SRCA</p>
-                <h1><%= pageCopy.headline %></h1>
-                <p class="lead"><%= pageCopy.intro %></p>
+                <p class="eyebrow" data-copy-field="about_srca"><%= pageCopy.about_srca %></p>
+                <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+                <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
-                <div><dt>Founded</dt><dd>2025</dd></div>
-                <div><dt>Founders</dt><dd>Corey &amp; Janis Lindley</dd></div>
-                <div><dt>Funded by</dt><dd>Mainly the Lindley Family</dd></div>
+                <div><dt>Founded</dt><dd data-copy-field="year_founded"><%= pageCopy.year_founded %></dd></div>
+                <div><dt>Founders</dt><dd data-copy-field="corey_janis_lindley"><%= pageCopy.corey_janis_lindley %></dd></div>
+                <div><dt>Funded by</dt><dd data-copy-field="mainly_the_lindley_family"><%= pageCopy.mainly_the_lindley_family %></dd></div>
                 <div><dt>Employed in SRCA businesses</dt><dd><%= Number(employees || 0).toLocaleString("en-US") %></dd></div>
-                <div><dt>Type</dt><dd>Non-profit charitable association</dd></div>
+                <div><dt>Type</dt><dd data-copy-field="non_profit_charitable_association"><%= pageCopy.non_profit_charitable_association %></dd></div>
             </dl>
         </div>
     </section>
@@ -24,18 +24,18 @@
         <div class="container">
             <div class="divider split" style="margin-bottom: 40px; gap: 24px 48px">
                 <div class="side">
-                    <p class="eyebrow">Our vision</p>
-                    <p class="tagline">Rising Together, Caring Forever</p>
+                    <p class="eyebrow" data-copy-field="our_vision"><%= pageCopy.our_vision %></p>
+                    <p class="tagline" data-copy-field="rising_together_caring_forever"><%= pageCopy.rising_together_caring_forever %></p>
                 </div>
-                <p class="grow lead" style="margin: 0">To uplift families in the Solomon Islands by bridging the gap between need and opportunity, empowering lives of dignity, faith, and self-reliance.</p>
+                <p class="grow lead" style="margin: 0" data-copy-field="to_uplift_families_in_the"><%= pageCopy.to_uplift_families_in_the %></p>
             </div>
-            <h2 style="font-size: 1.4rem">Core values</h2>
+            <h2 style="font-size: 1.4rem" data-copy-field="core_values"><%= pageCopy.core_values %></h2>
             <ul class="values">
-                <li><h3>Faith in Action</h3><p>Every effort is rooted in gospel-centred service.</p></li>
-                <li><h3>Compassion</h3><p>We listen with empathy and act with respect.</p></li>
-                <li><h3>Integrity</h3><p>Honesty and accountability guide all decisions.</p></li>
-                <li><h3>Self-Reliance</h3><p>We build capacity for families to sustain their own progress.</p></li>
-                <li><h3>Family-Centred Support</h3><p>Strong families are the foundation of strong communities.</p></li>
+                <li><h3 data-copy-field="faith_in_action"><%= pageCopy.faith_in_action %></h3><p data-copy-field="every_effort_is_rooted_in"><%= pageCopy.every_effort_is_rooted_in %></p></li>
+                <li><h3 data-copy-field="compassion"><%= pageCopy.compassion %></h3><p data-copy-field="we_listen_with_empathy_and"><%= pageCopy.we_listen_with_empathy_and %></p></li>
+                <li><h3 data-copy-field="integrity"><%= pageCopy.integrity %></h3><p data-copy-field="honesty_and_accountability_guide_all"><%= pageCopy.honesty_and_accountability_guide_all %></p></li>
+                <li><h3 data-copy-field="self_reliance"><%= pageCopy.self_reliance %></h3><p data-copy-field="we_build_capacity_for_families"><%= pageCopy.we_build_capacity_for_families %></p></li>
+                <li><h3 data-copy-field="family_centred_support"><%= pageCopy.family_centred_support %></h3><p data-copy-field="strong_families_are_the_foundation"><%= pageCopy.strong_families_are_the_foundation %></p></li>
             </ul>
         </div>
     </section>
@@ -43,9 +43,9 @@
     <section class="section tint">
         <div class="container split center">
             <div class="side">
-                <p class="eyebrow">Who we serve</p>
-                <h2>Families in genuine need</h2>
-                <p class="muted">Widows, elderly people, single parents, and families with disabilities. Local Church leaders, Relief Society sisters, and ministering assignments help us find the families who need help most.</p>
+                <p class="eyebrow" data-copy-field="who_we_serve"><%= pageCopy.who_we_serve %></p>
+                <h2 data-copy-field="families_in_genuine_need"><%= pageCopy.families_in_genuine_need %></h2>
+                <p class="muted" data-copy-field="widows_elderly_people_single_parents"><%= pageCopy.widows_elderly_people_single_parents %></p>
             </div>
             <div class="grow photo-pair">
                 <img src="/site/img/photos/community-member.webp" alt="A smiling woman standing beside a flowering hedge" width="560" height="700" loading="lazy" decoding="async">
@@ -56,26 +56,26 @@
 
     <section class="section">
         <div class="container">
-            <h2>The founders</h2>
+            <h2 data-copy-field="the_founders"><%= pageCopy.the_founders %></h2>
             <article class="card outline founders">
                 <figure class="founders-photo">
                     <img src="/site/img/photos/founders.webp" alt="Corey and Janis Lindley standing with a local community member beside a new water tank and washing sink" width="800" height="1000" loading="lazy" decoding="async">
-                    <figcaption>Corey and Janis Lindley (centre and right) at a newly finished WASH station.</figcaption>
+                    <figcaption data-copy-field="corey_and_janis_lindley_centre"><%= pageCopy.corey_and_janis_lindley_centre %></figcaption>
                 </figure>
                 <div class="founders-text">
                     <div class="founder-bio">
-                        <h3>Corey Lindley</h3>
-                        <p class="muted">Co-founder · Built and scaled multiple billion-dollar wellness businesses</p>
+                        <h3 data-copy-field="corey_lindley"><%= pageCopy.corey_lindley %></h3>
+                        <p class="muted" data-copy-field="co_founder_built_and_scaled"><%= pageCopy.co_founder_built_and_scaled %></p>
                         <ul>
-                            <li>CFO, Nu Skin Enterprises (NYSE: NUS)</li>
-                            <li>CFO, then CEO, doTERRA International</li>
+                            <li data-copy-field="cfo_nu_skin_enterprises_nyse"><%= pageCopy.cfo_nu_skin_enterprises_nyse %></li>
+                            <li data-copy-field="cfo_then_ceo_doterra_international"><%= pageCopy.cfo_then_ceo_doterra_international %></li>
                         </ul>
                     </div>
                     <div class="founder-bio">
-                        <h3>Janis Lindley</h3>
-                        <p class="muted">Co-founder · Founder and supporter of several charities</p>
+                        <h3 data-copy-field="janis_lindley"><%= pageCopy.janis_lindley %></h3>
+                        <p class="muted" data-copy-field="co_founder_founder_and_supporter"><%= pageCopy.co_founder_founder_and_supporter %></p>
                         <ul>
-                            <li>Founder, Bridle Up Hope Mapleton, an equine therapy non-profit for girls and women built on The 7 Habits®</li>
+                            <li data-copy-field="founder_bridle_up_hope_mapleton"><%= pageCopy.founder_bridle_up_hope_mapleton %></li>
                         </ul>
                     </div>
                 </div>
@@ -85,13 +85,13 @@
 
     <section class="section">
         <div class="container">
-            <p class="eyebrow">How SRCA got here</p>
-            <h2>From a mission to local jobs</h2>
+            <p class="eyebrow" data-copy-field="how_srca_got_here"><%= pageCopy.how_srca_got_here %></p>
+            <h2 data-copy-field="from_a_mission_to_local"><%= pageCopy.from_a_mission_to_local %></h2>
             <ol class="steps">
-                <li><p class="step-label">Step 1</p><h3>18-month mission</h3><p>Living in the Solomon Islands, the Lindleys saw the needs firsthand.</p></li>
-                <li><p class="step-label">Step 2</p><h3>600+ microloans</h3><p>Most borrowers had never held a job, and most businesses didn't last.</p></li>
-                <li><p class="step-label">Step 3</p><h3>A new model</h3><p>A job first, then a business. SRCA starts businesses and hires locally.</p></li>
-                <li class="now"><p class="step-label">Today</p><h3>Three areas of work</h3><p>Education, basic human needs, and job creation, with local businesses that hire first-time workers.</p></li>
+                <li><p class="step-label" data-copy-field="step_1"><%= pageCopy.step_1 %></p><h3 data-copy-field="mission_heading"><%= pageCopy.mission_heading %></h3><p data-copy-field="living_in_the_solomon_islands"><%= pageCopy.living_in_the_solomon_islands %></p></li>
+                <li><p class="step-label" data-copy-field="step_2"><%= pageCopy.step_2 %></p><h3 data-copy-field="microloans_heading"><%= pageCopy.microloans_heading %></h3><p data-copy-field="most_borrowers_had_never_held"><%= pageCopy.most_borrowers_had_never_held %></p></li>
+                <li><p class="step-label" data-copy-field="step_3"><%= pageCopy.step_3 %></p><h3 data-copy-field="a_new_model"><%= pageCopy.a_new_model %></h3><p data-copy-field="a_job_first_then_a"><%= pageCopy.a_job_first_then_a %></p></li>
+                <li class="now"><p class="step-label" data-copy-field="today"><%= pageCopy.today %></p><h3 data-copy-field="three_areas_of_work"><%= pageCopy.three_areas_of_work %></h3><p data-copy-field="education_basic_human_needs_and"><%= pageCopy.education_basic_human_needs_and %></p></li>
             </ol>
         </div>
     </section>
@@ -100,7 +100,7 @@
     <% if (partners.length) { %>
     <section class="section-sm tint">
         <div class="container">
-            <h2 style="font-size: 1.4rem">Working alongside</h2>
+            <h2 style="font-size: 1.4rem" data-copy-field="working_alongside"><%= pageCopy.working_alongside %></h2>
             <ul class="partner-list">
                 <% partners.forEach((p) => { %>
                 <li><%= p.org_name %></li>
@@ -113,8 +113,8 @@
     <section class="section-sm dark">
         <div class="container split center">
             <div class="grow">
-                <h2>Why they fund it</h2>
-                <p style="margin: 0">Corey and Janis love the people of the Solomon Islands and know that God loves them too. They feel a deep sense of stewardship over the resources they have been blessed with, and are committed to using a portion of them to uplift communities there.</p>
+                <h2 data-copy-field="why_they_fund_it"><%= pageCopy.why_they_fund_it %></h2>
+                <p style="margin: 0" data-copy-field="corey_and_janis_love_the"><%= pageCopy.corey_and_janis_love_the %></p>
             </div>
             <div class="side actions">
                 <a class="btn btn-gold" href="/accountability">See where the money goes</a>
@@ -125,8 +125,8 @@
 
     <section class="section-sm">
         <div class="container split center" style="gap: 24px 48px">
-            <p class="side" style="margin: 0; font-size: 1.19rem; color: var(--green); font-weight: 700">Outside of SRCA</p>
-            <p class="grow muted" style="margin: 0">The Lindleys have 8 children and 31 grandchildren, and enjoy running, horse riding, golf, and spending time with their family.</p>
+            <p class="side" style="margin: 0; font-size: 1.19rem; color: var(--green); font-weight: 700" data-copy-field="outside_of_srca"><%= pageCopy.outside_of_srca %></p>
+            <p class="grow muted" style="margin: 0" data-copy-field="the_lindleys_have_8_children"><%= pageCopy.the_lindleys_have_8_children %></p>
         </div>
     </section>
 

@@ -11,7 +11,7 @@ const {
 } = require("../services/staff-auth");
 const { eligibleStaff, findEligibleOwner, enqueueOwnerNotices } = require("../services/inquiries");
 const { smtpSettings } = require("../services/email-outbox");
-const pageContent = require("../services/page-content");
+const siteRouter = require("./site");
 
 function createAdminRouter(options = {}) {
 const db = options.db || require("../db");
@@ -129,7 +129,7 @@ router.post("/logout", (req, res) => req.session.destroy(() => { res.clearCookie
 router.get("/", wrap(async (req, res) => {
     const [contacts, overdue, drafts, stories, failedEmails, unassigned, pendingEntries] = await Promise.all([
         db("srca.contact").count("* as n").first(), db("srca.v_overdue_inquiries").count("* as n").first(),
-        db("srca.page_version").where({ status: "draft" }).count("* as n").first(), db("srca.story").where({ status: "draft" }).count("* as n").first(),
+        db("srca.page_version").where({ status: "draft" }).whereNotNull("content_json").count("* as n").first(), db("srca.story").where({ status: "draft" }).count("* as n").first(),
         db("srca.email_outbox").where({ status: "failed" }).count("* as n").first(),
         db("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").whereNull("c.owner_staff_id").whereNull("i.first_response_at").where("i.is_spam", false).count("* as n").first(),
         db("srca.field_entry").where({ review_status: "pending" }).count("* as n").first()
@@ -317,6 +317,7 @@ router.post("/inquiries/:id/triage", writable, wrap(async (req, res) => {
     res.redirect(303, `/admin/contacts/${contactId}`);
 }));
 
+router.use("/site", siteRouter({ db, publicRouter, writable, audit }));
 router.get("/site", wrap(async (req, res) => {
     const [pages, businesses, results] = await Promise.all([
         db("srca.page as p").leftJoin("srca.page_version as v", "v.page_id", "p.page_id").select("p.page_id", "p.title", "p.slug").select(db.raw("count(v.page_version_id) as versions")).select(db.raw("count(*) FILTER (WHERE v.status = 'draft' AND v.content_json IS NOT NULL) as drafts")).select(db.raw("count(*) FILTER (WHERE v.status = 'published' AND v.content_json IS NOT NULL) as managed_live")).groupBy("p.page_id").orderBy("p.title"),

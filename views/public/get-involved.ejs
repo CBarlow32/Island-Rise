@@ -3,9 +3,9 @@
 <main id="main">
     <section class="hero">
         <div class="container">
-            <p class="eyebrow">Get involved</p>
-            <h1><%= pageCopy.headline %></h1>
-            <p class="lead"><%= pageCopy.intro %></p>
+            <p class="eyebrow" data-copy-field="get_involved"><%= pageCopy.get_involved %></p>
+            <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+            <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
         </div>
     </section>
 
@@ -34,9 +34,9 @@
     <section class="section-sm" id="converter" aria-labelledby="converter-title">
         <div class="container split center">
             <div class="side">
-                <p class="eyebrow">What your gift means</p>
-                <h2 id="converter-title">Your gift in Solomon dollars</h2>
-                <p class="muted">Most of what SRCA pays for, from school fees to water tanks, is priced in Solomon Islands dollars (SBD). See what a gift in US dollars is worth there.</p>
+                <p class="eyebrow" data-copy-field="what_your_gift_means"><%= pageCopy.what_your_gift_means %></p>
+                <h2 id="converter-title" data-copy-field="your_gift_in_solomon_dollars"><%= pageCopy.your_gift_in_solomon_dollars %></h2>
+                <p class="muted" data-copy-field="most_of_what_srca_pays"><%= pageCopy.most_of_what_srca_pays %></p>
             </div>
             <form class="grow converter" method="get" action="/get-involved#converter" data-rate="<%= converter.rate %>">
                 <% if (previewMeta) { %><fieldset disabled class="preview-disabled"><legend class="sr-only">Preview only</legend><% } %>
@@ -65,12 +65,12 @@
     <section class="section" id="inquiry">
         <div class="container split">
             <div class="side">
-                <h2>Send us a message</h2>
-                <p class="muted">Tell us a little about yourself and how you'd like to help. We use your details only to reply to you.</p>
+                <h2 data-copy-field="send_us_a_message"><%= pageCopy.send_us_a_message %></h2>
+                <p class="muted" data-copy-field="tell_us_a_little_about"><%= pageCopy.tell_us_a_little_about %></p>
                 <dl class="facts">
                     <div><dt>Email</dt><dd><a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a></dd></div>
-                    <div><dt>Phone</dt><dd>+677 715 0132</dd></div>
-                    <div><dt>Office</dt><dd>Kukum Highway, Honiara</dd></div>
+                    <div><dt>Phone</dt><dd data-copy-field="phone"><%= pageCopy.phone %></dd></div>
+                    <div><dt>Office</dt><dd data-copy-field="kukum_highway_honiara"><%= pageCopy.kukum_highway_honiara %></dd></div>
                 </dl>
             </div>
             <div class="grow">

@@ -3,9 +3,9 @@
 <main id="main">
     <section class="hero">
         <div class="container">
-            <p class="eyebrow">Our work</p>
-            <h1><%= pageCopy.headline %></h1>
-            <p class="lead"><%= pageCopy.intro %></p>
+            <p class="eyebrow" data-copy-field="our_work"><%= pageCopy.our_work %></p>
+            <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+            <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
         </div>
     </section>
 
@@ -18,12 +18,13 @@
                     <img class="card-img" src="<%= p.photo %>" alt="<%= p.photoAlt %>" width="720" height="480" loading="lazy" decoding="async">
                     <div class="card-body">
                         <h2 class="card-title"><%= p.title %></h2>
-                        <p><%= p.summary %></p>
+                        <p data-copy-field="summary_<%= p.slug %>"><%= pageCopy["summary_" + p.slug] %></p>
                         <% if (p.slug === "job-creation") { %>
                         <p class="card-stat"><strong><%= Number(r.approved_entries).toLocaleString("en-US") %></strong> <%= p.resultLabel %></p>
                         <% } else { %>
                         <p class="card-stat"><strong><%= Number(r.people_served).toLocaleString("en-US") %></strong> <%= p.resultLabel %></p>
                         <% } %>
+                        <% if (r.commentary?.heading || r.commentary?.summary) { %><% if (r.commentary.heading) { %><h3><%= r.commentary.heading %></h3><% } %><p class="managed-paragraph"><%= r.commentary.summary %></p><% } %>
                         <a href="/our-work/<%= p.slug %>"><strong>See <%= p.title.toLowerCase() %></strong></a>
                     </div>
                 </article>

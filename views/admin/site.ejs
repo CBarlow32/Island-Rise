@@ -1,4 +1,25 @@
 <%- include('partials/head') %>
-<section class="page-heading"><div><p class="eyebrow">PUBLIC WEBSITE</p><h1>Site management</h1><p>Manage page introductions and review approved results.</p></div></section>
-<section class="panel"><div class="panel-head"><div><p class="eyebrow">CONTENT</p><h2>Public pages</h2><p>Edit the headline, introduction and an optional text section. The rest of each page stays in its existing layout.</p></div></div><div class="table-wrap"><table><thead><tr><th>Page</th><th>Public path</th><th>Live content</th><th>Drafts</th><th></th></tr></thead><tbody><% pages.forEach(p => { %><tr><td><strong><%= p.title %></strong></td><td><%= definitions[p.slug].path %></td><td><%= Number(p.managed_live) ? 'Published version' : 'Original page copy' %></td><td><%= p.drafts %></td><td><a href="/admin/site/pages/<%= p.page_id %>">Edit & history →</a></td></tr><% }) %></tbody></table></div></section>
-<section class="two-col"><div class="panel"><p class="eyebrow">APPROVED DATA</p><h2>Results</h2><p>Public totals come from approved field entries.</p><% results.forEach(r => { %><div class="list-row"><strong><%= r.pillar_name %></strong><span><%= r.people_served %> people · <%= r.approved_entries %> reports</span></div><% }) %></div><div class="panel"><p class="eyebrow">BUSINESSES</p><h2>Business profiles</h2><p>Profiles shown in the database.</p><% businesses.forEach(b => { %><div class="list-row"><strong><%= b.business_name %></strong><span><%= b.status %></span></div><% }) %></div></section><%- include('partials/foot') %>
+<section class="page-heading">
+    <div><h1>Site management</h1><p>Prepare drafts, review changes, and publish to the public website.</p></div>
+</section>
+<nav class="content-nav" aria-label="Content types">
+    <% for (const group of groups) { %><a href="#<%= group.kind %>"><%= group.title %> <span><%= group.rows.length %></span></a><% } %>
+</nav>
+<% for (const group of groups) { %>
+<section class="panel" id="<%= group.kind %>">
+    <div class="panel-head"><h2><%= group.title %></h2>
+        <% if (group.kind === 'stories') { %><a href="/admin/stories">Review consent →</a><% } %>
+    </div>
+    <% if (group.rows.length) { %>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Content</th><th scope="col">Publication</th><th scope="col">Drafts</th><th scope="col">Versions</th></tr></thead>
+        <tbody><% for (const row of group.rows) { const url = '/admin/site/' + group.kind + '/' + row.id; %>
+            <tr><td><a class="name-link" href="<%= url %>"><%= row.title %></a><small class="subtext"><%= row.description %></small></td>
+                <td><%= row.live ? 'Published v' + row.live : row.original %></td><td><%= row.drafts %></td>
+                <td><a href="<%= url %>" aria-label="Open <%= row.title %> editor and history">Open →</a></td></tr>
+        <% } %></tbody>
+    </table></div>
+    <% } else { %><p class="empty">No <%= group.title.toLowerCase() %> available.</p><% } %>
+</section>
+<% } %>
+<%- include('partials/foot') %>

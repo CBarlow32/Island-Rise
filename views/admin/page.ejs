@@ -1,29 +1,61 @@
 <%- include('partials/head') %>
-<a class="back" href="/admin/site">← Site management</a>
-<section class="page-heading"><div><p class="eyebrow">PAGE VERSIONS</p><h1><%= page.title %></h1><p>Manage public copy for <%= definition.path %>.</p></div><a class="button outline" href="<%= definition.path %>" target="_blank" rel="noopener">View live page ↗</a></section>
-<div class="notice">Edit the headline, introduction and optional text section. The page’s other content and approved results remain in their existing layout. Saving a draft does not change the public page.</div>
-<% if (staff.role_name !== 'viewer') { %>
-<section class="panel"><h2>Save a new draft</h2><p>Text is displayed as written. Separate paragraphs with a blank line.</p>
-<form class="form-stack" method="post" action="/admin/site/pages/<%= page.page_id %>/draft"><input type="hidden" name="_csrf" value="<%= csrf %>">
-<label>Headline<input name="headline" maxlength="150" value="<%= editing.headline %>" required></label>
-<label>Introduction<textarea name="intro" rows="4" maxlength="1000" required><%= editing.intro %></textarea></label>
-<label>Additional section heading <span class="muted">(optional)</span><input name="extra_heading" maxlength="150" value="<%= editing.extra_heading %>"></label>
-<label>Additional section text <span class="muted">(optional)</span><textarea name="extra_body" rows="7" maxlength="5000"><%= editing.extra_body %></textarea></label>
-<button class="button" type="submit">Save draft</button></form></section>
+<% const writable = ['editor','admin'].includes(staff.role_name);
+   const groups = new Map();
+   for (const field of item.fields) {
+       const group = field.group || 'Content';
+       if (!groups.has(group)) groups.set(group, []);
+       groups.get(group).push(field);
+   } %>
+<a class="back" href="/admin/site#<%= item.kind %>">← Site management</a>
+<section class="page-heading"><div><h1><%= item.title %></h1><p><%= item.note || item.path %></p></div>
+    <a class="button outline" href="<%= item.path %>" target="_blank" rel="noopener">View public page ↗</a>
+</section>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+<% if (writable) { %>
+<section class="panel">
+    <div class="panel-head"><div><h2>Edit draft</h2><p><%= selected ? 'Starting from version ' + selected.version_number + ' (' + selected.status + ').' : 'Starting from the original content.' %></p></div>
+        <% if (item.kind === 'pages') { %><a class="button outline" href="<%= base %>/layout">Edit in page layout →</a><% } %>
+    </div>
+    <form class="form-stack site-form" method="post" action="<%= base %>/draft">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="base_version" value="<%= versions[0]?.version_number || 0 %>">
+        <% let index = 0; for (const [label, fields] of groups) { %>
+        <details class="field-group" <%= index++ === 0 ? 'open' : '' %>><summary><%= label %></summary><div class="form-stack">
+            <% for (const field of fields) { %>
+            <label><%= field.label %>
+                <% if (field.multiline) { %><textarea name="<%= field.key %>" maxlength="<%= field.max %>" rows="4" <%= field.required ? 'required' : '' %>><%= editing[field.key] %></textarea>
+                <% } else { %><input name="<%= field.key %>" value="<%= editing[field.key] %>" maxlength="<%= field.max %>" <%= field.required ? 'required' : '' %>><% } %>
+            </label>
+            <% } %>
+        </div></details>
+        <% } %>
+        <div class="actions"><button class="button">Save draft</button></div>
+    </form>
+</section>
 <% } %>
-<section class="panel"><p class="eyebrow">HISTORY</p><h2>Versions</h2><p>Preview a saved version before publishing. Restoring an earlier version creates a new draft for review.</p>
-<% if (staff.role_name !== 'viewer') { %><form method="post" action="/admin/site/pages/<%= page.page_id %>/original"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline" type="submit">Restore original page copy as draft</button></form><% } %>
-<% versions.forEach(v => { %>
-<details class="version"><summary><strong>Version <%= v.version_number %></strong> <span class="badge"><%= v.status %></span> <span class="muted"><%= date(v.created_at) %> · <%= v.first_name %> <%= v.last_name %></span></summary>
-<% if (v.restored_from_number) { %><p class="muted small">Restored from version <%= v.restored_from_number %>.</p><% } %>
-<% if (v.published_at) { %><p class="muted small">Published <%= date(v.published_at) %><% if (v.published_first) { %> by <%= v.published_first %> <%= v.published_last %><% } %>.</p><% } %>
-<% if (v.content_json) { %>
-<p><strong><%= v.content_json.headline %></strong></p><p class="preserve"><%= v.content_json.intro %></p>
-<% if (v.content_json.extra_heading) { %><p><strong><%= v.content_json.extra_heading %></strong></p><% } %>
-<% if (v.content_json.extra_body) { %><p class="preserve"><%= v.content_json.extra_body %></p><% } %>
-<div class="actions"><a class="button outline" href="/admin/site/pages/<%= page.page_id %>/versions/<%= v.page_version_id %>/preview" target="_blank" rel="noopener">Preview ↗</a>
-<% if (staff.role_name !== 'viewer' && v.status === 'draft') { %><form method="post" action="/admin/site/pages/<%= page.page_id %>/versions/<%= v.page_version_id %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button" type="submit">Publish this version</button></form><% } %>
-<% if (staff.role_name !== 'viewer') { %><form method="post" action="/admin/site/pages/<%= page.page_id %>/versions/<%= v.page_version_id %>/restore"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline" type="submit">Restore as draft</button></form><% } %></div>
-<% } else { %><p class="muted">Legacy Markdown version: retained for reference. It was not connected to the public page.</p><p class="preserve"><%= v.body_markdown %></p><% } %>
-</details><% }) %><% if (!versions.length) { %><div class="empty">No versions yet. The public page currently uses its original copy.</div><% } %></section>
+<section class="panel"><div class="panel-head"><h2>Version history</h2>
+    <% if (writable && item.kind === 'pages') { %><form method="post" action="<%= base %>/original">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="text-button">Restore original copy as draft</button>
+    </form><% } %></div>
+    <% if (!versions.length) { %><p class="empty">Saved versions will appear here.</p><% } %>
+    <% for (const version of versions) { const versionUrl = base + '/versions/' + version.page_version_id; %>
+    <details class="version" <%= version === selected ? 'open' : '' %>><summary>
+        <strong>Version <%= version.version_number %></strong><span class="badge"><%= version.status %></span>
+        <span class="muted"><%= date(version.created_at) %> · <%= version.first_name %> <%= version.last_name %></span>
+    </summary>
+        <% if (version.published_at) { %><p>Published <%= date(version.published_at) %> by <%= version.published_first %> <%= version.published_last %>.</p><% } %>
+        <% if (version.restored_from_number) { %><p>Restored from version <%= version.restored_from_number %>.</p><% } %>
+        <% if (version.content_json) { %>
+        <p><%= version.content_json.headline || version.content_json.name || version.content_json.title || version.content_json.heading %></p>
+        <div class="actions"><a class="button outline" href="<%= versionUrl %>/preview" target="_blank" rel="noopener">Preview version ↗</a>
+            <% if (writable) { %>
+            <% if (version.status === 'draft' && !item.publishBlock) { %><form method="post" action="<%= versionUrl %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Publish this version</button></form><% } %>
+            <form method="post" action="<%= versionUrl %>/restore"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline">Restore as draft</button></form>
+            <% } %>
+        </div>
+        <% } else { %><p>Legacy Markdown copy</p><p class="preserve"><%= version.body_markdown %></p><% } %>
+    </details>
+    <% } %>
+</section>
 <%- include('partials/foot') %>

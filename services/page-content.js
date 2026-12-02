@@ -1,3 +1,5 @@
+const sections = require("../data/page-sections.json");
+
 // Only these public routes and text fields are editable. Values are rendered as
 // escaped text in the existing templates, never as HTML or EJS.
 const definitions = {
@@ -15,26 +17,42 @@ const definitions = {
     "university-projects": { path: "/university-projects", title: "University project board", headline: "Real problems your students can solve.", intro: "Each project is funded and comes from SRCA's work on the ground. Funding is released by milestone, after a short progress report." }
 };
 const byPath = Object.fromEntries(Object.entries(definitions).map(([slug, data]) => [data.path, slug]));
+function fields(slug) {
+    return [
+        { key: "headline", group: "Page introduction", label: "Headline", max: 150, required: true },
+        { key: "intro", group: "Page introduction", label: "Introduction", max: 1000, multiline: true, required: true },
+        ...Object.entries(sections[slug]).map(([key, field]) => ({
+            key, group: field.group, label: field.label, multiline: field.value.length > 75 || key === "goals",
+            max: key === "goals" ? 3000 : 1000, required: true
+        })),
+        { key: "extra_heading", group: "Additional section", label: "Optional heading", max: 150 },
+        { key: "extra_body", group: "Additional section", label: "Optional text", max: 5000, multiline: true }
+    ];
+}
 function defaults(slug) {
+    if (!Object.hasOwn(definitions, slug)) return null;
     const def = definitions[slug];
-    return def ? { headline: def.headline, intro: def.intro, extra_heading: "", extra_body: "" } : null;
+    const copy = Object.fromEntries(Object.entries(sections[slug]).map(([key, field]) => [key, field.value]));
+    return { headline: def.headline, intro: def.intro, ...copy, extra_heading: "", extra_body: "" };
 }
 function validate(slug, input) {
-    if (!defaults(slug) || !input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid page content.");
-    const lengths = { headline: 150, intro: 1000, extra_heading: 150, extra_body: 5000 };
-    const output = {};
-    for (const [key, max] of Object.entries(lengths)) {
-        if (input[key] != null && typeof input[key] !== "string") throw new Error("Page content must be plain text.");
-        output[key] = String(input[key] || "").trim();
-        if (output[key].length > max) throw new Error(`${key.replaceAll("_", " ")} is too long.`);
+    const original = defaults(slug);
+    if (!original || !input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid page content.");
+    const content = {};
+    for (const field of fields(slug)) {
+        // Versions saved by the earlier editor contain only the four original fields.
+        const value = input[field.key] ?? (field.key === "headline" || field.key === "intro" ? "" : original[field.key]);
+        if (typeof value !== "string") throw new Error("Page content must be plain text.");
+        content[field.key] = value.trim();
+        if (field.required && !content[field.key]) throw new Error(field.label + " is required.");
+        if (content[field.key].length > field.max) throw new Error(field.label + " is too long.");
     }
-    if (!output.headline || !output.intro) throw new Error("A headline and introduction are required.");
-    if (output.extra_heading && !output.extra_body) throw new Error("Add text for the additional section, or remove its heading.");
-    return output;
+    if (content.extra_heading && !content.extra_body) throw new Error("Add text for the additional section, or remove its heading.");
+    return content;
 }
 async function published(db, slug) {
     const row = await db("srca.page as p").join("srca.page_version as v", "v.page_id", "p.page_id").where({ "p.slug": slug, "v.status": "published" }).whereNotNull("v.content_json").first("v.content_json");
     if (!row) return defaults(slug);
     try { return validate(slug, row.content_json); } catch (_) { return defaults(slug); }
 }
-module.exports = { definitions, byPath, defaults, validate, published };
+module.exports = { definitions, byPath, fields, defaults, validate, published };
