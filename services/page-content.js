@@ -1,0 +1,40 @@
+// Only these public routes and text fields are editable. Values are rendered as
+// escaped text in the existing templates, never as HTML or EJS.
+const definitions = {
+    home: { path: "/", title: "Home", headline: "School fees, clean water, and a first real job.", intro: "We work with communities across the Solomon Islands. You can see exactly what your support has done, down to the village." },
+    about: { path: "/about", title: "About", headline: "Who started SRCA, and who pays for it.", intro: "Corey and Janis Lindley founded Solomon Rise & Care Association with the support of local Solomon Islander citizens, after living in the Solomon Islands on an 18-month mission for the Church of Jesus Christ of Latter-day Saints. They continue to fund it." },
+    accountability: { path: "/accountability", title: "Accountability", headline: "Where the money comes from, and where it goes.", intro: "We review and approve every expense, keep cash-based accounts, and report to donors and authorities every month." },
+    "our-work": { path: "/our-work", title: "Our work", headline: "Three kinds of help, one goal: families who can stand on their own.", intro: "Pick an area to see its projects, results from approved field reports, and stories shared with permission." },
+    "our-work/education": { path: "/our-work/education", title: "Education", headline: "Education", intro: "School fees from nursery through Form 7, uniforms, books, and mentoring." },
+    "our-work/basic-needs": { path: "/our-work/basic-needs", title: "Basic human needs", headline: "Basic human needs", intro: "Clean water at home, cyclone-ready shelter, and food for families with no other support." },
+    "our-work/job-creation": { path: "/our-work/job-creation", title: "Job creation", headline: "Job creation", intro: "Local businesses that hire first-time workers and grow toward running on their own." },
+    businesses: { path: "/businesses", title: "Our businesses", headline: "A job first, then a business.", intro: "SRCA starts and runs local businesses that hire first-time workers. Each one aims to cover its own costs, then grow toward local ownership." },
+    impact: { path: "/impact", title: "Impact map", headline: "Where the work happens.", intro: "Explore projects and businesses with approved field reports across the Solomon Islands." },
+    "get-involved": { path: "/get-involved", title: "Get involved", headline: "Help families in the Solomon Islands rise.", intro: "Choose the path that fits you. Every message goes to a real person, who replies within 5 business days." },
+    contact: { path: "/contact", title: "Contact", headline: "Talk with our team in Honiara.", intro: "Questions about our work, a partnership, or our finances? Send a message and a real person will reply within 5 business days." },
+    "university-projects": { path: "/university-projects", title: "University project board", headline: "Real problems your students can solve.", intro: "Each project is funded and comes from SRCA's work on the ground. Funding is released by milestone, after a short progress report." }
+};
+const byPath = Object.fromEntries(Object.entries(definitions).map(([slug, data]) => [data.path, slug]));
+function defaults(slug) {
+    const def = definitions[slug];
+    return def ? { headline: def.headline, intro: def.intro, extra_heading: "", extra_body: "" } : null;
+}
+function validate(slug, input) {
+    if (!defaults(slug) || !input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid page content.");
+    const lengths = { headline: 150, intro: 1000, extra_heading: 150, extra_body: 5000 };
+    const output = {};
+    for (const [key, max] of Object.entries(lengths)) {
+        if (input[key] != null && typeof input[key] !== "string") throw new Error("Page content must be plain text.");
+        output[key] = String(input[key] || "").trim();
+        if (output[key].length > max) throw new Error(`${key.replaceAll("_", " ")} is too long.`);
+    }
+    if (!output.headline || !output.intro) throw new Error("A headline and introduction are required.");
+    if (output.extra_heading && !output.extra_body) throw new Error("Add text for the additional section, or remove its heading.");
+    return output;
+}
+async function published(db, slug) {
+    const row = await db("srca.page as p").join("srca.page_version as v", "v.page_id", "p.page_id").where({ "p.slug": slug, "v.status": "published" }).whereNotNull("v.content_json").first("v.content_json");
+    if (!row) return defaults(slug);
+    try { return validate(slug, row.content_json); } catch (_) { return defaults(slug); }
+}
+module.exports = { definitions, byPath, defaults, validate, published };

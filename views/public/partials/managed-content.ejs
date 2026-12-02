@@ -1,0 +1,6 @@
+<% if (pageCopy && pageCopy.extra_body) { %>
+<section class="section-sm"><div class="container managed-content">
+    <% if (pageCopy.extra_heading) { %><h2><%= pageCopy.extra_heading %></h2><% } %>
+    <% pageCopy.extra_body.split(/\n\s*\n/).forEach(paragraph => { %><p class="managed-paragraph"><%= paragraph.trim() %></p><% }) %>
+</div></section>
+<% } %>

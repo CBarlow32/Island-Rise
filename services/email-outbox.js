@@ -1,0 +1,71 @@
+const crypto = require("crypto");
+const nodemailer = require("nodemailer");
+const { findEligibleOwner } = require("./inquiries");
+
+function smtpSettings(env = process.env) {
+    if (env.EMAIL_ENABLED !== "true") return null;
+    const port = Number(env.SMTP_PORT || 587);
+    const from = String(env.EMAIL_FROM || "").trim();
+    const replyTo = String(env.EMAIL_REPLY_TO || "").trim();
+    if (!env.SMTP_HOST || !Number.isInteger(port) || port < 1 || port > 65535 || !env.SMTP_USER || !env.SMTP_PASSWORD || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) throw new Error("Email is enabled but SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD or EMAIL_FROM is invalid.");
+    if (replyTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo)) throw new Error("EMAIL_REPLY_TO is invalid.");
+    return { from, replyTo: replyTo || undefined, transport: { host: env.SMTP_HOST, port, secure: port === 465, requireTLS: port !== 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD }, connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 60000 } };
+}
+function messageFor(job, settings, env = process.env) {
+    if (job.kind === "acknowledgment") return { from: settings.from, replyTo: settings.replyTo, to: job.recipient_email, subject: "Thank you for contacting SRCA", text: "Thank you for contacting Solomon Rise & Care Association. We have received your inquiry and a staff member will follow up.\n\nWarm regards,\nThe SRCA team" };
+    let link = "";
+    if (env.PUBLIC_BASE_URL) {
+        try { const url = new URL(env.PUBLIC_BASE_URL); if (url.protocol === "https:") link = `\n\nReview the inquiry: ${url.origin}/admin/contacts/${job.contact_id}`; } catch (_) { /* omit invalid URLs */ }
+    }
+    return { from: settings.from, to: job.recipient_email, subject: "An SRCA inquiry needs your attention", text: `A new or reassigned inquiry is waiting for you in the SRCA staff portal (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to review it.` };
+}
+async function deliverOne(db, transport, settings, env = process.env) {
+    const token = crypto.randomUUID();
+    const job = await db.transaction(async trx => {
+        const next = await trx("srca.email_outbox").where(function () { this.where(q => q.where("status", "pending").where("next_attempt_at", "<=", trx.fn.now())).orWhere(q => q.where("status", "processing").where("locked_until", "<", trx.fn.now())); }).orderBy("email_id").forUpdate().skipLocked().first();
+        if (!next) return null;
+        await trx("srca.email_outbox").where({ email_id: next.email_id }).update({ status: "processing", attempts: next.attempts + 1, locked_until: trx.raw("now() + interval '5 minutes'"), claim_token: token });
+        return { ...next, attempts: next.attempts + 1 };
+    });
+    if (!job) return false;
+    try {
+        const inquiry = await db("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").where("i.inquiry_id", job.inquiry_id).first("i.contact_id", "i.first_response_at", "i.is_spam", "c.owner_staff_id");
+        if (!inquiry) throw new Error("Inquiry no longer exists");
+        if (job.kind === "owner_notice") {
+            if (inquiry.first_response_at || inquiry.is_spam || Number(inquiry.owner_staff_id) !== Number(job.owner_staff_id)) {
+                await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: "cancelled", locked_until: null, claim_token: null });
+                return true;
+            }
+            const owner = await findEligibleOwner(db, job.owner_staff_id);
+            if (!owner || owner.email.toLowerCase() !== job.recipient_email.toLowerCase()) throw new Error("Assigned staff account is unavailable");
+        }
+        await transport.sendMail(messageFor({ ...job, contact_id: inquiry.contact_id }, settings, env));
+        await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: "sent", sent_at: db.fn.now(), locked_until: null, claim_token: null, last_error: null });
+    } catch (error) {
+        // Delivery can be uncertain if the connection fails after the provider accepted a message.
+        // A retry may result in a duplicate; never log credentials or message content.
+        const failed = job.attempts >= 5 || error.message === "Assigned staff account is unavailable";
+        const retrySeconds = Math.min(3600, 30 * (2 ** Math.min(job.attempts - 1, 7)));
+        await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: failed ? "failed" : "pending", locked_until: null, claim_token: null, last_error: error.message === "Assigned staff account is unavailable" ? error.message : "Email delivery failed", next_attempt_at: db.raw("now() + (? * interval '1 second')", [retrySeconds]) });
+        console.error(`Inquiry email ${job.email_id} could not be delivered; ${failed ? "staff review required" : "will retry"}.`);
+    }
+    return true;
+}
+function startEmailWorker(db, env = process.env) {
+    let settings;
+    try { settings = smtpSettings(env); } catch (error) { console.error(error.message); return null; }
+    if (!settings) return null;
+    const transport = nodemailer.createTransport(settings.transport);
+    let running = false;
+    const tick = async () => {
+        if (running) return;
+        running = true;
+        try { for (let i = 0; i < 20; i++) if (!await deliverOne(db, transport, settings, env)) break; }
+        catch (error) { console.error("Email worker failed; it will retry."); }
+        finally { running = false; }
+    };
+    const timer = setInterval(tick, 30000); timer.unref();
+    setImmediate(tick);
+    return { stop() { clearInterval(timer); transport.close(); } };
+}
+module.exports = { smtpSettings, messageFor, deliverOne, startEmailWorker };
