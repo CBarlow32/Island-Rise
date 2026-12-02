@@ -8,7 +8,6 @@
 //  * No CRM records, staff details, or beneficiary names are ever rendered.
 
 const express = require("express");
-const rateLimit = require("express-rate-limit");
 const { triageInBackground } = require("../services/ai-triage");
 const { saveInquiry } = require("../services/inquiries");
 const pageContent = require("../services/page-content");
@@ -374,44 +373,7 @@ router.get("/businesses", page(async (req, res) => {
 // Impact map
 // Pins use fixed province locations, never field-entry or project GPS coordinates.
 // ---------------------------------------------------------------------
-const AREA_COORDINATES = {
-    "Honiara": [-9.43, 159.96],
-    "Guadalcanal": [-9.62, 160.20],
-    "Malaita": [-8.94, 160.80],
-    "Makira-Ulawa": [-10.45, 161.90],
-    "Western": [-8.10, 157.30]
-};
-router.get("/impact", page(async (req, res) => {
-    const rows = await safe(
-        db("srca.field_entry as e")
-            .leftJoin("srca.project as p", "p.project_id", "e.project_id")
-            .leftJoin("srca.business as b", "b.business_id", "e.business_id")
-            .join("srca.province as area", function () { this.on("area.province_id", "=", db.raw("COALESCE(p.province_id, b.province_id)")); })
-            .join("srca.pillar as pillar", function () { this.on("pillar.pillar_id", "=", db.raw("COALESCE(p.pillar_id, b.pillar_id)")); })
-            .where("e.review_status", "approved")
-            .where(function () { this.where("p.is_public", true).orWhere(function () { this.whereNotNull("b.business_id").whereNot("b.status", "closed"); }); })
-            .select("area.province_name", "pillar.pillar_name", "p.project_id", "p.project_name", "p.description as project_description", "b.business_id", "b.business_name", "b.description as business_description")
-            .count("e.entry_id as visits")
-            .max("e.entry_date as last_visit")
-            .groupBy("area.province_name", "pillar.pillar_name", "p.project_id", "p.project_name", "p.description", "b.business_id", "b.business_name", "b.description")
-            .orderBy("area.province_name")
-            .orderBy("pillar.pillar_name"),
-        []
-    );
 
-    const byArea = new Map();
-    rows.forEach((r) => {
-        if (!byArea.has(r.province_name)) byArea.set(r.province_name, {
-            name: r.province_name, coordinates: AREA_COORDINATES[r.province_name] || null, programs: []
-        });
-        byArea.get(r.province_name).programs.push({
-            name: r.project_name || r.business_name,
-            type: r.project_id ? "Project" : "Business",
-            pillar: r.pillar_name,
-            description: r.project_description || r.business_description,
-            visits: Number(r.visits) || 0,
-            lastVisit: r.last_visit,
-            photo: null
 // Pins mark a PROVINCE, never a project site or a home: each area uses the
 // fixed point below, not field GPS. views/public/impact.ejs lists the areas
 // and public/site/js/impact-map.js draws the pins (Leaflet + OpenStreetMap).
