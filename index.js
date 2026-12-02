@@ -4,18 +4,37 @@ const db = require("./db");
 
 const app = express();
 const port = process.env.PORT || 3000;
-if (process.env.TRUST_PROXY === "true") app.set("trust proxy", 1);
 
 app.set("view engine", "ejs");
 
+// The public site's stylesheet is placed directly inside every page (see
+// views/public/partials/header.ejs) instead of loaded as a separate file.
+// On slow 3G each extra request costs ~2 seconds before anything shows, so
+// this is what gets the main content readable well inside the brief's
+// 5-second target. The file is read once at startup: restart the app after
+// editing public/site/site.css. (Gzipped it is only ~5 KB per page.)
+const fs = require("fs");
+app.locals.siteCss = fs.readFileSync(path.join(__dirname, "public", "site", "site.css"), "utf8")
+    .replace(/<\/style/gi, "<\\/style"); // never let the CSS close the <style> tag early
+
 // On AWS, visitors reach the app through the load balancer, which passes the
-// visitor's real IP address in the X-Forwarded-For header. Trusting that one
-// hop lets req.ip (and the form's rate limit) see the real visitor instead of
-// the load balancer. Set TRUST_PROXY=0 when running with no load balancer.
-app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
+// visitor's real IP address and the original protocol (HTTPS) in X-Forwarded-*
+// headers. Trusting that one hop lets:
+//   * the inquiry form's rate limit see each visitor's real IP, and
+//   * the staff login's secure cookie work (it is only sent over HTTPS).
+// On by default. Set TRUST_PROXY=false (or 0) only when running with no load balancer.
+const trustProxy = String(process.env.TRUST_PROXY ?? "true").trim().toLowerCase();
+app.set("trust proxy", trustProxy === "false" || trustProxy === "0" ? false : 1);
 app.set("views", path.join(__dirname, "views"));
 
-app.use(express.static(path.join(__dirname, "public")));
+// Compress pages, CSS and JS (gzip). The brief's slow-3G target (main content
+// readable within 5 seconds) depends on this: it cuts the text we send by ~70%.
+// Images (WebP) and fonts (WOFF2) are already compressed, so they are skipped.
+app.use(require("compression")());
+
+// Cache static files (CSS, JS, images, fonts) in the browser for a day, so
+// visitors on costly data don't download them again on every page.
+app.use(express.static(path.join(__dirname, "public"), { maxAge: "1d" }));
 app.use(express.urlencoded({ extended: true }));
 
 const publicRouter = require("./routes/public")();
