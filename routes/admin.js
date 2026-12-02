@@ -1,10 +1,14 @@
 const express = require("express");
-const session = require("express-session");
-const PgStore = require("connect-pg-simple")(session);
 const rateLimit = require("express-rate-limit");
 const helmet = require("helmet");
 const crypto = require("crypto");
 const { bcrypt, otp, decryptSecret } = require("../services/admin-security");
+const {
+    authConfigured,
+    createStaffSession,
+    credentialVersion,
+    requireStaff
+} = require("../services/staff-auth");
 const { eligibleStaff, findEligibleOwner, enqueueOwnerNotices } = require("../services/inquiries");
 const { smtpSettings } = require("../services/email-outbox");
 const pageContent = require("../services/page-content");
@@ -16,16 +20,14 @@ const router = express.Router();
 router.use(helmet());
 router.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
-    if ((process.env.ADMIN_SESSION_SECRET || "").length < 32 || !/^[a-f\d]{64}$/i.test(process.env.MFA_ENCRYPTION_KEY || "")) {
+
+    if (!authConfigured()) {
         return res.status(503).render("admin/unavailable");
     }
+
     next();
 });
-router.use(session({
-    store: options.sessionStore || new PgStore({ conObject: db.client.config.connection, schemaName: "srca", tableName: "session", createTableIfMissing: false }),
-    name: "srca.staff.sid", secret: process.env.ADMIN_SESSION_SECRET || "unavailable", resave: false, saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 8 * 60 * 60 * 1000 }
-}));
+router.use(createStaffSession(db, options.sessionStore));
 router.use((req, res, next) => {
     if (!req.session.csrf) req.session.csrf = crypto.randomBytes(32).toString("hex");
     res.locals.csrf = req.session.csrf;
@@ -72,7 +74,6 @@ function triageView(i, contact, types, pillars, owners, overrides) {
 const date = value => value ? new Date(value).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "—";
 const emailReady = () => { try { return Boolean(smtpSettings()); } catch (_) { return false; } };
 // Invalidate existing sessions when credentials or MFA settings change.
-const credentialVersion = staff => crypto.createHmac("sha256", process.env.ADMIN_SESSION_SECRET).update(JSON.stringify([staff.staff_id, staff.password_hash, staff.mfa_secret, staff.mfa_enabled])).digest("hex");
 const dummyHash = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxjjqKe4/sv2V8ZvTi6PJQtwJOa";
 
 router.get("/login", (req, res) => res.render("admin/login", { error: null }));
@@ -86,7 +87,7 @@ router.post("/login", loginLimit, wrap(async (req, res) => {
     let accepted = false;
     // Always perform a password check to reduce account-enumeration timing differences.
     const passwordMatches = await bcrypt.compare(password, staff?.password_hash || dummyHash);
-    if (staff && staff.is_active && staff.mfa_enabled && staff.mfa_secret && ["admin", "editor", "viewer"].includes(staff.role_name) && Buffer.byteLength(password, "utf8") <= 72 && /^\d{6}$/.test(code) && passwordMatches) {
+    if (staff && staff.is_active && staff.mfa_enabled && staff.mfa_secret && ["admin", "editor", "viewer", "field"].includes(staff.role_name) && Buffer.byteLength(password, "utf8") <= 72 && /^\d{6}$/.test(code) && passwordMatches) {
         try {
             const result = otp.verifySync({ secret: decryptSecret(staff.mfa_secret), token: code });
             if (result.valid) {
@@ -101,20 +102,26 @@ router.post("/login", loginLimit, wrap(async (req, res) => {
         req.session.staffId = staff.staff_id;
         req.session.credentialVersion = credentialVersion(staff);
         req.session.csrf = crypto.randomBytes(32).toString("hex");
-        req.session.save(err => err ? res.status(500).send("Unable to start session.") : res.redirect(303, "/admin"));
+        req.session.save(err => {
+    if (err) {
+        return res.status(500).send("Unable to start session.");
+    }
+
+    const destination = staff.role_name === "field"
+        ? "/field/"
+        : "/admin";
+
+    res.redirect(303, destination);
+});
     });
 }));
-router.use(wrap(async (req, res, next) => {
-    if (!req.session.staffId) return res.redirect(303, "/admin/login");
-    const staff = await db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id").where({ "s.staff_id": req.session.staffId, "s.is_active": true, "s.mfa_enabled": true }).first("s.staff_id", "s.first_name", "s.last_name", "s.password_hash", "s.mfa_secret", "s.mfa_enabled", "r.role_name");
-    if (!staff || !staff.mfa_secret || !["admin", "editor", "viewer"].includes(staff.role_name) || req.session.credentialVersion !== credentialVersion(staff)) return req.session.destroy(() => res.redirect(303, "/admin/login"));
-    delete staff.password_hash;
-    delete staff.mfa_secret;
-    req.staff = res.locals.staff = staff;
+router.use(requireStaff(db, ["admin", "editor", "viewer"]));
+
+router.use((req, res, next) => {
     res.locals.date = date;
     res.locals.currentPath = req.path;
     next();
-}));
+});
 const writable = (req, res, next) => ["admin", "editor"].includes(req.staff.role_name) ? next() : res.status(403).send("You do not have permission to make changes.");
 const adminOnly = (req, res, next) => req.staff.role_name === "admin" ? next() : res.status(403).send("Administrator access required.");
 router.post("/logout", (req, res) => req.session.destroy(() => { res.clearCookie("srca.staff.sid"); res.redirect(303, "/admin/login"); }));

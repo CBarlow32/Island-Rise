@@ -11,7 +11,8 @@
     <link rel="manifest" href="/field/manifest.json">
 </head>
 
-<body>
+<body data-staff-id="<%= staffId %>"
+      data-csrf-token="<%= csrfToken %>">
 
     <header>
         <h1>SRCA Field App</h1>
@@ -45,7 +46,19 @@
             View Entry History
         </a>
 
-        <p>Entries are saved on this device. Server sync is not available yet.</p>
+        <button type="button" id="sync-button" class="btn primary">
+            Sync Now
+        </button>
+
+        <p id="sync-status" role="status"></p>
+
+        <p>Entries are saved on this device until successfully synchronized.</p>
+
+        <button type="button" id="logout-button" class="btn secondary">
+            Sign Out
+        </button>
+
+        <p id="logout-status" role="status"></p>
 
     </main>
 

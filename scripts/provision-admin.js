@@ -18,11 +18,11 @@ function promptHidden(message) {
 async function main() {
     const [mode, address, role, firstName, lastName] = process.argv.slice(2);
     if (!["--create", "--reset", "--reuse-key"].includes(mode) || !address || (mode === "--create" && (!role || !firstName || !lastName))) {
-        throw new Error('Usage: node scripts/provision-admin.js --create email admin|editor|viewer "First" "Last"\nOr reset an existing account: node scripts/provision-admin.js --reset email\nOr restore an existing authenticator key: node scripts/provision-admin.js --reuse-key email');
+        throw new Error('Usage: node scripts/provision-admin.js --create email admin|editor|viewer|field "First" "Last"\nOr reset an existing account: node scripts/provision-admin.js --reset email\nOr restore an existing authenticator key: node scripts/provision-admin.js --reuse-key email');
     }
     const email = address.trim().toLowerCase();
     if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Enter a valid email address.");
-    if (mode === "--create" && (!["admin", "editor", "viewer"].includes(role) || !firstName.trim() || !lastName.trim() || firstName.length > 50 || lastName.length > 50)) throw new Error("Enter an admin, editor or viewer role and valid first and last names.");
+    if (mode === "--create" && (!["admin", "editor", "viewer", "field"].includes(role) || !firstName.trim() || !lastName.trim() || firstName.length > 50 || lastName.length > 50)) throw new Error("Enter an admin, editor, viewer or field role and valid first and last names.");
     const matches = await db("srca.staff_user").whereRaw("lower(email) = ?", [email]).select("staff_id", "is_active", "mfa_enabled", "mfa_secret");
     if (mode === "--create" && matches.length) throw new Error("A staff account with this email already exists. It was not changed.");
     if (mode !== "--create" && (matches.length !== 1 || !matches[0].is_active)) throw new Error("Exactly one active staff account must match this email.");

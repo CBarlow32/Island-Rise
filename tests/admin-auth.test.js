@@ -51,6 +51,11 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             }
             await local("srca.page_version").insert({ page_id: 1, version_number: 1, body_markdown: "Old sample copy", status: "published", created_by: 1 });
             const app = express();
+            app.locals.siteCss = fs.readFileSync(
+                path.join(__dirname, "../public/site/site.css"),
+                "utf8"
+            ).replace(/<\/style/gi, "<\\/style");
+
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
             app.use(express.urlencoded({ extended: true }));
@@ -80,7 +85,27 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             assert.equal((await signIn("admin", { password: "incorrect" })).response.status, 401);
             const currentAdminCode = otp.generateSync({ secret: accounts.admin.secret });
             assert.equal((await signIn("admin", { code: currentAdminCode === "000000" ? "000001" : "000000" })).response.status, 401);
-            assert.equal((await signIn("field")).response.status, 401);
+            const field = await signIn("field");
+            assert.equal(field.response.status, 303);
+            assert.equal(field.response.location, "/field/");
+
+            assert.equal(
+                (await field.c("/admin/")).status,
+                403,
+                "Field staff cannot access the admin dashboard"
+            );
+
+            assert.equal(
+                (await field.c("/admin/contacts")).status,
+                403,
+                "Field staff cannot access confidential contacts"
+            );
+
+            assert.equal(
+                (await field.c("/admin/contacts/export")).status,
+                403,
+                "Field staff cannot export contacts"
+            );
             const admin = await signIn("admin"), editor = await signIn("editor"), viewer = await signIn("viewer");
             for (const session of [admin, editor, viewer]) assert.equal(session.response.status, 303);
             assert.equal((await signIn("admin")).response.status, 401, "used TOTP cannot establish another session");

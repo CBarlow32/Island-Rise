@@ -1058,3 +1058,192 @@ if ("serviceWorker" in navigator) {
         }
     });
 }
+
+// Sign out of the field application.
+async function handleFieldLogout() {
+    const button = document.getElementById("logout-button");
+    const status = document.getElementById("logout-status");
+
+    if (!navigator.onLine) {
+        status.textContent = "Connect to the internet before signing out.";
+        return;
+    }
+
+    button.disabled = true;
+    status.textContent = "Signing out...";
+
+    try {
+        const response = await fetch("/field/logout", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+                "X-CSRF-Token": document.body.dataset.csrfToken
+            }
+        });
+
+        if (!response.ok || response.redirected) {
+            throw new Error("Logout failed.");
+        }
+
+        const result = await response.json();
+
+        if (!result.success) {
+            throw new Error("Logout failed.");
+        }
+
+        // Remove authenticated pages without deleting pending entries.
+        const cacheNames = await caches.keys();
+
+        for (const name of cacheNames) {
+            if (name.startsWith("srca-field-")) {
+                const cache = await caches.open(name);
+
+                await cache.delete("/field/");
+                await cache.delete("/field/new-entry");
+                await cache.delete("/field/history");
+            }
+        }
+
+        window.location.replace("/admin/login");
+
+    } catch (error) {
+        status.textContent =
+            "Unable to complete sign out. Reconnect and try again.";
+
+        button.disabled = false;
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const logoutButton = document.getElementById("logout-button");
+
+    if (logoutButton) {
+        logoutButton.addEventListener("click", handleFieldLogout);
+    }
+});
+
+// Synchronize pending field entries with PostgreSQL.
+let syncInProgress = false;
+
+async function syncPendingEntries() {
+    const button = document.getElementById("sync-button");
+    const status = document.getElementById("sync-status");
+
+    if (syncInProgress) {
+        return;
+    }
+
+    if (!navigator.onLine) {
+        status.textContent = "You are offline. Entries remain saved on this device.";
+        return;
+    }
+
+    syncInProgress = true;
+    button.disabled = true;
+    status.textContent = "Synchronizing entries...";
+
+    let submitted = 0;
+    let failed = 0;
+    let skipped = 0;
+
+    try {
+        // Verify the current authenticated staff session.
+        const sessionResponse = await fetch("/api/field/status", {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+
+        if (!sessionResponse.ok) {
+            throw new Error("Please sign in again before synchronizing.");
+        }
+
+        const session = await sessionResponse.json();
+
+        if (session.staff_id !== getCurrentStaffId()) {
+            throw new Error("Staff account changed. Please reload the application.");
+        }
+
+        const entries = await getPendingEntries();
+
+        for (const entry of entries) {
+
+            // Leave entries with incomplete locations or unsupported
+            // attachments pending until they can be fully synchronized.
+            if (
+                entry.location_required ||
+                entry.latitude == null ||
+                entry.longitude == null ||
+                !Array.isArray(entry.photos) ||
+                !Array.isArray(entry.consent_records) ||
+                entry.photos.length > 0 ||
+                entry.consent_records.length > 0 ||
+                entry.entry_type === "story"
+            ) {
+                skipped++;
+                continue;
+            }
+
+            try {
+                const response = await fetch("/api/field/entries", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRF-Token": session.csrf_token
+                    },
+                    body: JSON.stringify(entry)
+                });
+
+                if (response.status === 401 || response.status === 403) {
+                    throw new Error("Authentication or permission error.");
+                }
+
+                const result = await response.json();
+
+                if (
+                    !response.ok ||
+                    !result.success ||
+                    result.entry?.client_uuid !== entry.client_uuid
+                ) {
+                    throw new Error(result.error || "Synchronization failed.");
+                }
+
+                // Update the local record only after server confirmation.
+                await saveOfflineEntry({
+                    ...entry,
+                    entry_id: result.entry.entry_id,
+                    version: result.entry.version,
+                    review_status: result.entry.review_status,
+                    sync_status: "synced",
+                    synced_at: new Date().toISOString()
+                });
+
+                submitted++;
+
+            } catch (error) {
+                console.error("Entry synchronization failed:", error.message);
+                failed++;
+            }
+        }
+
+        status.textContent =
+            `${submitted} submitted, ${failed} failed, ${skipped} deferred.`;
+
+    } catch (error) {
+        status.textContent = error.message;
+
+    } finally {
+        syncInProgress = false;
+        button.disabled = false;
+        await updateDashboardCounts();
+    }
+}
+
+// Connect the manual synchronization button.
+document.addEventListener("DOMContentLoaded", () => {
+    const syncButton = document.getElementById("sync-button");
+
+    if (syncButton) {
+        syncButton.addEventListener("click", syncPendingEntries);
+    }
+});
