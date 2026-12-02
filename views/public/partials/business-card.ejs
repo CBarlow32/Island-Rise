@@ -16,4 +16,7 @@
     <% } else { %>
     <p class="muted small">No approved monthly report yet.</p>
     <% } %>
+    <% if (b.business_id) { %>
+    <a class="business-link" href="/businesses/<%= b.business_id %>"><strong>See progress<span class="sr-only"> for <%= b.business_name %></span></strong></a>
+    <% } %>
 </div>
