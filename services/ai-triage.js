@@ -210,7 +210,55 @@ function triageInBackground(inquiryId) {
     });
 }
 
+// ---- Catch-up: inquiries that have no AI suggestion yet --------------------
+// For example: sample data loaded straight into the database, or inquiries
+// that arrived while the AI service was down or the key wasn't set.
+// Used by `npm run triage:pending` and automatically when the app starts.
+async function pendingInquiryIds(trx = db) {
+    return trx("srca.inquiry as i")
+        .leftJoin("srca.ai_triage as t", "t.inquiry_id", "i.inquiry_id")
+        .whereNull("t.triage_id")
+        .where("i.is_spam", false)
+        .orderBy("i.submitted_at")
+        .pluck("i.inquiry_id");
+}
+
+// Triage every waiting inquiry, one at a time. Returns { pending, saved, stopped },
+// or { skipped: true } when AI is off (no ANTHROPIC_API_KEY).
+// Stops after 3 failures in a row (bad key, AI down): no point trying the rest now.
+const MAX_FAILURES_IN_A_ROW = 3;
+async function triagePending({ limit = Infinity, ...options } = {}) {
+    if (!options.client && !process.env.ANTHROPIC_API_KEY) return { skipped: true, pending: 0, saved: 0 };
+    const ids = (await pendingInquiryIds()).slice(0, limit);
+    let saved = 0, failedInARow = 0, stopped = false;
+    for (const id of ids) {
+        if (await triageAndSave(id, options)) { saved += 1; failedInARow = 0; }
+        else if (++failedInARow >= MAX_FAILURES_IN_A_ROW) { stopped = true; break; }
+    }
+    return { pending: ids.length, saved, stopped };
+}
+
+// On startup: wait a moment (so the site is up first), then catch up in the
+// background. Capped per start so a big backlog can't run up a surprise bill;
+// anything left over is picked up at the next start or with npm run triage:pending.
+// Never throws: the site runs normally whatever happens here.
+function triagePendingInBackground({ delayMs = 15000, limit = 200 } = {}) {
+    if (!process.env.ANTHROPIC_API_KEY) return;
+    const timer = setTimeout(() => {
+        triagePending({ limit })
+            .then(r => {
+                if (r.stopped) console.error(`AI triage catch-up stopped after ${MAX_FAILURES_IN_A_ROW} failures in a row (check ANTHROPIC_API_KEY and the AI service). ${r.saved} of ${r.pending} triaged; it will try again at the next start.`);
+                else if (r.pending) console.log(`AI triage catch-up: ${r.saved} of ${r.pending} waiting inquiries triaged.`);
+            })
+            .catch(error => console.error("AI triage catch-up failed; it will try again at the next start:", error.message));
+    }, delayMs);
+    timer.unref();
+}
+
 module.exports = {
+    pendingInquiryIds,
+    triagePending,
+    triagePendingInBackground,
     MODEL,
     loadInquiryForAI,
     suggestTriage,

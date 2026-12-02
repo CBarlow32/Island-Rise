@@ -82,7 +82,7 @@ The inquiry text is treated as untrusted input: the AI is instructed to classify
 | AI service down, slow (>20 s) or rate-limited | The inquiry **still saves** and the visitor still sees the thank-you page. The app retries brief errors twice, then logs the failure. The inquiry simply has no AI suggestion yet. |
 | No API key set (`ANTHROPIC_API_KEY` empty) | AI is switched off. Everything else works normally. |
 | Key expired, deleted or out of credit | Same as "service down": inquiries save, triage is skipped and logged. |
-| **Catching up** | Run `npm run triage:pending` to triage every inquiry that was missed. It is safe to run any time. |
+| **Catching up** | Automatic: about 15 seconds after the app starts, it triages any inquiries that have no suggestion yet (up to 200 per start). This also fills in sample data on a freshly built database. To do it by hand, run `npm run triage:pending`; it is safe to run any time. |
 
 Staff can always triage inquiries by hand in the admin site; the AI only saves time.
 
