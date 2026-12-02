@@ -1,9 +1,13 @@
 <%- include('partials/head') %>
 <% const writable = staff.role_name !== 'viewer'; %>
-<section class="page-heading"><div><h1>Stories & consent</h1><p>Manage stories, photos, and permission to share them.</p></div>
+<section class="page-heading"><div><h1>Stories & consent</h1><p>Create a story or upload a photo to select or record permission as you go.</p></div>
     <% if (writable) { %><div class="actions"><a class="button" href="/admin/stories/new">Create story</a><a class="button outline" href="/admin/photos/new">Upload photo</a><a class="button outline" href="/admin/consents/new">Record consent</a></div><% } %>
 </section>
-<nav class="content-nav" aria-label="Media library"><a href="#stories">Stories</a><a href="#photos">Photos</a><a href="#consents">Consent records</a></nav>
+<nav class="content-nav" aria-label="Media library">
+    <a href="#stories">Stories</a>
+    <a href="#photos">Photos</a>
+    <a href="#consents">Consent records</a>
+</nav>
 <section class="panel" id="stories"><h2>Story library</h2><div class="table-wrap"><table><thead><tr><th>Story</th><th>Publication</th><th>Consent</th><th>Permission from</th></tr></thead><tbody>
     <% for (const s of stories) { %><tr><td><a class="name-link" href="/admin/site/stories/<%= s.story_id %>"><%= s.title %></a></td>
         <td><span class="badge"><%= s.withdrawn_at ? 'Item withdrawn' : s.status %></span></td>
@@ -11,8 +15,8 @@
         <td><a href="/admin/consents/<%= s.consent_id %>"><%= s.person_name %></a><% if (s.is_minor) { %><small class="subtext">Guardian · <%= s.guardian_name %></small><% } %></td></tr><% } %>
 </tbody></table></div><% if (!stories.length) { %><p class="empty">Create a story to start the library.</p><% } %></section>
 <section class="panel" id="photos"><h2>Photo library</h2><p>Open a photo to edit its description, link consent, or withdraw that item.</p><div class="table-wrap"><table><thead><tr><th>Photo</th><th>People / children</th><th>Public eligibility</th><th></th></tr></thead><tbody>
-    <% for (const p of photos) { const preview = p.storage_key.startsWith('field-photos/') || mediaConfigured; %><tr>
-        <td><% if (preview) { %><a href="/admin/site/photos/<%= p.photo_id %>"><img class="media-thumb" src="/admin/photos/<%= p.photo_id %>/image" alt="<%= p.alt_text %>" loading="lazy"></a><% } %><a class="name-link" href="/admin/site/photos/<%= p.photo_id %>"><%= p.caption || p.alt_text %></a></td>
+    <% for (const p of photos) { %><tr>
+        <td><% if (p.preview) { %><a href="/admin/site/photos/<%= p.photo_id %>"><img class="media-thumb" src="<%= p.preview %>" alt="<%= p.alt_text %>" loading="lazy"></a><% } %><a class="name-link" href="/admin/site/photos/<%= p.photo_id %>"><%= p.caption || p.alt_text %></a><% if (!p.preview) { %><small class="subtext">Preview unavailable · <%= p.storage_key %></small><% } %></td>
         <td><%= p.people_count ?? (p.shows_people ? 'Count needs review' : 0) %> / <%= p.children_count ?? (p.shows_children ? 'Count needs review' : 0) %></td>
         <td><span class="badge"><%= p.withdrawn_at ? 'Item withdrawn' : !p.is_published ? 'Draft' : p.eligible ? 'Eligible' : 'Consent or approval needed' %></span></td>
         <td><a href="/admin/site/photos/<%= p.photo_id %>">Open →</a></td></tr><% } %>

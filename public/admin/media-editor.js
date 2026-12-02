@@ -1,30 +1,56 @@
-for (const button of document.querySelectorAll("[data-refresh-consents]")) {
-    button.addEventListener("click", async () => {
-        button.disabled = true;
+const trigger = document.querySelector("[data-record-consent]");
+const dialog = document.querySelector("[data-consent-dialog]");
+
+if (dialog && trigger) {
+    const form = dialog.querySelector("form");
+    const error = dialog.querySelector('[role="alert"]');
+    const status = document.querySelector("[data-consent-status]");
+    const submit = form.querySelector('[type="submit"]');
+    const guardian = form.elements.guardian_name;
+
+    trigger.hidden = false;
+    trigger.addEventListener("click", () => dialog.showModal());
+    dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+    form.elements.is_minor.addEventListener("change", () => { guardian.required = form.elements.is_minor.checked; });
+    dialog.addEventListener("cancel", event => { if (submit.disabled) event.preventDefault(); });
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        submit.disabled = true;
+        const cancel = dialog.querySelector("[data-cancel]");
+        cancel.disabled = true;
+        error.hidden = true;
         try {
-            const response = await fetch("/admin/consents/options", { headers: { Accept: "application/json" } });
-            if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) throw new Error("Unable to refresh");
-            const options = await response.json();
+            const response = await fetch(form.action, {
+                method: "POST", headers: { Accept: "application/json" },
+                body: new URLSearchParams(new FormData(form))
+            });
+            if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Check your staff session before trying again.");
+            const record = await response.json();
+            if (!response.ok) throw new Error(record.error || "Unable to save consent.");
             const select = document.querySelector('select[name="consent_id"]');
             if (select) {
-                const selected = select.value;
-                select.replaceChildren(new Option("Choose a record", ""), ...options.map(o => new Option(o.label, o.value, false, o.value === selected)));
+                select.add(new Option(record.label, record.value, false, true));
+            } else {
+                const group = document.querySelector(".consent-options");
+                const input = document.createElement("input");
+                Object.assign(input, { type: "checkbox", name: "consent_ids", value: record.value, checked: true });
+                const label = document.createElement("label");
+                label.className = "checkbox-label";
+                label.append(input, document.createTextNode(record.label));
+                group.append(label);
+                group.querySelector("[data-empty-consents]")?.remove();
             }
-            const group = document.querySelector(".consent-options");
-            if (group) {
-                const selected = new Set([...group.querySelectorAll('input[type="checkbox"]:checked')].map(input => input.value));
-                group.querySelectorAll("label, p").forEach(element => element.remove());
-                for (const option of options) {
-                    const label = document.createElement("label");
-                    label.className = "checkbox-label";
-                    const input = document.createElement("input");
-                    Object.assign(input, { type: "checkbox", name: "consent_ids", value: option.value, checked: selected.has(option.value) });
-                    label.append(input, document.createTextNode(option.label));
-                    group.append(label);
-                }
-            }
-            button.textContent = "Consent list updated · refresh again";
-        } catch (_) { button.textContent = "Unable to refresh · try again"; }
-        finally { button.disabled = false; }
+            status.textContent = "Selected " + record.label + ". Save the draft to keep this link.";
+            form.reset();
+            guardian.required = false;
+            dialog.close();
+        } catch (problem) {
+            error.textContent = problem.message;
+            error.hidden = false;
+        } finally {
+            submit.disabled = false;
+            cancel.disabled = false;
+        }
     });
 }

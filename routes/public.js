@@ -8,7 +8,9 @@
 //  * No CRM records, staff details, or beneficiary names are ever rendered.
 
 const express = require("express");
-const { triageInBackground } = require("../services/ai-triage");
+const fs = require("fs");
+const path = require("path");
+const aiTriage = require("../services/ai-triage");
 const { saveInquiry } = require("../services/inquiries");
 const { liveRecords } = require("../services/site-content");
 const impactReport = require("../services/impact-report");
@@ -18,6 +20,7 @@ const { rateLimit } = require("express-rate-limit");
 function createPublicRouter(options = {}) {
 const db = options.db || require("../db");
 const router = express.Router();
+const triageInBackground = options.triageInBackground || aiTriage.triageInBackground;
 
 // ---------------------------------------------------------------------
 // Settings from environment variables (work locally and on AWS)
@@ -41,8 +44,19 @@ function documentUrl(storageKey) {
     return null;
 }
 
+// Local copies of the 41 seeded library photos (photos/full/photo-NN.webp).
+// Used only while MEDIA_BASE_URL (S3) is not set, so the site can show them in
+// development. Same folder the admin previews use (services/photo-storage.js).
+const PHOTO_LIBRARY_DIR = process.env.PHOTO_LIBRARY_DIR || path.join(__dirname, "..", "storage", "photos", "full");
+const LIBRARY_KEY = /^photos\/full\/photo-\d{2}\.webp$/;
+function hasLocalLibraryPhoto(storageKey) {
+    return LIBRARY_KEY.test(storageKey) && fs.existsSync(path.join(PHOTO_LIBRARY_DIR, path.basename(storageKey)));
+}
+
 function mediaUrl(storageKey, photoId) {
     if (storageKey?.startsWith("field-photos/")) return photoId ? "/media/photos/" + photoId : null;
+    // No S3 yet: serve the local library copy through the consent-checked route below.
+    if (!MEDIA_BASE_URL && photoId && hasLocalLibraryPhoto(storageKey)) return "/media/photos/" + photoId;
     if (!MEDIA_BASE_URL || !storageKey) return null;
     return MEDIA_BASE_URL + "/" + String(storageKey).split("/").map(encodeURIComponent).join("/");
 }
@@ -230,7 +244,12 @@ router.get("/media/photos/:id", async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (!/^[1-9]\d*$/.test(req.params.id) || Number(req.params.id) > 2147483647) return res.sendStatus(404);
     const photo = await db("srca.v_public_photos").where({ photo_id: req.params.id }).first("storage_key");
-    if (!photo || !photo.storage_key.startsWith("field-photos/")) return res.sendStatus(404);
+    if (!photo) return res.sendStatus(404);
+    // Library photo: only reaches here if v_public_photos allows it (consent recorded).
+    if (!MEDIA_BASE_URL && hasLocalLibraryPhoto(photo.storage_key)) {
+        return res.type("webp").sendFile(path.join(PHOTO_LIBRARY_DIR, path.basename(photo.storage_key)));
+    }
+    if (!photo.storage_key.startsWith("field-photos/")) return res.sendStatus(404);
     try { res.type("webp").send(await require("../services/photo-storage").readPhoto(photo.storage_key)); }
     catch (error) { if (error.code === "ENOENT") return res.sendStatus(404); throw error; }
 });
@@ -995,10 +1014,11 @@ router.post("/university-projects/:id/apply", inquiryLimiter, page(async (req, r
     // Both rows or neither (saveInquiry runs inside this transaction as a savepoint)
     const inquiryId = await db.transaction(async (trx) => {
         const id = await saveInquiry(trx, values, type);
-        const contact = await trx("srca.contact").whereRaw("lower(email) = ?", [values.email]).first("contact_id");
+        const inquiry = await trx("srca.inquiry").where({ inquiry_id: id }).first("contact_id");
         await trx("srca.team_application").insert({
             problem_id: problem.problem_id,
-            contact_id: contact.contact_id,
+            contact_id: inquiry.contact_id,
+            inquiry_id: id,
             team_name: team.team_name,
             proposal: team.proposal,
             status: "submitted"

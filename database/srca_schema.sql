@@ -103,6 +103,25 @@ CREATE TABLE audit_log (
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+-- One-time setup links for staff accounts (new invites and access resets).
+-- Only a SHA-256 hash of the link token is stored; the link itself is shown once.
+CREATE TABLE staff_invite (
+    invite_id    SERIAL PRIMARY KEY,
+    token_hash   CHAR(64)     NOT NULL UNIQUE,
+    staff_id     INT          REFERENCES staff_user(staff_id) ON DELETE CASCADE,  -- set for access resets
+    email        VARCHAR(255) NOT NULL,
+    first_name   VARCHAR(50)  NOT NULL,
+    last_name    VARCHAR(50)  NOT NULL,
+    role_id      SMALLINT     NOT NULL REFERENCES role(role_id),
+    mfa_secret   VARCHAR(255),                       -- pending authenticator key (encrypted)
+    invited_by   INT          REFERENCES staff_user(staff_id),
+    expires_at   TIMESTAMPTZ  NOT NULL,
+    used_at      TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_staff_invite_email ON staff_invite(lower(email));
+
 -- ---------------------------------------------------------------------
 -- 3. Lite CRM
 -- ---------------------------------------------------------------------
@@ -147,6 +166,8 @@ CREATE TABLE inquiry (
     submitted_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     first_response_at   TIMESTAMPTZ                                            -- NULL = nobody replied yet
 );
+
+CREATE UNIQUE INDEX inquiry_id_contact_uq ON inquiry (inquiry_id, contact_id);
 
 CREATE TABLE inquiry_pillar (
     inquiry_id INT      NOT NULL REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,
@@ -488,6 +509,8 @@ CREATE TABLE team_application (
     application_id SERIAL PRIMARY KEY,
     problem_id     INT          NOT NULL REFERENCES university_problem(problem_id),
     contact_id     INT          NOT NULL REFERENCES contact(contact_id),   -- team lead
+    inquiry_id     INT UNIQUE,  -- legacy applications may lack a verified source inquiry
+    CONSTRAINT team_application_inquiry_contact_fk FOREIGN KEY (inquiry_id, contact_id) REFERENCES inquiry(inquiry_id, contact_id),
     team_name      VARCHAR(100) NOT NULL,
     proposal       TEXT         NOT NULL,
     status         VARCHAR(12)  NOT NULL DEFAULT 'submitted'
@@ -516,7 +539,12 @@ CREATE TABLE milestone (
     due_date         DATE         NOT NULL,
     funding_usd      NUMERIC(10,2) NOT NULL CHECK (funding_usd >= 0),
     progress_report  TEXT,
-    released_at      TIMESTAMPTZ                             -- money released only after report
+    released_at      TIMESTAMPTZ,                            -- actual funding release
+    released_by      INT REFERENCES staff_user(staff_id),
+    report_reviewed_by INT REFERENCES staff_user(staff_id),
+    report_approved_at TIMESTAMPTZ,
+    report_feedback  TEXT,
+    revision         INT NOT NULL DEFAULT 0
 );
 
 -- ---------------------------------------------------------------------

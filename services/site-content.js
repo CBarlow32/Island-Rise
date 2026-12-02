@@ -1,5 +1,6 @@
 const pages = require("./page-content");
 const media = require("./media-management");
+const { staffPreviewPath } = require("./photo-storage");
 
 const recordFields = {
     photos: [],
@@ -128,13 +129,15 @@ async function loadItem(db, kind, id, lock = false) {
     }
     if (!row) throw fail(404, "Content not found.");
     const slug = kind + ":" + id;
-    if (lock) await db("srca.page").insert({ slug, title }).onConflict("slug").ignore();
+    if (lock) await db("srca.page").insert({ slug, title: Array.from(title).slice(0, 150).join("") }).onConflict("slug").ignore();
     const query = db("srca.page").where({ slug });
     const page = await (lock ? query.forUpdate() : query).first("page_id");
     const isMedia = kind === "stories" || kind === "photos";
     const editableFields = isMedia ? [...recordFields[kind], ...await media.fields(db, kind)] : recordFields[kind];
     return { kind, id, slug, title, original, path, note, publishBlock, pageId: page?.page_id, fields: editableFields,
-        isMedia, withdrawnAt: isMedia ? row.withdrawn_at : null, imagePath: kind === "photos" && (row.storage_key.startsWith("field-photos/") || process.env.MEDIA_BASE_URL) ? `/admin/photos/${id}/image` : null };
+        isMedia, published: kind === "photos" ? row.is_published : row.status === "published",
+        withdrawnAt: isMedia ? row.withdrawn_at : null, imagePath: kind === "photos" ? await staffPreviewPath(row) : null,
+        storageKey: kind === "photos" ? row.storage_key : null };
 }
 
 async function liveRecords(db, kind, ids) {

@@ -1,0 +1,84 @@
+<%- include('partials/head') %>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ADMINISTRATION</p>
+        <h1>Staff accounts</h1>
+        <p>Invite people to the staff portal, change what they can do, and reset access when someone gets a new phone.</p>
+    </div>
+</section>
+<% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
+<% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+
+<section class="panel">
+    <div class="panel-head"><div><h2>Invite a staff member</h2><p>They get a one-time setup link (good for 72 hours) to choose a password and connect an authenticator app. You’ll copy the link and send it to them.</p></div></div>
+    <form method="post" action="/admin/staff/invite" class="form-stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="form-grid">
+            <label>First name<input name="first_name" maxlength="50" autocomplete="off" required value="<%= values.first_name || '' %>"></label>
+            <label>Last name<input name="last_name" maxlength="50" autocomplete="off" required value="<%= values.last_name || '' %>"></label>
+            <label>Email<input type="email" name="email" maxlength="255" autocomplete="off" required value="<%= values.email || '' %>"></label>
+            <label>Role
+                <select name="role" required>
+                    <% roles.forEach(r => { %><option value="<%= r.role_name %>" <%= (values.role || 'viewer') === r.role_name ? 'selected' : '' %>><%= r.role_name.charAt(0).toUpperCase() + r.role_name.slice(1) %> — <%= roleHelp[r.role_name] %></option><% }) %>
+                </select>
+            </label>
+        </div>
+        <button class="button" type="submit">Create setup link</button>
+    </form>
+</section>
+
+<% if (invites.length) { %>
+<section class="panel">
+    <div class="panel-head"><div><h2>Waiting for setup</h2><p>Links that haven’t been used yet. Cancel one if it was sent to the wrong person.</p></div></div>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Role</th><th>Type</th><th>Expires</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+        <% invites.forEach(i => { %>
+            <tr>
+                <td><strong><%= i.first_name %> <%= i.last_name %></strong><span class="subtext"><%= i.email %></span></td>
+                <td><span class="badge"><%= i.role_name %></span></td>
+                <td><%= i.staff_id ? 'Access reset' : 'New account' %></td>
+                <td><%= new Date(i.expires_at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" }) %> MT</td>
+                <td><form method="post" action="/admin/staff/invites/<%= i.invite_id %>/revoke"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="text-button danger" type="submit">Cancel link</button></form></td>
+            </tr>
+        <% }) %>
+        </tbody>
+    </table></div>
+</section>
+<% } %>
+
+<section class="panel">
+    <div class="panel-head"><div><h2>Everyone with an account</h2><p>Deactivating someone signs them out right away. Nothing they entered is deleted.</p></div></div>
+    <div class="table-wrap"><table>
+        <thead><tr><th>Name</th><th>Role</th><th>Sign-in</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+        <% staffList.forEach(s => { const self = Number(s.staff_id) === Number(staff.staff_id); %>
+            <tr>
+                <td><strong><%= s.first_name %> <%= s.last_name %></strong><% if (self) { %> <span class="badge">You</span><% } %><span class="subtext"><%= s.email %></span></td>
+                <td>
+                    <% if (self) { %><span class="badge"><%= s.role_name %></span>
+                    <% } else { %>
+                    <form method="post" action="/admin/staff/<%= s.staff_id %>/role" class="staff-role">
+                        <input type="hidden" name="_csrf" value="<%= csrf %>">
+                        <label class="visually-hidden" for="role-<%= s.staff_id %>">Role for <%= s.first_name %> <%= s.last_name %></label>
+                        <select id="role-<%= s.staff_id %>" name="role"><% roles.forEach(r => { %><option value="<%= r.role_name %>" <%= s.role_name === r.role_name ? 'selected' : '' %>><%= r.role_name %></option><% }) %></select>
+                        <button class="button outline small-button" type="submit">Save</button>
+                    </form>
+                    <% } %>
+                </td>
+                <td><%= s.mfa_enabled ? 'Authenticator set up' : 'Not set up yet' %></td>
+                <td><span class="badge <%= s.is_active ? '' : 'off' %>"><%= s.is_active ? 'Active' : 'Deactivated' %></span></td>
+                <td class="staff-actions">
+                    <% if (s.is_active) { %>
+                    <form method="post" action="/admin/staff/<%= s.staff_id %>/reset"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="text-button" type="submit"><%= s.mfa_enabled ? 'Reset access' : 'Send setup link' %></button></form>
+                    <% } %>
+                    <% if (!self) { %>
+                    <form method="post" action="/admin/staff/<%= s.staff_id %>/active"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="active" value="<%= s.is_active ? 'false' : 'true' %>"><button class="text-button <%= s.is_active ? 'danger' : '' %>" type="submit"><%= s.is_active ? 'Deactivate' : 'Reactivate' %></button></form>
+                    <% } %>
+                </td>
+            </tr>
+        <% }) %>
+        </tbody>
+    </table></div>
+</section>
+<%- include('partials/foot') %>

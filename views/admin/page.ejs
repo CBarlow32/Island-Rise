@@ -6,21 +6,32 @@
        if (!groups.has(group)) groups.set(group, []);
        groups.get(group).push(field);
    } %>
-<a class="back" href="/admin/site#<%= item.kind %>">← Site management</a>
+<% if (item.isMedia) { %><a class="back" href="/admin/stories#<%= item.kind %>">← Stories &amp; consent</a><% } else { %><a class="back" href="/admin/site#<%= item.kind %>">← Site management</a><% } %>
+<% const linkedEntry = item.kind === 'stories' ? editing.entry_id : item.kind === 'photos' && editing.placement?.startsWith('entry:') ? editing.placement.slice(6) : null; %>
+<% if (linkedEntry) { %><a class="back" href="/admin/entries<%= writable ? '/' + linkedEntry + '/edit' : '?entry=' + linkedEntry %>">← Field entry #<%= linkedEntry %></a><% } %>
 <section class="page-heading"><div><h1><%= item.title %></h1><p><%= item.note || item.path %></p></div>
-    <a class="button outline" href="<%= item.path %>" target="_blank" rel="noopener">View public page ↗</a>
+    <% if (!item.isMedia || (item.published && !item.withdrawnAt && !publishedProblem && item.path !== '/our-work')) { %><a class="button outline" href="<%= item.path %>" target="_blank" rel="noopener">View public page ↗</a><% } %>
 </section>
 <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
 <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
 <% if (item.isMedia) { %>
 <section class="panel">
-    <% if (item.imagePath) { %><a href="<%= item.imagePath %>" target="_blank" rel="noopener"><img class="media-image" src="<%= item.imagePath %>" alt="<%= item.original.alt_text %>"></a><% } %>
+    <h2>Publication status</h2>
+    <p><%= item.withdrawnAt ? 'Item withdrawn' : !item.published ? 'Private draft' : 'Published' %></p>
+    <% if (publishedProblem) { %><p class="notice">Publication checks need attention. <%= publishedProblem %></p><% } %>
+    <% if (item.imagePath) { %><a href="<%= item.imagePath %>" target="_blank" rel="noopener"><img class="media-image" src="<%= item.imagePath %>" alt="<%= item.original.alt_text %>"></a><% } else if (item.kind === 'photos') { %><p>Preview unavailable · <%= item.storageKey %></p><% } %>
     <% if (item.withdrawnAt) { %><p class="notice">This item was withdrawn on <%= date(item.withdrawnAt) %>. Restore it when its current consent is active, or publish a reviewed draft with updated consent.</p><% } %>
-    <div class="actions"><a class="button outline" href="/admin/stories">Stories & consent</a>
-    <% if (writable) { %><a class="button outline" href="/admin/consents/new" target="_blank" rel="noopener">Record consent ↗</a>
+    <div class="actions">
+    <% if (writable && (item.published || item.withdrawnAt)) { %>
         <% if (item.withdrawnAt) { %><form method="post" action="<%= base %>/reinstate"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Restore item</button></form>
         <% } else { %><form method="post" action="<%= base %>/withdraw"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline">Withdraw this item</button></form><% } %>
     <% } %></div>
+    <% if (latestDraft) { const versionUrl = base + '/versions/' + latestDraft.page_version_id; %>
+        <h3>Saved draft · version <%= latestDraft.version_number %></h3>
+        <% if (draftProblem) { %><p class="notice"><%= draftProblem %> Update the draft below and save your changes.</p><% } %>
+        <div class="actions"><a class="button outline" href="<%= versionUrl %>/preview">Preview saved draft</a>
+        <% if (writable && !draftProblem) { %><form method="post" action="<%= versionUrl %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Publish saved draft</button></form><% } %></div>
+    <% } %>
 </section>
 <% } %>
 <% if (writable) { %>
@@ -60,7 +71,7 @@
         <% } else { %><p><%= version.content_json.headline || version.content_json.name || version.content_json.title || version.content_json.heading || version.content_json.caption || version.content_json.alt_text %></p><% } %>
         <div class="actions"><a class="button outline" href="<%= versionUrl %>/preview" target="_blank" rel="noopener">Preview version ↗</a>
             <% if (writable) { %>
-            <% if (version.status === 'draft' && !item.publishBlock) { %><form method="post" action="<%= versionUrl %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Publish this version</button></form><% } %>
+            <% if (version.status === 'draft' && !item.publishBlock && (!item.isMedia || version !== latestDraft)) { %><form method="post" action="<%= versionUrl %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Publish this version</button></form><% } %>
             <form method="post" action="<%= versionUrl %>/restore"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button outline">Restore as draft</button></form>
             <% } %>
         </div>
@@ -68,5 +79,5 @@
     </details>
     <% } %>
 </section>
-<% if (item.isMedia) { %><script src="/admin/media-editor.js" defer></script><% } %>
+<% if (item.isMedia && writable) { %><%- include('partials/consent-dialog') %><% } %>
 <%- include('partials/foot') %>

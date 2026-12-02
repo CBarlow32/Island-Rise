@@ -1,6 +1,6 @@
 <%- include('partials/head') %>
 <a class="back" href="/admin/stories">← Stories & consent</a>
-<section class="page-heading"><div><h1><%= title %></h1><p>Save a private draft, then preview and publish it from the editor.</p></div><a class="button outline" href="/admin/consents/new" target="_blank" rel="noopener">Record consent ↗</a></section>
+<section class="page-heading"><div><h1><%= title %></h1><p>Save a private draft, then preview and publish it from the editor.</p></div></section>
 <section class="panel narrow">
     <% if (error) { %><p class="notice error" role="alert"><%= error %><%= kind === 'photos' ? ' Choose the photo file again before saving.' : '' %></p><% } %>
     <form class="form-stack" method="post" action="/admin/<%= kind %>/new" <%- kind === 'photos' ? 'enctype="multipart/form-data"' : '' %>>
@@ -10,5 +10,5 @@
         <button class="button" type="submit">Save draft</button>
     </form>
 </section>
-<script src="/admin/media-editor.js" defer></script>
+<%- include('partials/consent-dialog') %>
 <%- include('partials/foot') %>

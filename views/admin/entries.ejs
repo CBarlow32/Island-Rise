@@ -9,13 +9,15 @@ const resultFor = name => results.find(r => r.pillar_name === name);
 <section class="page-heading"><div><p class="eyebrow">FIELD APP</p><h1>Field entries</h1><p>Entries synced from the field app wait here. Only approved entries count in the public website's results.</p></div></section>
 
 <% if (typeof entryId !== 'undefined' && entryId) { %><div class="notice" role="status">Showing entry #<%= entryId %> only<%= entries.length ? '' : ' (not found)' %>. <a href="/admin/entries?status=<%= status %>">Show all <%= TAB_LABELS[status].toLowerCase() %></a></div><% } %>
-<% if (flash) { %><div class="notice" role="status"><strong>Entry #<%= flash.entryId %> <%= flash.to %>.</strong> <%= flash.to === 'approved' ? 'It now counts in the public results.' : 'It does not count in the public results.' %></div><% } %>
+<% if (flash?.message) { %><div class="notice" role="status">Entry #<%= flash.entryId %> · <%= flash.message %></div><% } else if (flash) { %><div class="notice" role="status"><strong>Entry #<%= flash.entryId %> <%= flash.to %>.</strong> <%= flash.to === 'approved' ? 'It now counts in the public results.' : 'It does not count in the public results.' %></div><% } %>
 
 <section class="panel">
-  <nav class="actions" aria-label="Review status">
-    <% Object.keys(TAB_LABELS).forEach(s => { %><a class="button <%= s === status ? '' : 'outline' %> small-button" href="/admin/entries?status=<%= s %><%= pillarId ? '&pillar=' + pillarId : '' %>" <%= s === status ? 'aria-current=page' : '' %>><%= TAB_LABELS[s] %> (<%= tally[s] %>)</a><% }) %>
+  <nav class="content-nav" aria-label="Review status">
+    <% Object.keys(TAB_LABELS).forEach(s => { %>
+    <a href="/admin/entries?status=<%= s %><%= pillarId ? '&pillar=' + pillarId : '' %>" <%= s === status ? 'aria-current=page' : '' %>><%= TAB_LABELS[s] %> <span><%= tally[s] %></span></a>
+    <% }) %>
   </nav>
-  <form method="get" action="/admin/entries" class="filters" style="margin-top:16px"><input type="hidden" name="status" value="<%= status %>">
+  <form method="get" action="/admin/entries" class="filters"><input type="hidden" name="status" value="<%= status %>">
     <label>Pillar<select name="pillar"><option value="">All pillars</option><% pillars.forEach(p => { %><option value="<%= p.pillar_id %>" <%= pillarId === p.pillar_id ? 'selected' : '' %>><%= p.pillar_name %></option><% }) %></select></label>
     <button class="button outline" type="submit">Apply filter</button><a href="/admin/entries?status=<%= status %>">Clear</a>
   </form>
@@ -48,12 +50,13 @@ const resultFor = name => results.find(r => r.pillar_name === name);
 
       <% if (canReview) { %>
       <div class="actions review-actions">
+        <a class="button outline small-button" href="/admin/entries/<%= e.entry_id %>/edit">Edit entry</a>
         <% if (status !== 'approved') { %>
-        <form method="post" action="/admin/entries/<%= e.entry_id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="expected_status" value="<%= status %>"><input type="hidden" name="decision" value="approve"><button class="button small-button" type="submit"><%= status === 'rejected' ? 'Approve instead' : 'Approve' %></button></form>
+        <form method="post" action="/admin/entries/<%= e.entry_id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="expected_status" value="<%= status %>"><input type="hidden" name="expected_version" value="<%= e.version %>"><input type="hidden" name="decision" value="approve"><button class="button small-button" type="submit"><%= status === 'rejected' ? 'Approve instead' : 'Approve' %></button></form>
         <% } %>
         <% if (status !== 'rejected') { %>
         <details><summary class="danger"><%= status === 'approved' ? 'Withdraw approval' : 'Reject' %></summary>
-          <form method="post" class="form-stack" action="/admin/entries/<%= e.entry_id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="expected_status" value="<%= status %>"><input type="hidden" name="decision" value="reject">
+          <form method="post" class="form-stack" action="/admin/entries/<%= e.entry_id %>/review"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="expected_status" value="<%= status %>"><input type="hidden" name="expected_version" value="<%= e.version %>"><input type="hidden" name="decision" value="reject">
             <label>Reason (saved with the entry and in the audit log)<textarea name="review_comment" rows="2" maxlength="500" required></textarea></label>
             <button class="button outline small-button" type="submit">Reject entry</button>
           </form>
