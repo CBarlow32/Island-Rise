@@ -1,4 +1,4 @@
-# Amazon SES setup for SRCA inquiry emails
+# Amazon SES setup for SRCA emails (inquiries and donor update newsletters)
 
 The application can send inquiry acknowledgments and staff notifications through an SMTP service. Email delivery is disabled by default; inquiries and their notification jobs are saved while it is off. No AWS resources have been created by this project.
 
@@ -26,3 +26,7 @@ The application can send inquiry acknowledgments and staff notifications through
 7. Set up monitoring for bounces, complaints, delivery problems and SES sending limits. The current application records whether the SMTP service accepted a message; it does not yet ingest bounce or complaint notifications or confirm inbox delivery. Do not promise production deliverability based solely on a `sent` status.
 
 The worker retries temporary failures and records final failures for staff review. A failure after the provider accepts a message can result in a duplicate on retry. Staff notifications include an inquiry number and, if configured, a link to the HTTPS admin site; they do not include the submitter's message. An automated acknowledgment does not count as a human response. Configure `EMAIL_REPLY_TO` to a monitored inbox if recipients should be able to reply to the acknowledgment; inbound replies are not automatically logged in the CRM.
+
+## Donor update newsletters
+
+The full, step-by-step AWS checklist for email (including newsletters, DNS records, production access, environment variables, testing and a sign-off checklist) is in [AWS_EMAIL_SETUP.md](AWS_EMAIL_SETUP.md). Follow that guide; it supersedes the steps above where they differ.

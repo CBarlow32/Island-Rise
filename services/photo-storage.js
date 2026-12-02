@@ -82,9 +82,85 @@ async function savePhoto(photoUuid, buffer) {
     };
 }
 
+// Compare an uploaded photo against an existing stored photo.
+async function photoMatches(photoUuid, buffer) {
+    const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (
+        typeof photoUuid !== "string" ||
+        !uuidPattern.test(photoUuid) ||
+        !Buffer.isBuffer(buffer)
+    ) {
+        return false;
+    }
+
+    const filePath = path.join(
+        STORAGE_ROOT,
+        `${photoUuid.toLowerCase()}.webp`
+    );
+
+    try {
+        const existing = await fs.readFile(filePath);
+
+        return existing.equals(buffer);
+    } catch (error) {
+        if (error.code === "ENOENT") {
+            return false;
+        }
+
+        throw error;
+    }
+}
+
+// Store conflicting photos separately from original photos.
+async function saveConflictPhoto(buffer) {
+
+    validatePhotoBuffer(buffer);
+
+    const { createHash } = require("crypto");
+
+    const hash = createHash("sha256")
+        .update(buffer)
+        .digest("hex");
+
+    const directory = path.join(
+        path.dirname(STORAGE_ROOT),
+        "conflict-photos"
+    );
+
+    await fs.mkdir(directory, { recursive: true });
+
+    const filename = `${hash}.webp`;
+    const filePath = path.join(directory, filename);
+
+    try {
+        await fs.writeFile(filePath, buffer, {
+            flag: "wx"
+        });
+    } catch (error) {
+        if (error.code !== "EEXIST") {
+            throw error;
+        }
+
+        const existing = await fs.readFile(filePath);
+
+        if (!existing.equals(buffer)) {
+            throw new Error("Conflict photo storage mismatch.");
+        }
+    }
+
+    return {
+        storage_key: `conflict-photos/${filename}`,
+        size_bytes: buffer.length
+    };
+}
+
 module.exports = {
     savePhoto,
     validatePhotoBuffer,
+    photoMatches,
+    saveConflictPhoto,
     preparePhoto,
     readPhoto,
     removePhoto,

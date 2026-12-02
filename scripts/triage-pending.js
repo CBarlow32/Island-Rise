@@ -6,27 +6,21 @@
 // Skips inquiries already marked as spam. Safe to run any time, as often as you like.
 require("dotenv").config();
 const db = require("../db");
-const { triageAndSave, MODEL } = require("../services/ai-triage");
+const { triagePending, pendingInquiryIds, MODEL } = require("../services/ai-triage");
 
+// The app also does this automatically a few seconds after it starts
+// (services/ai-triage.js, triagePendingInBackground). This command is for
+// running it by hand, for example right after loading data.
 async function main() {
     if (!process.env.ANTHROPIC_API_KEY) {
         console.error("ANTHROPIC_API_KEY is not set in .env, so there is nothing to do.");
         process.exitCode = 1;
         return;
     }
-    const pending = await db("srca.inquiry as i")
-        .leftJoin("srca.ai_triage as t", "t.inquiry_id", "i.inquiry_id")
-        .whereNull("t.triage_id")
-        .where("i.is_spam", false)
-        .orderBy("i.submitted_at")
-        .pluck("i.inquiry_id");
-
-    console.log(`${pending.length} inquiries waiting for triage (model: ${MODEL}).`);
-    let saved = 0;
-    for (const id of pending) {
-        if (await triageAndSave(id)) saved += 1;
-    }
-    console.log(`Done: ${saved} triaged, ${pending.length - saved} failed (they will be retried next run).`);
+    console.log(`${(await pendingInquiryIds()).length} inquiries waiting for triage (model: ${MODEL}).`);
+    const { pending, saved, stopped } = await triagePending();
+    if (stopped) console.error(`Stopped after several failures in a row: check ANTHROPIC_API_KEY and the AI service. ${saved} of ${pending} triaged; run again later.`);
+    else console.log(`Done: ${saved} triaged, ${pending - saved} failed (they will be retried next run).`);
 }
 
 main()

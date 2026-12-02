@@ -1,0 +1,49 @@
+<%
+// OKR Key Result 2 panel. Data from services/okr.js (inquiryKr).
+const k = kr2.kr;
+const n = v => Number(v).toLocaleString('en-US');
+const pct = v => (v > 0 ? '+' : '') + Math.round(v * 100) + '%';
+const scaleMax = Math.max(1, k ? k.target : 0, ...kr2.months.map(m => m.partners));
+const h = v => Math.round((v / scaleMax) * 100);
+%>
+<section class="panel okr" id="okr-kr2" aria-labelledby="okr-kr2-title">
+  <div class="panel-head"><div><p class="eyebrow">OKR · KEY RESULT 2</p><h2 id="okr-kr2-title">Donor &amp; partner inquiries</h2>
+    <p>Goal: <strong>25% more</strong> inquiries from donors, funders, universities and businesses within 6 months of launch. Spam isn’t counted.</p></div></div>
+  <% if (!k) { %>
+    <div class="empty">No donor or partner inquiries yet. The first month with one becomes the baseline.</div>
+  <% } else { %>
+    <div class="okr-tiles">
+      <div><span>Baseline · <%= k.baselineLabel %></span><strong><%= n(k.baseCount) %></strong></div>
+      <div><span>Target by <%= k.deadlineLabel %></span><strong><%= n(k.target) %></strong><small>Baseline + 25%</small></div>
+      <div><span>Latest full month · <%= k.latestLabel %></span><strong><%= k.comparable ? n(k.latestCount) : '—' %></strong><small><%= k.comparable && k.change !== null ? pct(k.change) + ' vs baseline' : 'First comparison after ' + k.baselineLabel + ' ends' %></small></div>
+      <div><span>Status</span><strong class="okr-status"><%= !k.comparable ? 'Baseline set' : k.met ? '✓ Target met' : (k.pastDeadline ? 'Missed' : 'Not yet') %></strong><small><%= !k.comparable ? 'Measuring from ' + k.baselineLabel : (k.met ? 'Keep it up' : n(Math.max(0, k.target - k.latestCount)) + ' more a month needed') %></small></div>
+    </div>
+
+    <figure class="okr-chart" aria-label="Donor and partner inquiries per month, last <%= kr2.months.length %> months, with the target line">
+      <div class="okr-plot">
+        <div class="okr-target" style="bottom: <%= h(k.target) %>%"><span>Target <%= n(k.target) %></span></div>
+        <% kr2.months.forEach(m => { const label = m.key === k.baseline ? 'baseline' : (m.key === k.latest ? 'latest' : ''); %>
+        <div class="okr-col" tabindex="0" title="<%= m.label %><%= m.partial ? ' (so far)' : '' %>: <%= n(m.partners) %> donor &amp; partner inquiries">
+          <div class="okr-bar<%= m.partial ? ' partial' : '' %>" style="height: <%= h(m.partners) %>%"><% if (label) { %><span class="okr-val"><%= n(m.partners) %></span><% } %></div>
+          <span class="okr-tip"><%= m.label %><%= m.partial ? ' (so far)' : '' %>: <strong><%= n(m.partners) %></strong></span>
+        </div>
+        <% }) %>
+      </div>
+      <div class="okr-axis"><% kr2.months.forEach(m => { %><span><%= m.label.split(' ')[0] %><%= m.partial ? '*' : '' %></span><% }) %></div>
+      <figcaption class="small">Donor &amp; partner inquiries per month. *This month so far (lighter bar). Hover a bar for its number.</figcaption>
+    </figure>
+  <% } %>
+
+  <details class="okr-sources">
+    <summary>Where all inquiries came from (by page)</summary>
+    <p class="small">Every non-spam inquiry, by the page the person was on when they filled in the form.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Page</th><% kr2.months.forEach(m => { %><th><%= m.label %><%= m.partial ? '*' : '' %></th><% }) %><th>All time</th></tr></thead>
+      <tbody>
+        <% kr2.sources.forEach(s => { %><tr><td><code><%= s.page %></code></td><% kr2.months.forEach(m => { %><td><%= s.byMonth[m.key] ? n(s.byMonth[m.key]) : '·' %></td><% }) %><td><strong><%= n(s.total) %></strong></td></tr><% }) %>
+        <tr class="okr-kr-row"><td><strong>Donor &amp; partner (KR2)</strong></td><% kr2.months.forEach(m => { %><td><strong><%= n(m.partners) %></strong></td><% }) %><td></td></tr>
+      </tbody>
+    </table></div>
+    <% if (!kr2.sources.length) { %><div class="empty">No inquiries yet.</div><% } %>
+  </details>
+</section>

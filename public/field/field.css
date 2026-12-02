@@ -279,3 +279,40 @@ input[readonly] {
     color: #234c3d;
     font-size: 14px;
 }
+
+.entry-status.conflict {
+    color: #92400e;
+    background-color: #fef3c7;
+    font-weight: 600;
+    padding: 8px 12px;
+    border-radius: 6px;
+}
+
+.conflict-field {
+    padding: 12px;
+    margin: 8px 0;
+    border-bottom: 1px solid #ddd;
+    overflow-wrap: anywhere;
+}
+
+.conflict-field h3 {
+    margin: 0 0 8px;
+}
+
+.conflict-field p {
+    margin: 4px 0;
+    white-space: pre-wrap;
+}
+
+.conflict-difference {
+    background-color: #fef3c7;
+    border-left: 4px solid #d97706;
+    border-radius: 4px;
+}
+
+.conflict-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 16px 0;
+}

@@ -94,6 +94,18 @@
             </div>
             <div class="grow">
                 <h2 data-copy-field="reports_and_documents"><%= pageCopy.reports_and_documents %></h2>
+                <%# Impact reports are generated from approved field data (services/impact-report.js) %>
+                <% if (typeof reportYears !== "undefined" && reportYears.length) { %>
+                <div class="impact-report-box">
+                    <p class="impact-report-title">Annual impact report</p>
+                    <p class="muted small">Built automatically from field reports approved by our staff, so it always matches this site.</p>
+                    <ul class="impact-report-links">
+                        <% reportYears.forEach((y) => { %>
+                        <li><a href="/impact-report/<%= y %>.pdf" download="SRCA-Impact-Report-<%= y %>.pdf"><strong><%= y %> impact report</strong> <span class="muted small">(PDF)</span></a></li>
+                        <% }) %>
+                    </ul>
+                </div>
+                <% } %>
                 <% if (documents.length) { %>
                 <div class="table-wrap">
                     <table>
