@@ -418,6 +418,8 @@ for (let i = 0; i < photoDetailsList.length; i++) {
         note: formData.get("note") || null,
 
         recorded_at: new Date().toISOString(),
+        // OKR KR1: when the worker started filling in this form (see below)
+        form_started_at: entryFormStartedAt,
         version: 1,
 
         photos: [],
@@ -478,6 +480,7 @@ for (let i = 0; i < photoDetailsList.length; i++) {
     await saveOfflineEntry(entry);
 
         form.reset();
+        entryFormStartedAt = null; // the next visit starts its own clock
         document.getElementById("photo-details").replaceChildren();
         document.getElementById("consent-people").replaceChildren();
         document.getElementById("remove-photos").hidden = true;
@@ -505,12 +508,22 @@ for (let i = 0; i < photoDetailsList.length; i++) {
     }
 }
 
+// OKR KR1 (time to record a visit): the clock starts the first time the
+// worker types or picks something in the form, not when the page opens, so a
+// form left sitting open doesn't count. It is saved with the entry.
+let entryFormStartedAt = null;
+function startEntryClock() {
+    if (!entryFormStartedAt) entryFormStartedAt = new Date().toISOString();
+}
+
 // Connect the form to IndexedDB
 document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("entry-form");
 
     if (form) {
         form.addEventListener("submit", handleEntrySubmit);
+        form.addEventListener("input", startEntryClock);
+        form.addEventListener("change", startEntryClock);
     }
 });
 
