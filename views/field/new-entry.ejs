@@ -32,21 +32,30 @@
 
                 <optgroup label="Projects">
                     <% projects.forEach(project => { %>
-                        <option
-                            value="project-<%= project.project_id %>"
-                            data-pillar="<%= project.pillar_name %>">
-                            <%= project.project_name %>
-                        </option>
+                    <option
+                        value="project-<%= project.project_id %>"
+                        data-pillar="<%= project.pillar_name %>"
+                        data-program="<%= project.program_name %>"
+                        data-people-label="<%= project.people_label || '' %>"
+                        data-unit-label="<%= project.unit_label || '' %>"
+                        data-latitude="<%= project.latitude ?? '' %>"
+                        data-longitude="<%= project.longitude ?? '' %>"
+                    >
+                        <%= project.project_name %>
+                    </option>
                     <% }); %>
                 </optgroup>
 
                 <optgroup label="Businesses">
                     <% businesses.forEach(business => { %>
-                        <option
-                            value="business-<%= business.business_id %>"
-                            data-pillar="<%= business.pillar_name %>">
-                            <%= business.business_name %>
-                        </option>
+                    <option
+                        value="business-<%= business.business_id %>"
+                        data-pillar="<%= business.pillar_name %>"
+                        data-latitude="<%= business.latitude ?? '' %>"
+                        data-longitude="<%= business.longitude ?? '' %>"
+                    >
+                        <%= business.business_name %>
+                    </option>
                     <% }); %>
                 </optgroup>
             </select>
@@ -70,6 +79,16 @@
             <label for="people-served">People Served</label>
             <input type="number" id="people-served"
                    name="people_served" min="0">
+            <label for="units-completed" hidden>Units Completed</label>
+            <input
+                type="number"
+                id="units-completed"
+                name="units_completed"
+                min="0"
+                step="1"
+                hidden
+                disabled
+            >
 
             <label for="employees">Employees</label>
             <input type="number" id="employees"
@@ -85,14 +104,26 @@
 
             <label>GPS Location</label>
 
-            <button type="button" id="gps-button" class="btn secondary">
+            <button type="button" id="gps-button" class="btn primary">
                 Capture Location
+            </button>
+            <button
+                type="button"
+                id="fallback-location-button"
+                class="btn secondary"
+            >
+                Use Project or Business Location
             </button>
 
             <p id="gps-status">Location not captured</p>
 
             <input type="hidden" id="latitude" name="latitude">
             <input type="hidden" id="longitude" name="longitude">
+            <input
+                type="hidden"
+                id="location-source"
+                name="location_source"
+            >
 
            <label for="photos">Photos</label>
             <input type="file" id="photos" name="photos"

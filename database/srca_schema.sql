@@ -274,6 +274,8 @@ CREATE TABLE field_entry (
     entry_date        DATE        NOT NULL,
     latitude          NUMERIC(9,6) NOT NULL,
     longitude         NUMERIC(9,6) NOT NULL,
+    location_source   VARCHAR(20)
+                  CHECK (location_source IN ('gps', 'project_fallback')),
     people_served     INT          CHECK (people_served >= 0),
     units_completed   INT          CHECK (units_completed >= 0),   -- meaning set by the project's program
     employees         INT          CHECK (employees >= 0),
