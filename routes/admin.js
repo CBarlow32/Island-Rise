@@ -18,6 +18,7 @@ const multer = require("multer");
 const donorUpdates = require("../services/donor-update");
 const okr = require("../services/okr");
 const newsletter = require("../services/newsletter");
+const { createStaffRouter, createSetupRouter } = require("./staff");
 
 function createAdminRouter(options = {}) {
 const db = options.db || require("../db");
@@ -133,6 +134,8 @@ router.post("/login", loginLimit, wrap(async (req, res) => {
 });
     });
 }));
+// Account setup links work before sign-in (routes/staff.js).
+router.use("/setup", createSetupRouter({ db }));
 router.use(requireStaff(db, ["admin", "editor", "viewer"]));
 
 router.use((req, res, next) => {
@@ -142,6 +145,7 @@ router.use((req, res, next) => {
 });
 const writable = (req, res, next) => ["admin", "editor"].includes(req.staff.role_name) ? next() : res.status(403).send("You do not have permission to make changes.");
 const adminOnly = (req, res, next) => req.staff.role_name === "admin" ? next() : res.status(403).send("Administrator access required.");
+router.use("/staff", adminOnly, createStaffRouter({ db }));
 router.use("/university", require("./university-review")({ db, writable, audit }));
 router.post("/logout", (req, res) => req.session.destroy(() => { res.clearCookie("srca.staff.sid"); res.redirect(303, "/admin/login"); }));
 

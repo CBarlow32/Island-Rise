@@ -141,3 +141,12 @@ input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--green) }
 .okr-target{position:absolute;left:0;right:0;border-top:2px dashed #8a969b;pointer-events:none}.okr-target span{position:absolute;right:0;top:-20px;font-size:11px;color:#5b6670;background:#fff;padding:0 4px}
 .okr-axis{display:flex;gap:2px;padding:6px 4px 0}.okr-axis span{flex:1;text-align:center;font-size:11px;color:#6b7680}.okr-sources summary{cursor:pointer;font-weight:600;color:var(--navy);margin-top:10px}.okr-kr-row td{border-top:2px solid var(--line)}
 @media(max-width:1000px){.okr-tiles{grid-template-columns:repeat(2,1fr)}}
+
+/* Staff accounts + account setup */
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.staff-role{display:flex;gap:6px;align-items:center}.staff-role select{width:auto;padding:6px 8px}
+.staff-actions{white-space:nowrap}.staff-actions form{display:inline-block;margin-right:14px}.staff-actions .text-button{color:#286945;font-weight:600;font-size:12px}.staff-actions .text-button.danger{color:#a23830}
+.badge.off{background:#f1f1ee;color:#6b7076}
+.setup-link{font-family:ui-monospace,Menlo,monospace;font-size:12px;margin-bottom:10px}
+.setup-card{width:min(100%,520px)}.setup-card .setup-step{font-size:1.05rem;margin:12px 0 0}.setup-card .small{margin:0}
+.setup-key{font:600 1.05rem/1.4 ui-monospace,Menlo,monospace;letter-spacing:.06em;color:var(--navy);background:#f3f6f2;border:1px dashed #b9cbbd;border-radius:8px;padding:12px;text-align:center;overflow-wrap:anywhere;margin:0}

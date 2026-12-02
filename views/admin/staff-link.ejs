@@ -1,0 +1,18 @@
+<%- include('partials/head') %>
+<a class="back" href="/admin/staff">← Staff accounts</a>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow"><%= reset ? 'ACCESS RESET' : 'INVITATION READY' %></p>
+        <h1>Send this link to <%= person.first_name %></h1>
+        <p><%= reset ? 'They’ll choose a new password and connect their authenticator app again. Their current sign-in keeps working until they finish.' : 'They’ll choose a password and connect an authenticator app, then they can sign in.' %></p>
+    </div>
+</section>
+<section class="panel narrow">
+    <label>Setup link for <%= person.email %>
+        <input id="setup-link" class="setup-link" value="<%= link %>" readonly>
+    </label>
+    <p class="small">Works once and expires <%= new Date(expiresAt).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" }) %> MT. This page is the only time it’s shown — if you lose it, create a new one.</p>
+    <p class="notice">Send it straight to <%= person.email %> (email or text). Anyone with the link can set up this account, so don’t post it in a group chat.</p>
+    <div class="actions"><a class="button" href="mailto:<%= person.email %>?subject=<%= encodeURIComponent('Your SRCA staff portal account') %>&body=<%= encodeURIComponent('Hi ' + person.first_name + ',\n\nUse this link to set up your SRCA staff portal sign-in. You will need an authenticator app (like Google Authenticator or Microsoft Authenticator) on your phone.\n\n' + link + '\n\nThe link works once and expires in 72 hours.') %>">Open in email</a><a class="button outline" href="/admin/staff">Done</a></div>
+</section>
+<%- include('partials/foot') %>
