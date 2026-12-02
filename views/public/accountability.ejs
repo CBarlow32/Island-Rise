@@ -5,16 +5,16 @@
     <section class="hero">
         <div class="container split">
             <div class="grow">
-                <p class="eyebrow">Accountability</p>
-                <h1><%= pageCopy.headline %></h1>
-                <p class="lead"><%= pageCopy.intro %></p>
+                <p class="eyebrow" data-copy-field="accountability"><%= pageCopy.accountability %></p>
+                <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+                <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
-                <div><dt>Registration</dt><dd>CT 134 of 2026</dd></div>
-                <div><dt>Under</dt><dd>Charitable Trust Act</dd></div>
-                <div><dt>Status</dt><dd>Non-profit</dd></div>
-                <div><dt>Accounting</dt><dd>Cash-based</dd></div>
-                <div><dt>Reporting</dt><dd>Monthly</dd></div>
+                <div><dt>Registration</dt><dd data-copy-field="ct_134_of_2026"><%= pageCopy.ct_134_of_2026 %></dd></div>
+                <div><dt>Under</dt><dd data-copy-field="charitable_trust_act"><%= pageCopy.charitable_trust_act %></dd></div>
+                <div><dt>Status</dt><dd data-copy-field="non_profit"><%= pageCopy.non_profit %></dd></div>
+                <div><dt>Accounting</dt><dd data-copy-field="cash_based"><%= pageCopy.cash_based %></dd></div>
+                <div><dt>Reporting</dt><dd data-copy-field="monthly"><%= pageCopy.monthly %></dd></div>
             </dl>
         </div>
     </section>
@@ -22,16 +22,16 @@
     <%- include("partials/managed-content") %>
     <section class="section tint">
         <div class="container">
-            <h2>How a dollar moves</h2>
-            <p class="muted" style="margin-bottom: 40px">Four checkpoints between your gift and a family.</p>
+            <h2 data-copy-field="how_a_dollar_moves"><%= pageCopy.how_a_dollar_moves %></h2>
+            <p class="muted" style="margin-bottom: 40px" data-copy-field="four_checkpoints_between_your_gift"><%= pageCopy.four_checkpoints_between_your_gift %></p>
             <div class="flow">
-                <div class="flow-box"><p class="step-label">Funding</p><h3>Donors</h3><p>Mainly the Lindley Family, plus other donors and potential Church grants.</p></div>
+                <div class="flow-box"><p class="step-label" data-copy-field="funding"><%= pageCopy.funding %></p><h3 data-copy-field="donors"><%= pageCopy.donors %></h3><p data-copy-field="mainly_the_lindley_family_plus"><%= pageCopy.mainly_the_lindley_family_plus %></p></div>
                 <div class="flow-arrow" aria-hidden="true">→</div>
-                <div class="flow-box"><p class="step-label">Need</p><h3>Identified locally</h3><p>Church leaders, Relief Society sisters, and ministering assignments.</p></div>
+                <div class="flow-box"><p class="step-label" data-copy-field="need"><%= pageCopy.need %></p><h3 data-copy-field="identified_locally"><%= pageCopy.identified_locally %></h3><p data-copy-field="church_leaders_relief_society_sisters"><%= pageCopy.church_leaders_relief_society_sisters %></p></div>
                 <div class="flow-arrow" aria-hidden="true">→</div>
-                <div class="flow-box"><p class="step-label">Approval</p><h3>Committee review</h3><p>Every expense reviewed and approved with donors and partners.</p></div>
+                <div class="flow-box"><p class="step-label" data-copy-field="approval"><%= pageCopy.approval %></p><h3 data-copy-field="committee_review"><%= pageCopy.committee_review %></h3><p data-copy-field="every_expense_reviewed_and_approved"><%= pageCopy.every_expense_reviewed_and_approved %></p></div>
                 <div class="flow-arrow" aria-hidden="true">→</div>
-                <div class="flow-box end"><p class="step-label">Delivery</p><h3>Families helped</h3><p>Tuition, water tanks and sinks, home repairs, emergency aid.</p></div>
+                <div class="flow-box end"><p class="step-label" data-copy-field="delivery"><%= pageCopy.delivery %></p><h3 data-copy-field="families_helped"><%= pageCopy.families_helped %></h3><p data-copy-field="tuition_water_tanks_and_sinks"><%= pageCopy.tuition_water_tanks_and_sinks %></p></div>
             </div>
         </div>
     </section>
@@ -39,7 +39,7 @@
     <section class="section">
         <div class="container split">
             <div class="side">
-                <h2>Funding sources</h2>
+                <h2 data-copy-field="funding_sources"><%= pageCopy.funding_sources %></h2>
                 <ul class="tag-list">
                     <li><span>The Lindley Family</span><span class="tag solid">Primary</span></li>
                     <li><span>Other donors</span><span class="tag">Supplementing</span></li>
@@ -48,7 +48,7 @@
                 </ul>
             </div>
             <div class="grow">
-                <h2>Reports and documents</h2>
+                <h2 data-copy-field="reports_and_documents"><%= pageCopy.reports_and_documents %></h2>
                 <% if (documents.length) { %>
                 <div class="table-wrap">
                     <table>
@@ -82,16 +82,16 @@
         <div class="container">
             <div class="split center">
                 <div class="grow">
-                    <h2>Our rules</h2>
+                    <h2 data-copy-field="our_rules"><%= pageCopy.our_rules %></h2>
                     <ol class="steps steps-stack">
-                        <li><h3>Need-based help only</h3><p>Uniforms, books and supplies go only to families in genuine need, especially those with no income.</p></li>
-                        <li><h3>Checked before published</h3><p>Field officers record each visit, and an entry counts toward our results only after a coordinator approves it.</p></li>
-                        <li><h3>Non-profit, always</h3><p>All resources go to humanitarian and educational support.</p></li>
+                        <li><h3 data-copy-field="need_based_help_only"><%= pageCopy.need_based_help_only %></h3><p data-copy-field="uniforms_books_and_supplies_go"><%= pageCopy.uniforms_books_and_supplies_go %></p></li>
+                        <li><h3 data-copy-field="checked_before_published"><%= pageCopy.checked_before_published %></h3><p data-copy-field="field_officers_record_each_visit"><%= pageCopy.field_officers_record_each_visit %></p></li>
+                        <li><h3 data-copy-field="non_profit_always"><%= pageCopy.non_profit_always %></h3><p data-copy-field="all_resources_go_to_humanitarian"><%= pageCopy.all_resources_go_to_humanitarian %></p></li>
                     </ol>
                 </div>
                 <figure class="side photo-fig">
                     <img src="/site/img/photos/field-officers.webp" alt="Two SRCA field officers smiling on a porch, one holding a phone" width="560" height="700" loading="lazy" decoding="async">
-                    <figcaption>SRCA field officers record what happens on every visit.</figcaption>
+                    <figcaption data-copy-field="srca_field_officers_record_what"><%= pageCopy.srca_field_officers_record_what %></figcaption>
                 </figure>
             </div>
         </div>
@@ -100,8 +100,8 @@
     <section class="section-sm">
         <div class="container section-head" style="margin-bottom: 0; align-items: center">
             <div>
-                <h2 style="font-size: 1.4rem; margin-bottom: 6px">Questions about our finances?</h2>
-                <p class="muted" style="margin: 0">solomonriseandcare@gmail.com · +677 715 0132 · +677 756 6868</p>
+                <h2 style="font-size: 1.4rem; margin-bottom: 6px" data-copy-field="questions_about_our_finances"><%= pageCopy.questions_about_our_finances %></h2>
+                <p class="muted" style="margin: 0" data-copy-field="solomonriseandcare_gmail_com_677_715"><%= pageCopy.solomonriseandcare_gmail_com_677_715 %></p>
             </div>
             <a class="btn btn-navy" href="mailto:solomonriseandcare@gmail.com">Email our office</a>
         </div>

@@ -10,6 +10,7 @@
 const express = require("express");
 const { triageInBackground } = require("../services/ai-triage");
 const { saveInquiry } = require("../services/inquiries");
+const { liveRecords } = require("../services/site-content");
 const pageContent = require("../services/page-content");
 const { rateLimit } = require("express-rate-limit");
 
@@ -34,49 +35,25 @@ function mediaUrl(storageKey) {
 }
 
 // ---------------------------------------------------------------------
-// Fixed page copy for each pillar (wording, photos, goals). Numbers come from the DB.
-// Keyed by srca.pillar.slug.
-// Goals (brief: "one page per pillar with goals, ...") are worded from SRCA's own
-// material: the project and program descriptions in the database, the Company
-// Profile, and the "job first, then a business" model. No targets are invented;
-// add numbers here only once SRCA sets them.
-// ---------------------------------------------------------------------
+// Pillar identity, imagery, and labels for the verified metrics.
 const PILLAR_COPY = {
     "education": {
         title: "Education",
-        summary: "School fees from nursery through Form 7, uniforms, books, and mentoring.",
         photo: "/site/img/photos/education.webp",
         photoAlt: "Students in green school uniforms gathered outside their school with visitors",
-        resultLabel: "children and youth reached through approved education reports",
-        goals: [
-            "Pay tuition from nursery to Form 7 so children in need can stay in school.",
-            "Provide uniforms, books, and supplies to families in genuine need, especially those with no income."
-        ]
+        resultLabel: "children and youth reached through approved education reports"
     },
     "basic-needs": {
         title: "Basic human needs",
-        summary: "Clean water at home, cyclone-ready shelter, and food for families with no other support.",
         photo: "/site/img/photos/water-tank.webp",
         photoAlt: "A new 5,000-litre water tank on a concrete block base, surrounded by banana trees",
-        resultLabel: "people reached through approved water and shelter reports",
-        goals: [
-            "Build WASH stations at members' homes: a water tank, toilet, shower, and washing sink.",
-            "Repair and reinforce homes against natural disasters for widows, the elderly, and single parents.",
-            "Give monthly food support to widows and single mothers.",
-            "Bring aid during emergencies and disasters, where local Church leaders identify urgent needs."
-        ]
+        resultLabel: "people reached through approved water and shelter reports"
     },
     "job-creation": {
         title: "Job creation",
-        summary: "Local businesses that hire first-time workers and grow toward running on their own.",
         photo: "/site/img/photos/local-crew.webp",
         photoAlt: "A local building crew in work shirts beside a newly built washroom and water tank",
-        resultLabel: "approved reports from SRCA businesses",
-        goals: [
-            "A job first, then a business: start businesses and hire locally, so people learn to hold a job before running their own.",
-            "Help each business cover its own costs, then grow toward local ownership.",
-            "Teach small business classes for members preparing to work in, and later run, small businesses."
-        ]
+        resultLabel: "approved reports from SRCA businesses"
     }
 };
 
@@ -187,9 +164,11 @@ async function resultsBySlug() {
             .select("p.slug", "p.pillar_id", "r.pillar_name", "r.approved_entries", "r.people_served", "r.as_of_date"),
         []
     );
+    const commentary = await safe(liveRecords(db, "results", rows.map(r => r.pillar_id)), new Map());
     const out = {};
     rows.forEach((r) => {
         out[r.slug] = {
+            commentary: commentary.get(r.pillar_id),
             pillar_id: r.pillar_id,
             pillar_name: r.pillar_name,
             approved_entries: Number(r.approved_entries) || 0,
@@ -215,8 +194,11 @@ async function businessProgress() {
             .orderBy("v.start_date", "asc"),
         []
     );
+    const profiles = await safe(liveRecords(db, "businesses", rows.map(b => b.business_id)), new Map());
     return rows.map((b) => ({
         ...b,
+        business_name: profiles.get(b.business_id)?.name ?? b.business_name,
+        description: profiles.get(b.business_id)?.description ?? b.description,
         employees: b.employees == null ? null : Number(b.employees),
         // Cap the bar at 100% even if revenue is above cost
         pct: b.pct_self_sustaining == null ? null : Math.max(0, Math.min(100, Number(b.pct_self_sustaining)))
@@ -439,16 +421,19 @@ router.get("/impact", page(async (req, res) => {
 
     // Group into areas, in the shape impact.ejs expects:
     // { name, coordinates: [lat, lng] | null, programs: [{ type, pillar, name, description, visits, lastVisit, photo }] }
+    const profileIds = result.rows.filter(r => r.kind === "business").map(r => r.id);
+    const profiles = await safe(liveRecords(db, "businesses", profileIds), new Map());
     const byArea = new Map();
     result.rows.forEach((r) => {
         if (!byArea.has(r.area)) {
             byArea.set(r.area, { name: r.area, coordinates: AREA_POINTS[r.area] || null, programs: [] });
         }
+        const profile = r.kind === "business" ? profiles.get(r.id) : null;
         byArea.get(r.area).programs.push({
             type: r.type,
             pillar: r.pillar,
-            name: r.name,
-            description: r.description,
+            name: profile?.name ?? r.name,
+            description: profile?.description ?? r.description,
             visits: Number(r.visits) || 0,
             lastVisit: r.last_visit,
             photo: photoFor[r.kind + ":" + r.id] || null

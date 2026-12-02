@@ -6,8 +6,8 @@
         <div class="container split center">
             <div class="grow">
                 <p class="eyebrow"><a href="/our-work">Our work</a></p>
-                <h1><%= pageCopy.headline %></h1>
-                <p class="lead"><%= pageCopy.intro %></p>
+                <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+                <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
             </div>
             <figure class="side photo-fig">
                 <img src="<%= pillar.photo %>" alt="<%= pillar.photoAlt %>" width="720" height="480" style="aspect-ratio: 3 / 2" decoding="async">
@@ -18,6 +18,7 @@
     <%- include("partials/managed-content") %>
     <%# Results: approved entries only (v_public_results) %>
     <section class="stats" aria-label="Results for <%= pillar.title %>">
+        <% if (result.commentary?.heading || result.commentary?.summary) { %><div class="container result-commentary"><% if (result.commentary.heading) { %><h2><%= result.commentary.heading %></h2><% } %><p><%= result.commentary.summary %></p></div><% } %>
         <div class="container stats-row">
             <% if (pillar.slug !== "job-creation") { %>
             <p class="stat"><span class="stat-num"><%= fmt(result.people_served) %></span><span class="stat-label">people reached</span></p>
@@ -30,12 +31,12 @@
         </div>
     </section>
 
-    <% if (pillar.goals && pillar.goals.length) { %>
+    <% if (pageCopy.goals) { %>
     <section class="section tint" aria-labelledby="goals-heading">
         <div class="container">
-            <h2 id="goals-heading">Our goals</h2>
-            <ol class="goals">
-                <% pillar.goals.forEach((g) => { %>
+            <h2 id="goals-heading" data-copy-field="our_goals"><%= pageCopy.our_goals %></h2>
+            <ol class="goals" data-copy-list="goals">
+                <% pageCopy.goals.split(/\r?\n/).filter(Boolean).forEach((g) => { %>
                 <li><%= g %></li>
                 <% }) %>
             </ol>
@@ -46,7 +47,7 @@
     <% if (projects.length) { %>
     <section class="section">
         <div class="container">
-            <h2>Projects</h2>
+            <h2 data-copy-field="projects"><%= pageCopy.projects %></h2>
             <ul class="tag-list">
                 <% projects.forEach((p) => { %>
                 <li>
@@ -63,7 +64,7 @@
     <section class="section<%= projects.length ? ' tint' : '' %>">
         <div class="container">
             <div class="section-head">
-                <h2>SRCA businesses</h2>
+                <h2 data-copy-field="srca_businesses"><%= pageCopy.srca_businesses %></h2>
                 <a href="/businesses"><strong>All businesses</strong></a>
             </div>
             <div class="cards">
@@ -78,7 +79,7 @@
     <% if (photos.length) { %>
     <section class="section">
         <div class="container">
-            <h2>From the field</h2>
+            <h2 data-copy-field="from_the_field"><%= pageCopy.from_the_field %></h2>
             <div class="photo-grid">
                 <% photos.forEach((ph) => { %>
                 <img src="<%= ph.url %>" alt="<%= ph.alt_text %>" width="<%= ph.width_px || 800 %>" loading="lazy" decoding="async">
@@ -91,8 +92,8 @@
     <% if (stories.length) { %>
     <section class="section tint">
         <div class="container">
-            <h2>Stories</h2>
-            <p class="muted small">Shared with the permission of the people in them.</p>
+            <h2 data-copy-field="stories"><%= pageCopy.stories %></h2>
+            <p class="muted small" data-copy-field="shared_with_the_permission_of"><%= pageCopy.shared_with_the_permission_of %></p>
             <div class="cards">
                 <% stories.forEach((s) => { %>
                 <article class="card">
@@ -110,7 +111,7 @@
         <div class="container split center">
             <div class="grow">
                 <h2>Help with <%= pillar.title.toLowerCase() %></h2>
-                <p style="margin: 0">Tell us what you'd like to support. A real person replies within 5 business days.</p>
+                <p style="margin: 0" data-copy-field="tell_us_what_you_d"><%= pageCopy.tell_us_what_you_d %></p>
             </div>
             <div class="side actions">
                 <a class="btn btn-gold" href="/get-involved?type=donor">Start a donor inquiry</a>

@@ -4,14 +4,14 @@
     <section class="hero">
         <div class="container split">
             <div class="grow">
-                <p class="eyebrow">Our businesses</p>
-                <h1><%= pageCopy.headline %></h1>
-                <p class="lead"><%= pageCopy.intro %></p>
+                <p class="eyebrow" data-copy-field="our_businesses"><%= pageCopy.our_businesses %></p>
+                <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+                <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
                 <div><dt>Businesses</dt><dd><%= businesses.length %></dd></div>
                 <div><dt>People employed</dt><dd><%= businesses.reduce((s, b) => s + (b.employees || 0), 0).toLocaleString("en-US") %></dd></div>
-                <div><dt>Numbers from</dt><dd>Latest approved monthly report</dd></div>
+                <div><dt>Numbers from</dt><dd data-copy-field="latest_approved_monthly_report"><%= pageCopy.latest_approved_monthly_report %></dd></div>
             </dl>
         </div>
     </section>
@@ -30,7 +30,7 @@
                 <% }) %>
             </div>
             <% } else { %>
-            <p class="muted">Business results will appear here once monthly reports are approved.</p>
+            <p class="muted" data-copy-field="business_results_will_appear_here"><%= pageCopy.business_results_will_appear_here %></p>
             <% } %>
         </div>
     </section>
@@ -38,8 +38,8 @@
     <section class="section-sm">
         <div class="container section-head" style="margin-bottom: 0; align-items: center">
             <div>
-                <h2 style="font-size: 1.4rem; margin-bottom: 6px">Can your business help?</h2>
-                <p class="muted" style="margin: 0">Mentoring, expertise, and supplies make a real difference to a new local business.</p>
+                <h2 style="font-size: 1.4rem; margin-bottom: 6px" data-copy-field="can_your_business_help"><%= pageCopy.can_your_business_help %></h2>
+                <p class="muted" style="margin: 0" data-copy-field="mentoring_expertise_and_supplies_make"><%= pageCopy.mentoring_expertise_and_supplies_make %></p>
             </div>
             <a class="btn btn-navy" href="/get-involved?type=business">Start a business inquiry</a>
         </div>

@@ -3,9 +3,9 @@
 <main id="main">
     <section class="hero">
         <div class="container">
-            <p class="eyebrow">University project board</p>
-            <h1><%= pageCopy.headline %></h1>
-            <p class="lead"><%= pageCopy.intro %></p>
+            <p class="eyebrow" data-copy-field="university_project_board"><%= pageCopy.university_project_board %></p>
+            <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+            <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
         </div>
     </section>
 
@@ -27,7 +27,7 @@
                 <% }) %>
             </div>
             <% } else { %>
-            <p class="muted">There are no open projects right now. Check back soon, or <a href="/get-involved?type=university">tell us about your team</a>.</p>
+            <p class="muted"><span data-copy-field="closed_message"><%= pageCopy.closed_message %></span> <a href="/get-involved?type=university">tell us about your team</a>.</p>
             <% } %>
         </div>
     </section>
