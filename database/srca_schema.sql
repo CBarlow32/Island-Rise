@@ -220,6 +220,18 @@ CREATE TABLE ai_triage (
     created_at              TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+-- Logs each time staff change an AI triage suggestion (to measure AI accuracy over time)
+CREATE TABLE ai_triage_override (
+    override_id    SERIAL PRIMARY KEY,
+    triage_id      INT NOT NULL REFERENCES ai_triage(triage_id) ON DELETE CASCADE,
+    field_name     VARCHAR(20) NOT NULL
+                   CHECK (field_name IN ('type','pillar','owner','value','spam')),
+    ai_value       VARCHAR(60),
+    staff_value    VARCHAR(60),
+    overridden_by  INT NOT NULL REFERENCES staff_user(staff_id),
+    overridden_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Answer key for the AI accuracy test (>= 30 inquiries). Kept apart from
 -- ai_triage so the AI never sees the expected answers.
 CREATE TABLE ai_eval_label (

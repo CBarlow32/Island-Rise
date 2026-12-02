@@ -16,9 +16,6 @@ const { rateLimit } = require("express-rate-limit");
 function createPublicRouter(options = {}) {
 const db = options.db || require("../db");
 const router = express.Router();
-// Per-process protection; use a shared rate-limit store when running more than
-// one server. The honeypot in handleInquiry is a second, independent check.
-const inquiryLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false, message: "Too many submissions. Please try again later." });
 
 // ---------------------------------------------------------------------
 // Settings from environment variables (work locally and on AWS)
@@ -371,9 +368,6 @@ router.get("/businesses", page(async (req, res) => {
 
 // ---------------------------------------------------------------------
 // Impact map
-// Pins use fixed province locations, never field-entry or project GPS coordinates.
-// ---------------------------------------------------------------------
-
 // Pins mark a PROVINCE, never a project site or a home: each area uses the
 // fixed point below, not field GPS. views/public/impact.ejs lists the areas
 // and public/site/js/impact-map.js draws the pins (Leaflet + OpenStreetMap).
@@ -462,7 +456,7 @@ router.get("/impact", page(async (req, res) => {
     });
     const areas = [...byArea.values()];
 
-    await renderPage(req, res, "impact", { title: "Impact map", areas: Array.from(byArea.values()) });
+    await renderPage(req, res, "impact", { title: "Impact map", areas });
 }));
 
 // ---------------------------------------------------------------------
