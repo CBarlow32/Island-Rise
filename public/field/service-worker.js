@@ -1,4 +1,4 @@
-const CACHE_NAME = "srca-field-v2";
+const CACHE_NAME = "srca-field-v13";
 
 const STATIC_FILES = [
     "/field/field.css",
@@ -15,107 +15,119 @@ const FIELD_PAGES = [
     "/field/history"
 ];
 
-const APP_FILES = [
-    ...STATIC_FILES,
-    ...FIELD_PAGES
-];
-
-// Cache essential application files
+// Cache essential static assets.
 self.addEventListener("install", event => {
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then(cache => cache.addAll(STATIC_FILES))
-            .then(() => self.skipWaiting())
-    );
+    event.waitUntil((async () => {
+        const cache = await caches.open(CACHE_NAME);
+
+        await cache.addAll(
+            STATIC_FILES.map(file =>
+                new Request(file, { cache: "reload" })
+            )
+        );
+
+        await self.skipWaiting();
+    })());
 });
 
-// Remove outdated application caches
+// Remove outdated application caches.
 self.addEventListener("activate", event => {
-    event.waitUntil(
-        caches.keys().then(keys => {
-            return Promise.all(
-                keys
-                    .filter(key =>
-                        key.startsWith("srca-field-") &&
-                        key !== CACHE_NAME
-                    )
-                    .map(key => caches.delete(key))
-            );
-        }).then(() => self.clients.claim())
-    );
+    event.waitUntil((async () => {
+        const keys = await caches.keys();
+
+        for (const key of keys) {
+            if (
+                key.startsWith("srca-field-") &&
+                key !== CACHE_NAME
+            ) {
+                await caches.delete(key);
+            }
+        }
+
+        await self.clients.claim();
+    })());
 });
 
-// Provide offline access to field application pages.
+// Handle field application requests.
 self.addEventListener("fetch", event => {
     const url = new URL(event.request.url);
 
     if (
         event.request.method !== "GET" ||
         url.origin !== self.location.origin ||
-        !APP_FILES.includes(url.pathname) ||
         url.search
     ) {
         return;
     }
 
-    const isFieldPage = FIELD_PAGES.includes(url.pathname);
+    // Serve static assets from the cache.
+    if (STATIC_FILES.includes(url.pathname)) {
+        event.respondWith((async () => {
+            const cache = await caches.open(CACHE_NAME);
+            const cached = await cache.match(url.pathname);
 
-    event.respondWith(
-        fetch(event.request, { cache: "no-store" })
-            .then(async response => {
-                const cache = await caches.open(CACHE_NAME);
+            return cached || fetch(event.request);
+        })());
 
-                if (isFieldPage) {
-                    const staffId = response.headers.get(
-                        "X-Field-Staff-Id"
-                    );
+        return;
+    }
 
-                    // Never cache login pages or denied responses.
-                    if (!response.ok || response.redirected || !staffId) {
-                        for (const page of FIELD_PAGES) {
-                            await cache.delete(page);
-                        }
+    if (!FIELD_PAGES.includes(url.pathname)) {
+        return;
+    }
 
-                        return response;
-                    }
+    // Use the server when online and cached pages when offline.
+    event.respondWith((async () => {
+        const cache = await caches.open(CACHE_NAME);
+        let response;
 
-                    // Remove cached pages belonging to another staff member.
-                    for (const page of FIELD_PAGES) {
-                        const previous = await cache.match(page);
+        try {
+            response = await fetch(event.request, {
+                cache: "no-store"
+            });
 
-                        if (
-                            previous &&
-                            previous.headers.get("X-Field-Staff-Id") !== staffId
-                        ) {
-                            await cache.delete(page);
-                        }
-                    }
+        } catch (error) {
+            const cached = await cache.match(url.pathname);
 
-                    await cache.put(event.request, response.clone());
+            if (
+                cached &&
+                cached.headers.get("X-Field-Staff-Id")
+            ) {
+                return cached;
+            }
 
-                } else if (response.ok && !response.redirected) {
-                    await cache.put(event.request, response.clone());
-                }
+            return new Response(
+                "This page is unavailable offline. " +
+                "Connect to the internet and sign in.",
+                { status: 503 }
+            );
+        }
 
-                return response;
-            })
-            .catch(async () => {
-                const cache = await caches.open(CACHE_NAME);
-                const cached = await cache.match(event.request);
+        const staffId = response.headers.get(
+            "X-Field-Staff-Id"
+        );
 
-                if (cached) {
-                    if (
-                        !isFieldPage ||
-                        cached.headers.get("X-Field-Staff-Id")
-                    ) {
-                        return cached;
-                    }
-                }
+        // Remove authenticated pages if access is denied.
+        if (!response.ok || response.redirected || !staffId) {
+            for (const page of FIELD_PAGES) {
+                await cache.delete(page);
+            }
 
-                return new Response(
-                    "This page is unavailable offline. Connect to the internet and sign in.",
-                    { status: 503 }
-                );
-            })
-    );
+            return response;
+        }
+
+        // Remove pages belonging to another staff member.
+        for (const page of FIELD_PAGES) {
+            const previous = await cache.match(page);
+
+            if (
+                previous &&
+                previous.headers.get("X-Field-Staff-Id") !== staffId
+            ) {
+                await cache.delete(page);
+            }
+        }
+
+        return response;
+    })());
 });

@@ -142,6 +142,10 @@
             <div id="consent-section" hidden>
 
                 <h3>Consent Information</h3>
+                <p id="story-consent-help" hidden>
+                    Enter the person featured in the story first.
+                    Add additional people if they appear in attached photos.
+                </p>
 
                 <label class="checkbox-label">
                     <input type="checkbox" id="consent" name="consent">
@@ -155,8 +159,42 @@
                 </button>
 
             </div>
-            <label for="notes">Notes</label>
-            <textarea id="notes" name="note" rows="4"></textarea>
+            <div id="story-section" hidden>
+
+                <h3>Story Information</h3>
+
+                <label for="story-title">Story Title</label>
+                <input
+                    type="text"
+                    id="story-title"
+                    name="story_title"
+                    maxlength="150"
+                    disabled
+                >
+
+                <label for="story-body">Story Description</label>
+                <textarea
+                    id="story-body"
+                    name="story_body"
+                    rows="6"
+                    maxlength="10000"
+                    disabled
+                ></textarea>
+
+                <p>
+                    Consent must be obtained from the person featured
+                    in this story before submission.
+                </p>
+
+            </div>
+
+            <label for="notes">Notes (Optional)</label>
+            <textarea
+                id="notes"
+                name="note"
+                rows="4"
+                maxlength="10000"
+            ></textarea>
 
             <button type="submit" id="save-button" class="btn primary">
                 Save Entry

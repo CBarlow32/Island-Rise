@@ -20,11 +20,17 @@
 
     <main>
 
-        <p id="connection-status" class="connection-status">
-            Checking connection...
-        </p>
+    <p id="connection-status" class="connection-status">
+        Checking connection...
+    </p>
 
-        <h2>Dashboard</h2>
+    <p id="offline-ready-status"
+    class="connection-status"
+    role="status">
+        Checking offline readiness...
+    </p>
+
+    <h2>Dashboard</h2>
 
         <p>Record and manage your field activities.</p>
 
@@ -40,6 +46,11 @@
         <div class="stat-card">
             <p>Submitted Entries</p>
             <h2 id="submitted-count">0</h2>
+        </div>
+        
+        <div class="stat-card">
+            <p>Unresolved Conflicts</p>
+            <h2 id="conflict-count">0</h2>
         </div>
 
         <a href="/field/history" class="btn secondary">
