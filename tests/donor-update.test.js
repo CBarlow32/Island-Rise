@@ -168,6 +168,17 @@ test("donor update draft: figures come only from approved entries and each links
             const blocked = await post(editor, `/admin/donor-updates/${fallbackId}/approve`, { _csrf: csrf });
             assert.equal(blocked.status, 409);
             assert.match(blocked.body, /out of date/);
+            const corrected = await post(editor, "/admin/entries/" + ids.washB + "/edit", {
+                _csrf: csrf, expected_status: "rejected", expected_version: "1", entry_date: "2026-11-20",
+                people_served: "22", units_completed: "2", note: "Corrected count"
+            });
+            assert.equal(corrected.status, 303);
+            assert.equal((await post(editor, "/admin/entries/" + ids.washB + "/review", {
+                _csrf: csrf, decision: "approve", expected_status: "pending", expected_version: "2"
+            })).status, 303);
+            assert.equal((await post(editor, "/admin/donor-updates/" + fallbackId + "/approve", { _csrf: csrf })).status, 409,
+                "re-approving the field entry cannot validate an older draft's numbers");
+
 
             throw new Error("rollback");
         }).catch(error => { if (error.message !== "rollback") throw error; });

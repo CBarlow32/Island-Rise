@@ -11,6 +11,20 @@ const maximum = criteria.reduce((total, c) => total + c.max_points, 0);
 <section class="panel"><h2>Team proposal</h2>
   <p>Team lead · <a href="/admin/contacts/<%= application.contact_id %>"><%= application.first_name %> <%= application.last_name %></a></p>
   <p class="preserve"><%= application.proposal %></p>
+  <% if (inquiry) { %>
+    <p><a href="/admin/contacts/<%= application.contact_id %>#inquiry-<%= application.inquiry_id %>">Open CRM inquiry #<%= application.inquiry_id %></a>
+      · <%= inquiry.first_response_at ? 'Staff response recorded ' + date(inquiry.first_response_at) : 'Awaiting staff response' %><%= inquiry.is_spam ? ' · Marked as spam' : '' %></p>
+  <% } else { %>
+    <p>No source inquiry is linked to this application.</p>
+    <% if (unlinked.length) { %><details><summary>Link an existing inquiry</summary>
+      <form action="<%= base %>/link-inquiry" method="post" class="form-stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label>Inquiry from this team lead<select name="inquiry_id" required><option value="">Choose the matching inquiry</option>
+          <% for (const i of unlinked) { %><option value="<%= i.inquiry_id %>">#<%= i.inquiry_id %> · <%= date(i.submitted_at) %> · <%= i.message.slice(0,150) %></option><% } %>
+        </select></label><button class="button">Link inquiry</button>
+      </form>
+    </details><% } %>
+  <% } %>
 </section>
 <section class="panel"><h2>Rubric scores</h2>
   <% if (reviewers.length) { %>

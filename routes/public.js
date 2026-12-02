@@ -10,7 +10,7 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { triageInBackground } = require("../services/ai-triage");
+const aiTriage = require("../services/ai-triage");
 const { saveInquiry } = require("../services/inquiries");
 const { liveRecords } = require("../services/site-content");
 const impactReport = require("../services/impact-report");
@@ -20,6 +20,7 @@ const { rateLimit } = require("express-rate-limit");
 function createPublicRouter(options = {}) {
 const db = options.db || require("../db");
 const router = express.Router();
+const triageInBackground = options.triageInBackground || aiTriage.triageInBackground;
 
 // ---------------------------------------------------------------------
 // Settings from environment variables (work locally and on AWS)
@@ -1013,10 +1014,11 @@ router.post("/university-projects/:id/apply", inquiryLimiter, page(async (req, r
     // Both rows or neither (saveInquiry runs inside this transaction as a savepoint)
     const inquiryId = await db.transaction(async (trx) => {
         const id = await saveInquiry(trx, values, type);
-        const contact = await trx("srca.contact").whereRaw("lower(email) = ?", [values.email]).first("contact_id");
+        const inquiry = await trx("srca.inquiry").where({ inquiry_id: id }).first("contact_id");
         await trx("srca.team_application").insert({
             problem_id: problem.problem_id,
-            contact_id: contact.contact_id,
+            contact_id: inquiry.contact_id,
+            inquiry_id: id,
             team_name: team.team_name,
             proposal: team.proposal,
             status: "submitted"

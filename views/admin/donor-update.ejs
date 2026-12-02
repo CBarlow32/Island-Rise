@@ -9,7 +9,7 @@ const isDraft = update.status === 'draft';
   <p>Period <%= date(update.period_start) %> – <%= date(update.period_end) %> · drafted by <%= update.creator_first %> <%= update.creator_last %> on <%= date(update.created_at) %> · <%= update.model_name ? 'written by ' + update.model_name : 'template draft (AI unavailable)' %><% if (update.approved_at) { %> · approved by <%= update.approver_first %> <%= update.approver_last %> on <%= date(update.approved_at) %><% } %></p></div></section>
 
 <% if (flash) { %><div class="notice" role="status"><%= flash %></div><% } %>
-<% if (stale.length) { %><div class="notice error" role="alert"><strong>Out of date:</strong> a source entry for <%= stale.map(f => f.figure_label).join('; ') %> is no longer approved. Create a new draft for this period instead of approving this one.</div><% } %>
+<% if (stale.length) { %><div class="notice error" role="alert"><strong>Out of date:</strong> a source entry for <%= stale.map(f => f.figure_label).join('; ') %> has changed since drafting. Create a new draft for this period instead of approving this one.</div><% } %>
 <% if (missing.length) { %><div class="notice error" role="alert">The draft refers to a figure that no longer exists (shown as [missing figure]). Remove it before approving.</div><% } %>
 <% if (unlinked.length) { %><div class="notice" role="status"><strong>Check these numbers:</strong> <%= unlinked.join(', ') %> <%= unlinked.length === 1 ? 'is' : 'are' %> typed in the text and not linked to any entry. Replace them with a figure token or confirm they are correct (for example, a year).</div><% } %>
 

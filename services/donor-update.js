@@ -202,18 +202,21 @@ async function loadDonorUpdate(db, id) {
     if (!update) return null;
     const figures = await db("srca.donor_update_figure").where({ donor_update_id: id }).orderBy("figure_id");
     const sources = await db("srca.donor_update_source as s")
+        .join("srca.donor_update_figure as fig", "fig.figure_id", "s.figure_id")
+        .join("srca.donor_update as draft", "draft.donor_update_id", "fig.donor_update_id")
         .join("srca.field_entry as fe", "fe.entry_id", "s.entry_id")
         .leftJoin("srca.project as pr", "pr.project_id", "fe.project_id")
         .leftJoin("srca.business as b", "b.business_id", "fe.business_id")
         .whereIn("s.figure_id", figures.map(f => f.figure_id))
         .select("s.figure_id", "fe.entry_id", "fe.entry_date", "fe.review_status", "fe.people_served", "fe.units_completed", "fe.employees", "fe.monthly_revenue",
-            db.raw("COALESCE(pr.project_name, b.business_name) AS place"))
+            db.raw("COALESCE(pr.project_name, b.business_name) AS place"),
+            db.raw("EXISTS (SELECT 1 FROM srca.audit_log log WHERE log.table_name = 'field_entry' AND log.record_id = fe.entry_id AND log.action = 'correct' AND log.created_at >= draft.created_at AND ((log.details->'changes') - 'note') <> '{}'::jsonb) AS corrected"))
         .orderBy(["s.figure_id", "fe.entry_id"]);
     for (const f of figures) {
         f.display = formatValue(f.figure_label, f.figure_value);
         f.sources = sources.filter(s => s.figure_id === f.figure_id);
-        // A source entry that was rejected after the draft was made: figure is out of date
-        f.stale = f.sources.some(s => s.review_status !== "approved");
+        // Re-approval does not recalculate the previously saved figure.
+        f.stale = f.sources.some(s => s.review_status !== "approved" || s.corrected);
     }
     return { update, figures };
 }

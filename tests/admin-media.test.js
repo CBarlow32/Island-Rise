@@ -117,6 +117,9 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             await local("srca.business").insert({ business_id: 1, pillar_id: 3, province_id: 1, business_name: "Workshop" });
             await local("srca.field_entry").insert({ entry_id: 1, client_uuid: crypto.randomUUID(), business_id: 1, entry_type: "visit", entry_date: "2026-01-01", latitude: 0, longitude: 0, recorded_by: 1, recorded_at: local.fn.now(), review_status: "approved" });
 
+            assert.match((await admin.c("/admin/photos/new?entry=1")).body, /value="entry:1" selected/);
+            assert.match((await admin.c("/admin/stories/new?entry=1")).body, /value="1" selected>Report #1/);
+
             async function newestVersion(kind, id) {
                 const page = await local("srca.page").where({ slug: kind + ":" + id }).first();
                 return local("srca.page_version").where({ page_id: page.page_id, status: "draft" }).orderBy("version_number", "desc").first();
