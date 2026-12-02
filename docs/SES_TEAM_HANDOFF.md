@@ -29,16 +29,4 @@ The worker retries temporary failures and records final failures for staff revie
 
 ## Donor update newsletters
 
-Staff send an approved donor update to every contact who ticked "Send me occasional updates" with one click (**Donor updates → Send to subscribers**). This queues one email per subscriber in `srca.email_outbox` (`kind = 'newsletter'`); the same worker sends them through SES. Code: `services/newsletter.js`, test: `tests/newsletter.test.js`.
-
-Before newsletters go out on AWS:
-
-1. Run `scripts/migrations/newsletter_migration.sql` on the RDS database (after a backup). A fresh build from `database/srca_schema.sql` already includes it.
-2. Set `PUBLIC_BASE_URL` to the site's HTTPS address. Every newsletter has an unsubscribe link built from it; without it, newsletters stay in the queue and fail with a clear message instead of going out with a broken link.
-3. When requesting SES production access (step 3 above), also describe the newsletter: sent only to people who opted in on the website form, with an unsubscribe link and one-click unsubscribe headers in every email.
-4. Publish SPF, DKIM and DMARC for the sending domain. Gmail and Yahoo require them, plus one-click unsubscribe (already built), from bulk senders.
-5. Set `EMAIL_BATCH_SIZE` to stay under the account's SES sending rate. The default (20 every 30 seconds = 40 a minute) is safe for a new account; 2,000 subscribers take about 50 minutes.
-
-**Compliance built in:** each email includes the subscriber's unsubscribe link and SRCA's mailing address from `org_profile` (CAN-SPAM). Unsubscribing turns off `newsletter_opt_in`, cancels anything still queued for that person, and is written to the audit log. Opening the link only shows a button, so email security scanners can't unsubscribe people by accident.
-
-**Not built yet:** SES bounce and complaint notifications are not read back into the app. Watch them in the SES console; if bounce or complaint rates climb, AWS can pause sending.
+The full, step-by-step AWS checklist for email (including newsletters, DNS records, production access, environment variables, testing and a sign-off checklist) is in [AWS_EMAIL_SETUP.md](AWS_EMAIL_SETUP.md). Follow that guide; it supersedes the steps above where they differ.
