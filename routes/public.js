@@ -134,6 +134,10 @@ async function latestAsOf() {
     return asOfCache.value;
 }
 
+// Called by the admin review queue after an entry is approved or rejected,
+// so the public "Updated" date reflects the decision immediately.
+router.clearResultsCache = () => { asOfCache = { value: null, at: 0 }; };
+
 function formatDate(value) {
     if (!value) return null;
     const d = new Date(value);

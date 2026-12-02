@@ -127,14 +127,15 @@ const adminOnly = (req, res, next) => req.staff.role_name === "admin" ? next() :
 router.post("/logout", (req, res) => req.session.destroy(() => { res.clearCookie("srca.staff.sid"); res.redirect(303, "/admin/login"); }));
 
 router.get("/", wrap(async (req, res) => {
-    const [contacts, overdue, drafts, stories, failedEmails, unassigned] = await Promise.all([
+    const [contacts, overdue, drafts, stories, failedEmails, unassigned, pendingEntries] = await Promise.all([
         db("srca.contact").count("* as n").first(), db("srca.v_overdue_inquiries").count("* as n").first(),
         db("srca.page_version").where({ status: "draft" }).count("* as n").first(), db("srca.story").where({ status: "draft" }).count("* as n").first(),
         db("srca.email_outbox").where({ status: "failed" }).count("* as n").first(),
-        db("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").whereNull("c.owner_staff_id").whereNull("i.first_response_at").where("i.is_spam", false).count("* as n").first()
+        db("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").whereNull("c.owner_staff_id").whereNull("i.first_response_at").where("i.is_spam", false).count("* as n").first(),
+        db("srca.field_entry").where({ review_status: "pending" }).count("* as n").first()
     ]);
     const recent = await db("srca.v_overdue_inquiries as o").join("srca.inquiry as i", "i.inquiry_id", "o.inquiry_id").select("o.*", "i.contact_id").orderBy("o.submitted_at", "asc").limit(5);
-    res.render("admin/dashboard", { title: "Overview", contacts: contacts.n, overdue: overdue.n, drafts: drafts.n, stories: stories.n, recent, failedEmails: failedEmails.n, unassigned: unassigned.n, emailEnabled: emailReady() });
+    res.render("admin/dashboard", { title: "Overview", contacts: contacts.n, overdue: overdue.n, drafts: drafts.n, stories: stories.n, recent, failedEmails: failedEmails.n, unassigned: unassigned.n, pendingEntries: pendingEntries.n, emailEnabled: emailReady() });
 }));
 router.get("/contacts", wrap(async (req, res) => {
     const [statuses, owners, types, pillars] = await Promise.all([db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"), db("srca.inquiry_type").orderBy("type_name"), db("srca.pillar").orderBy("pillar_name")]);
@@ -404,6 +405,68 @@ router.post("/site/pages/:id/original", writable, wrap(async (req, res) => {
         await audit(trx, req.staff, "create", "page_version", version.page_version_id, { restored_from_original_copy: true });
     });
     res.redirect(303, `/admin/site/pages/${req.params.id}`);
+}));
+// ---- Field entry review queue ---------------------------------------------
+// Field app entries arrive as 'pending'. Staff approve or reject them here.
+// Every public number reads views that only count APPROVED entries
+// (v_public_results, v_headline_results, v_impact_map, v_business_progress),
+// so approving an entry changes the public results and a rejected entry never counts.
+const REVIEW_STATUSES = ["pending", "approved", "rejected"];
+const DECISIONS = { approve: "approved", reject: "rejected" };
+router.get("/entries", wrap(async (req, res) => {
+    const status = REVIEW_STATUSES.includes(req.query.status) ? req.query.status : "pending";
+    const pillarId = validId(req.query.pillar) ? Number(req.query.pillar) : null;
+    const query = db("srca.v_entry_pillar as e")
+        .join("srca.pillar as pl", "pl.pillar_id", "e.pillar_id")
+        .leftJoin("srca.project as pr", "pr.project_id", "e.project_id")
+        .leftJoin("srca.program as pg", "pg.program_id", "pr.program_id")
+        .leftJoin("srca.business as b", "b.business_id", "e.business_id")
+        .join("srca.staff_user as r", "r.staff_id", "e.recorded_by")
+        .leftJoin("srca.staff_user as rv", "rv.staff_id", "e.reviewed_by")
+        .where("e.review_status", status)
+        .select("e.entry_id", "e.entry_type", "e.entry_date", "e.people_served", "e.units_completed", "e.employees", "e.hours_worked", "e.monthly_revenue",
+            "e.note", "e.recorded_at", "e.synced_at", "e.location_source", "e.review_status", "e.reviewed_at", "e.review_comment",
+            "pl.pillar_name", "pr.project_name", "b.business_name", "pg.people_label", "pg.unit_label",
+            "r.first_name as recorder_first", "r.last_name as recorder_last", "rv.first_name as reviewer_first", "rv.last_name as reviewer_last")
+        .select(db.raw("(SELECT count(*) FROM srca.photo ph WHERE ph.entry_id = e.entry_id) AS photo_count"))
+        .limit(200);
+    if (pillarId) query.where("e.pillar_id", pillarId);
+    // Oldest first while waiting (fair queue); most recently reviewed first afterwards.
+    if (status === "pending") query.orderBy([{ column: "e.synced_at", order: "asc" }, { column: "e.entry_id", order: "asc" }]);
+    else query.orderBy([{ column: "e.reviewed_at", order: "desc", nulls: "last" }, { column: "e.entry_id", order: "desc" }]);
+    const [entries, counts, pillars, results] = await Promise.all([
+        query,
+        db("srca.field_entry").select("review_status").count("* as n").groupBy("review_status"),
+        db("srca.pillar").orderBy("pillar_id"),
+        db("srca.v_public_results").select("pillar_name", "people_served", "approved_entries", "as_of_date")
+    ]);
+    const tally = Object.fromEntries(REVIEW_STATUSES.map(s => [s, 0]));
+    counts.forEach(c => { tally[c.review_status] = Number(c.n); });
+    const flash = req.session.reviewFlash || null;
+    delete req.session.reviewFlash;
+    res.render("admin/entries", { title: "Field entries", status, pillarId, entries, tally, pillars, results, flash });
+}));
+router.post("/entries/:id/review", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const to = DECISIONS[req.body.decision];
+    const expected = req.body.expected_status;
+    const comment = String(req.body.review_comment || "").trim().slice(0, 500) || null;
+    if (!to || !REVIEW_STATUSES.includes(expected)) return res.status(400).send("Choose approve or reject.");
+    if (to === "rejected" && !comment) return res.status(400).send("Give a short reason when rejecting an entry.");
+    const entry = await db.transaction(async trx => {
+        const row = await trx("srca.field_entry").where({ entry_id: req.params.id }).first().forUpdate();
+        if (!row) { const e = new Error("Field entry not found."); e.status = 404; throw e; }
+        // Two reviewers on the same entry: the second one is told, not silently overwritten.
+        if (row.review_status !== expected) { const e = new Error(`This entry was already ${row.review_status} by another staff member. Reload the page to see the latest status.`); e.status = 409; throw e; }
+        if (row.review_status === to) return row;
+        await trx("srca.field_entry").where({ entry_id: row.entry_id }).update({ review_status: to, reviewed_by: req.staff.staff_id, reviewed_at: trx.fn.now(), review_comment: comment });
+        await audit(trx, req.staff, to === "approved" ? "approve" : "reject", "field_entry", row.entry_id, { from: row.review_status, to, ...(comment ? { reason: comment } : {}) });
+        return row;
+    });
+    // The public top bar caches its "Updated" date; refresh it so the new as-of date shows right away.
+    if (typeof publicRouter.clearResultsCache === "function") publicRouter.clearResultsCache();
+    req.session.reviewFlash = { entryId: entry.entry_id, to };
+    res.redirect(303, `/admin/entries?status=${expected}`);
 }));
 router.get("/stories", wrap(async (req, res) => {
     const stories = await db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id").select("s.*", "c.person_name", "c.given_at", "c.withdrawn_at", "c.is_minor", "c.guardian_name").orderBy("s.story_id", "desc");
