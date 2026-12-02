@@ -11,6 +11,7 @@ const express = require("express");
 const { triageInBackground } = require("../services/ai-triage");
 const { saveInquiry } = require("../services/inquiries");
 const { liveRecords } = require("../services/site-content");
+const impactReport = require("../services/impact-report");
 const pageContent = require("../services/page-content");
 const { rateLimit } = require("express-rate-limit");
 
@@ -277,7 +278,7 @@ const DOC_TYPE_LABELS = {
 };
 
 router.get("/accountability", page(async (req, res) => {
-    const [docs, profile, leaders, spendRows] = await Promise.all([
+    const [docs, profile, leaders, spendRows, reportYears] = await Promise.all([
         safe(
             db("srca.document")
                 .where({ is_published: true })
@@ -303,7 +304,9 @@ router.get("/accountability", page(async (req, res) => {
                 .select("s.fiscal_year", "s.category", "p.pillar_name", "p.slug", "s.amount_sbd", "s.as_of_date")
                 .orderBy([{ column: "s.fiscal_year", order: "desc" }, { column: "s.amount_sbd", order: "desc" }]),
             []
-        )
+        ),
+        // Years that have approved field data, for the downloadable impact reports
+        safe(impactReport.availableYears(db), [])
     ]);
 
     await renderPage(req, res, "accountability", {
@@ -316,8 +319,32 @@ router.get("/accountability", page(async (req, res) => {
         })),
         profile,
         leaders: leaders.map((l) => ({ ...l, photoUrl: mediaUrl(l.storage_key, l.public_photo_id) })),
-        spending: spendingSummary(spendRows, req.query.year)
+        spending: spendingSummary(spendRows, req.query.year),
+        reportYears
     });
+}));
+
+// ---------------------------------------------------------------------
+// Annual impact report (PDF), built on request from approved data.
+// /impact-report/2026.pdf - only years that have approved field entries exist.
+// ---------------------------------------------------------------------
+router.get("/impact-report/:file", page(async (req, res) => {
+    const match = /^(\d{4})\.pdf$/.exec(req.params.file);
+    const year = match ? Number(match[1]) : null;
+    const years = await safe(impactReport.availableYears(db), []);
+    if (!year || !years.includes(year)) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+    const data = await impactReport.gatherReport(db, year);
+    const pdf = await impactReport.renderReport(data, { demo: SHOW_DEMO_NOTICE });
+    res.set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="SRCA-Impact-Report-${year}.pdf"`,
+        "Content-Length": pdf.length,
+        "Cache-Control": "public, max-age=300"   // 5 minutes: newly approved entries show up soon
+    });
+    res.end(pdf);
 }));
 
 // Turns published spending rows into what the "Where the money goes" section shows:
