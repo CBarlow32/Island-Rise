@@ -1187,8 +1187,8 @@ INSERT INTO contact_status_history (contact_id, status_id, changed_by, changed_a
 
 -- What the AI suggested vs. what staff chose (accuracy logging)
 INSERT INTO ai_triage (inquiry_id, suggested_type_id, suggested_pillar_id, suggested_owner_id, suggested_value, spam_score, draft_reply, model_name, was_overridden, overridden_by, created_at) VALUES
- (28,3,3,2,'medium',0.02,'Hi Olivia, thank you for your interest in the university project board...','claude-haiku', TRUE, 1, now() - interval '1 day'),
- (2, 1,2,1,'medium',0.01,'Hi David, thank you for wanting to fund a WASH station...','claude-haiku', FALSE, NULL, '2026-11-04 09:00-07');
+ (28,3,3,2,'medium',0.02,'Hi Olivia,' || chr(10) || chr(10) || 'Thank you for thinking of SRCA for your AIS chapter''s winter service project. An inventory tracker for our farming pilot is the kind of practical help that could make a real difference to the team running it. A staff member will follow up with you about what the farm needs and how student projects work with us, including our university project board.' || chr(10) || chr(10) || 'Warm regards,' || chr(10) || 'The SRCA team','claude-haiku', TRUE, 1, now() - interval '1 day'),
+ (2, 1,2,1,'medium',0.01,'Hi David,' || chr(10) || chr(10) || 'Thank you for your interest in funding clean water for families in the Solomon Islands. A WASH station gives a family a water tank, toilet, shower and washing sink at home. A staff member will follow up with you about the current cost of a full station and how we report back to donors once a station is built.' || chr(10) || chr(10) || 'Warm regards,' || chr(10) || 'The SRCA team','claude-haiku', FALSE, NULL, '2026-11-04 09:00-07');
 
 -- ---------- Site pages (drafts -> published, with version history) ----------
 INSERT INTO page (slug, title) VALUES ('home','Home'),('about','About'),('accountability','Accountability'),
