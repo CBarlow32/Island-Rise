@@ -2,7 +2,7 @@
 
 ## Database and deployment
 
-The additive `inquiry_followup_migration.sql` creates `contact_relationship` and `email_outbox` without changing historical inquiries or sending email. It was applied to the connected local database on December 1, 2026; apply it separately to each other target database before deploying the updated app. Do not run the destructive `srca_schema.sql` on an existing database. The migration is repeatable for this schema, but `IF NOT EXISTS` does not repair an incompatible existing table: compare that target first.
+The additive `scripts/migrations/inquiry_followup_migration.sql` creates `contact_relationship` and `email_outbox` without changing historical inquiries or sending email. It was applied to the connected local database on December 1, 2026; apply it separately to each other target database before deploying the updated app. Do not run the destructive `database/srca_schema.sql` on an existing database. The migration is repeatable for this schema, but `IF NOT EXISTS` does not repair an incompatible existing table: compare that target first.
 
 New inquiry saves, contact matching, owner assignment and outgoing-message creation happen in one database transaction. An existing eligible owner is retained. Otherwise an active, MFA-enrolled admin or editor with the fewest open contacts is chosen; seeded example addresses are excluded. If nobody is eligible, the inquiry remains unassigned and the dashboard links to it. Staff can change the owner; pending notices for the old owner are cancelled and notices for unanswered, non-spam inquiries are queued for the new owner. A notice already being transmitted cannot always be recalled.
 

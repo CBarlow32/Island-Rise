@@ -20,3 +20,9 @@ npm start
 Then open [http://localhost:3001](http://localhost:3001). The `PORT` setting remains in that terminal until it is changed or removed with `Remove-Item Env:PORT`.
 
 From the parent `INTEX` folder, run `node SRCA/index.js` instead. `/health/ready` checks the database connection. The staff portal at `/admin/` needs the separate setup described in [ADMIN_SETUP.md](ADMIN_SETUP.md).
+
+## Database build
+
+The complete PostgreSQL schema and sample seed data are in [database/srca_schema.sql](database/srca_schema.sql). From the project folder, use `psql -d srca -f database/srca_schema.sql` to build a fresh database. **The script drops and rebuilds the `srca` schema, deleting all existing data and staff accounts in that schema.** It includes sample records and placeholder staff passwords.
+
+For an existing database, back it up and review the targeted upgrade scripts in [scripts/migrations](scripts/migrations) rather than running the full build. Database and deployment documentation is in [docs](docs).
