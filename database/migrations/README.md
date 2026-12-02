@@ -35,3 +35,4 @@ older database. The results should match.
 | `001_accountability_spending_and_documents.sql` | Adds the `spending` table with sample rows; publishes the two sample report PDFs | PR #32, PR #34 |
 | `002_story_photo_management.sql` | Adds consent details, individual withdrawal, photo drafts, and consent-count checks | Story and photo management |
 | `003_university_reviews.sql` | Tracks milestone report reviews and the staff member recording a funding release | University reviewer workflow |
+| `004_university_inquiry_links.sql` | Links university applications to their CRM inquiry and matches verifiable earlier submissions | University inquiry integration |

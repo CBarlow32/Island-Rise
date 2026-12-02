@@ -37,15 +37,37 @@ test("university grant review from rubric scoring through a single audited relea
             await trx("srca.crm_status").insert({ status_name: "New", sort_order: 1 });
             await trx("srca.contact").insert({ first_name: "Lead", last_name: "Student", email: "lead@unit.invalid", country: "US", status_id: 1 });
             await trx("srca.university_problem").insert({ pillar_id: 1, title: "School project", description: "Build a library." });
-            await trx("srca.team_application").insert({ problem_id: 1, contact_id: 1, team_name: "Library team", proposal: "Proposal text" });
+            await trx("srca.inquiry_type").insert({ type_name: "university" });
+            await trx("srca.support_type").insert({ support_name: "Student projects" });
             await trx("srca.rubric_criterion").insert([{ criterion_name: "Fit", max_points: 10 }, { criterion_name: "Impact", max_points: 5 }]);
             const app = express();
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
             app.use(express.urlencoded({extended: true}));
-            app.use("/admin", createAdminRouter({ db: trx, publicRouter: express.Router(), sessionStore: new session.MemoryStore() }));
+            const triaged = [];
+            const publicRouter = require("../routes/public")({ db: trx, triageInBackground: id => triaged.push(id) });
+            app.use("/admin", createAdminRouter({ db: trx, publicRouter, sessionStore: new session.MemoryStore() }));
+            app.use(publicRouter);
             server = await new Promise(resolve => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
             const origin = "http://127.0.0.1:" + server.address().port;
+            // The same lead sends a general inquiry and applies twice. Only applications enter review.
+            const form = { first_name: "Lead", last_name: "Student", email: "LEAD@unit.invalid", country: "Canada",
+                university_program: "Information Systems", university: "Test University", consent_to_contact: "yes",
+                team_size: "3", approach: "We will build and pilot an offline library with the partner schools." };
+            async function submit(path, body) {
+                const response = await fetch(origin + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body) });
+                assert.equal(response.status, 303, await response.text());
+            }
+            await submit("/contact", { ...form, inquiry_type: "university", organization: form.university,
+                pillars: "1", supports: "1", message: "Please tell us about university partnerships." });
+            for (const team_name of ["Library team", "Second team"]) {
+                await submit("/university-projects/1/apply", { ...form, team_name });
+            }
+            const applications = await trx("srca.team_application").orderBy("application_id");
+            assert.deepEqual(applications.map(a => [a.contact_id, a.inquiry_id]), [[1,2],[1,3]]);
+            assert.deepEqual(triaged, [1,2,3]);
+            const jobs = await trx("srca.email_outbox").where({ inquiry_id: 2 }).orderBy("kind");
+            assert.deepEqual(jobs.map(j => j.kind), ["acknowledgment","owner_notice"]);
             const detail = "/admin/university/1";
             const csrfOf = html => html.match(/name="_csrf" value="([^"]+)"/)[1];
             async function login(role) {
@@ -87,6 +109,28 @@ test("university grant review from rubric scoring through a single audited relea
             assert.equal((await trx("srca.application_score")).length, 4);
             assert.equal((await editor.post("/decision", { decision: "approved", version: decision })).status, 409);
             assert.equal((await editor.post("/decision", { decision: "approved", version: await version(editor, "decision") })).status, 303);
+            const crm = await editor.get("/admin/contacts/1");
+            assert.equal(crm.status, 200);
+            assert.ok(crm.html.includes('href="/admin/university/1">Review application for Library team</a> · approved'));
+            assert.ok((await editor.get(detail)).html.includes('href="/admin/contacts/1#inquiry-2"'));
+            assert.equal((await trx("srca.inquiry").where({ inquiry_id: 2 }).first()).first_response_at, null);
+            const response = await editor.get("/admin/inquiries/2/responded", { _csrf: csrfOf(crm.html) });
+            assert.equal(response.status, 303);
+            assert.match((await editor.get(detail)).html, /Staff response recorded/);
+            assert.match((await editor.get("/admin/university/2")).html, /Awaiting staff response/);
+            const [legacy] = await trx("srca.team_application").insert({
+                contact_id: 1, problem_id: 1, team_name: "Earlier application", proposal: "Archived proposal"
+            }).returning("application_id");
+            const legacyPath = "/admin/university/" + legacy.application_id;
+            const linkPath = legacyPath + "/link-inquiry";
+            const legacyPage = await editor.get(legacyPath);
+            assert.match(legacyPage.html, /Link an existing inquiry/);
+            assert.doesNotMatch((await viewer.get(legacyPath)).html, /Link an existing inquiry/);
+            assert.equal((await viewer.get(linkPath, { _csrf: csrfOf((await viewer.get(legacyPath)).html), inquiry_id: "1" })).status, 403);
+            const legacyCsrf = csrfOf(legacyPage.html);
+            assert.equal((await editor.get(linkPath, { _csrf: legacyCsrf, inquiry_id: "2" })).status, 409);
+            assert.equal((await editor.get(linkPath, { _csrf: legacyCsrf, inquiry_id: "1" })).status, 303);
+            assert.match((await editor.get(legacyPath)).html, /Open CRM inquiry #1/);
             const milestone = { title: "Prototype", due_date: "2027-06-01", amount: "500.25", count: "0" };
             assert.equal((await editor.post("/milestones", milestone)).status, 303);
             assert.equal((await editor.post("/milestones", milestone)).status, 409);

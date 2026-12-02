@@ -7,6 +7,8 @@
        groups.get(group).push(field);
    } %>
 <% if (item.isMedia) { %><a class="back" href="/admin/stories#<%= item.kind %>">← Stories &amp; consent</a><% } else { %><a class="back" href="/admin/site#<%= item.kind %>">← Site management</a><% } %>
+<% const linkedEntry = item.kind === 'stories' ? editing.entry_id : item.kind === 'photos' && editing.placement?.startsWith('entry:') ? editing.placement.slice(6) : null; %>
+<% if (linkedEntry) { %><a class="back" href="/admin/entries<%= writable ? '/' + linkedEntry + '/edit' : '?entry=' + linkedEntry %>">← Field entry #<%= linkedEntry %></a><% } %>
 <section class="page-heading"><div><h1><%= item.title %></h1><p><%= item.note || item.path %></p></div>
     <% if (!item.isMedia || (item.published && !item.withdrawnAt && !publishedProblem && item.path !== '/our-work')) { %><a class="button outline" href="<%= item.path %>" target="_blank" rel="noopener">View public page ↗</a><% } %>
 </section>

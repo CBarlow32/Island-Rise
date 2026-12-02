@@ -128,6 +128,63 @@ test("approving a field entry changes the public results; rejected entries never
             assert.doesNotMatch(viewerPage.body, /Withdraw approval/);
             assert.equal((await review(viewer, base.entry_id, { _csrf: token(viewerPage.body), decision: "reject", expected_status: "approved", review_comment: "x" })).status, 403);
             assert.equal((await publicWater()).people, 100);
+            // Corrections to a published entry return it to review. A stale form cannot publish them.
+            const editUrl = "/admin/entries/" + base.entry_id + "/edit";
+            const form = await editor(editUrl);
+            assert.equal(form.status, 200);
+            assert.match(form.body, /value="2026-11-01"/);
+            assert.match(form.body, /people with clean water/);
+            assert.equal((await viewer(editUrl)).status, 403);
+            const correction = { _csrf: csrf, expected_status: "approved", expected_version: "1",
+                entry_date: "2026-11-02", people_served: "0", units_completed: "", note: "Verified with the field lead." };
+            assert.equal((await post(viewer, editUrl, { ...correction, _csrf: token(viewerPage.body) })).status, 403);
+            assert.equal((await post(editor, editUrl, { ...correction, _csrf: "" })).status, 403);
+            for (const invalid of [{ people_served: "-2" }, { people_served: "0.5" }, { entry_date: "2026-02-30" }]) {
+                assert.equal((await post(editor, editUrl, { ...correction, ...invalid })).status, 400);
+            }
+            assert.equal((await post(editor, editUrl, correction)).status, 303);
+            assert.equal((await post(editor, editUrl, correction)).status, 409);
+            const saved = await local("srca.field_entry").where({ entry_id: base.entry_id }).first();
+            assert.equal(saved.version, 2);
+            assert.equal(saved.review_status, "pending");
+            assert.equal(saved.reviewed_by, null);
+            assert.equal(saved.recorded_by, 4);
+            assert.equal(saved.units_completed, null);
+            assert.equal(saved.people_served, 0);
+            assert.equal((await publicWater()).asOf, null);
+            const history = await local("srca.audit_log").where({ table_name: "field_entry", record_id: base.entry_id, action: "correct" }).first();
+            assert.equal(history.staff_id, 2);
+            assert.deepEqual(history.details.changes.people_served, { from: 100, to: 0 });
+            const decision = { _csrf: csrf, expected_status: "pending", decision: "approve" };
+            assert.equal((await review(editor, base.entry_id, { ...decision, expected_version: "1" })).status, 409);
+            assert.equal((await post(editor, editUrl, { ...correction, expected_status: "pending", expected_version: "2" })).status, 303);
+            assert.equal((await review(editor, base.entry_id, { ...decision, expected_version: "2" })).status, 303);
+            assert.deepEqual(await publicWater(), { people: 0, asOf: "2026-11-02" });
+            await local("srca.business").insert({ business_id: 1, pillar_id: 1, province_id: 1, business_name: "Training shop" });
+            await local("srca.photo").insert({ entry_id: base.entry_id, project_id: 1, storage_key: "review-test.webp", alt_text: "Site photo" });
+            const expanded = { ...correction, expected_version: "2", place: "business:1", entry_type: "business_metrics",
+                latitude: "-9.500001", longitude: "159.500001", location_source: "gps", recorded_by: "2",
+                recorded_at: "2026-11-02T09:15", form_started_at: "2026-11-02T09:10",
+                people_served: "", units_completed: "", employees: "3", hours_worked: "16.5", monthly_revenue: "125.55" };
+            for (const invalid of [{ place: "project:1" }, { latitude: "90.1" }, { location_source: "invalid" }, { entry_type: "other" }]) {
+                assert.equal((await post(editor, editUrl, { ...expanded, ...invalid })).status, 400);
+            }
+            assert.equal((await post(editor, editUrl, expanded)).status, 303);
+            const moved = await local("srca.field_entry").where({ entry_id: base.entry_id }).first();
+            assert.equal(moved.business_id, 1);
+            assert.equal(moved.project_id, null);
+            assert.equal(moved.recorded_by, 4);
+            assert.equal(moved.recorded_at.toISOString(), saved.recorded_at.toISOString());
+            assert.equal(moved.form_started_at, saved.form_started_at);
+            assert.equal(moved.latitude, "-9.500001");
+            assert.equal(moved.monthly_revenue, "125.55");
+            assert.equal(moved.review_status, "pending");
+            assert.deepEqual(await local("srca.photo").where({ entry_id: base.entry_id }).first("project_id", "business_id"),
+                { project_id: null, business_id: 1 });
+            const after = await editor(editUrl);
+            assert.match(after.body, /Edit photo · Site photo/);
+            assert.match(after.body, /Recorded by Test field/);
+            assert.match((await editor("/admin/entries?entry=" + base.entry_id)).body, /Recorded by Test field/);
             throw new Error("rollback");
         }).catch(error => { if (error.message !== "rollback") throw error; });
     } finally {

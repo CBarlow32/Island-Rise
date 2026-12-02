@@ -14,6 +14,11 @@ module.exports = function mediaRouter({ db, writable, audit }) {
         const chosen = fields.find(f => ["consent_id", "consent_ids"].includes(f.key)).options
             .find(o => o.value === req.query.consent && !o.withdrawn);
         const initial = chosen ? { [kind === "photos" ? "consent_ids" : "consent_id"]: chosen.value } : {};
+        if (validId(req.query.entry)) {
+            const key = kind === "photos" ? "placement" : "entry_id";
+            const value = kind === "photos" ? "entry:" + req.query.entry : req.query.entry;
+            if (fields.find(f => f.key === key).options.some(o => o.value === value)) initial[key] = value;
+        }
         res.status(error?.status || 200).render("admin/media-new", { title: kind === "photos" ? "Upload a photo" : "Create a story", kind, fields,
             editing: { people_count: "", children_count: "", ...initial, ...req.body }, error: error?.message });
     }
@@ -38,7 +43,11 @@ module.exports = function mediaRouter({ db, writable, audit }) {
                         const [row] = await trx("srca.story").insert({ ...content, status: "draft" }).returning("story_id");
                         id = row.story_id;
                     } else {
+                        const entryId = content.placement.startsWith("entry:") ? Number(content.placement.slice(6)) : null;
+                        if (entryId && !await trx("srca.field_entry").where({ entry_id: entryId }).first("entry_id"))
+                            throw fail(400, "Choose an existing field report.");
                         const [row] = await trx("srca.photo").insert({ ...savedFile, caption: content.caption, alt_text: content.alt_text,
+                            entry_id: entryId,
                             width_px: prepared.width, original_file: String(req.file.originalname).replaceAll("\\", "/").split("/").pop().slice(0, 150),
                             shows_people: content.people_count > 0, shows_children: content.children_count > 0,
                             people_count: content.people_count, children_count: content.children_count, is_published: false }).returning("photo_id");

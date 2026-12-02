@@ -38,6 +38,10 @@ async function queueNewsletter(db, updateId, staffId) {
         if (!update) { const e = new Error("Donor update not found."); e.status = 404; throw e; }
         if (update.status === "sent") { const e = new Error("This update was already sent to subscribers."); e.status = 409; throw e; }
         if (update.status !== "approved") { const e = new Error("Approve the update before sending it."); e.status = 409; throw e; }
+        const data = await donorUpdates.loadDonorUpdate(trx, updateId);
+        if (data.figures.some(f => f.stale)) {
+            throw Object.assign(new Error("A source entry changed. Create and approve a new draft before sending."), { status: 409 });
+        }
         const people = await subscribers(trx).select("contact_id", "email");
         if (!people.length) { const e = new Error("No one has signed up for updates yet, so there is no one to send to."); e.status = 400; throw e; }
         const rows = people.map(p => ({ kind: "newsletter", contact_id: p.contact_id, donor_update_id: update.donor_update_id, recipient_email: p.email }));
@@ -70,6 +74,7 @@ async function buildMessage(db, job, settings, env = process.env) {
     if (!contact || !contact.newsletter_opt_in) return null;
     const data = await donorUpdates.loadDonorUpdate(db, job.donor_update_id);
     if (!data || data.update.status !== "sent") return null;
+    if (data.figures.some(f => f.stale)) throw Object.assign(new Error("A source entry changed after drafting."), { permanent: true });
     const org = await db("srca.org_profile").first("org_name", "mailing_address", "street_address");
     const unsubscribe = `${base}/unsubscribe/${contact.unsubscribe_token}`;
     const text = [

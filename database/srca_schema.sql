@@ -167,6 +167,8 @@ CREATE TABLE inquiry (
     first_response_at   TIMESTAMPTZ                                            -- NULL = nobody replied yet
 );
 
+CREATE UNIQUE INDEX inquiry_id_contact_uq ON inquiry (inquiry_id, contact_id);
+
 CREATE TABLE inquiry_pillar (
     inquiry_id INT      NOT NULL REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,
     pillar_id  SMALLINT NOT NULL REFERENCES pillar(pillar_id),
@@ -507,6 +509,8 @@ CREATE TABLE team_application (
     application_id SERIAL PRIMARY KEY,
     problem_id     INT          NOT NULL REFERENCES university_problem(problem_id),
     contact_id     INT          NOT NULL REFERENCES contact(contact_id),   -- team lead
+    inquiry_id     INT UNIQUE,  -- legacy applications may lack a verified source inquiry
+    CONSTRAINT team_application_inquiry_contact_fk FOREIGN KEY (inquiry_id, contact_id) REFERENCES inquiry(inquiry_id, contact_id),
     team_name      VARCHAR(100) NOT NULL,
     proposal       TEXT         NOT NULL,
     status         VARCHAR(12)  NOT NULL DEFAULT 'submitted'

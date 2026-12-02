@@ -81,7 +81,13 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         const id = Number(req.params.id);
         const application = await applications(db).where("a.application_id", id).first();
         if (!application) fail(404, "Application not found.");
-        const [criteria, rows, milestones] = await Promise.all([
+        const candidates = db("srca.inquiry as i")
+            .leftJoin("srca.team_application as linked", "linked.inquiry_id", "i.inquiry_id")
+            .where("i.contact_id", application.contact_id).whereNull("linked.application_id")
+            .orderBy("i.submitted_at", "desc").select("i.inquiry_id", "i.submitted_at", "i.message");
+        const [inquiry, unlinked, criteria, rows, milestones] = await Promise.all([
+            application.inquiry_id ? db("srca.inquiry").where({ inquiry_id: application.inquiry_id }).first("first_response_at", "is_spam") : null,
+            !application.inquiry_id && req.staff.role_name !== "viewer" ? candidates : [],
             rubric(db), scores(db, id),
             db("srca.milestone as m")
                 .leftJoin("srca.staff_user as r", "m.report_reviewed_by", "r.staff_id")
@@ -94,7 +100,7 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         const flash = req.session.universityFlash;
         delete req.session.universityFlash;
         res.render("admin/university-application", {
-            title: application.team_name, application, criteria, milestones,
+            title: application.team_name, application, inquiry, unlinked, criteria, milestones,
             reviewers: reviewersFor(criteria, rows), own: Object.fromEntries(own.map(r => [r.criterion_id, r.points])),
             scoreVersion: fingerprint([criteria, own]), decisionVersion: fingerprint([criteria, rows]),
             milestoneCount: milestones.length, open: open(application.status),
@@ -115,6 +121,19 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
             res.redirect(303, "/admin/university/" + id);
         });
     }
+
+    action("link-inquiry", async (trx, app, req) => {
+        if (app.inquiry_id) fail(409, "This application already has a linked inquiry.");
+        const id = Number(req.body.inquiry_id);
+        if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) fail(400, "Choose an inquiry for this team lead.");
+        const inquiry = await trx("srca.inquiry").where({ inquiry_id: id, contact_id: app.contact_id }).forUpdate().first();
+        if (!inquiry) fail(400, "Choose an inquiry for this team lead.");
+        if (await trx("srca.team_application").where({ inquiry_id: id }).first())
+            fail(409, "Another application is already linked to that inquiry.");
+        await trx("srca.team_application").where({ application_id: app.application_id }).update({ inquiry_id: id });
+        await audit(trx, req.staff, "link_inquiry", "team_application", app.application_id, { inquiry_id: id });
+        return "CRM inquiry linked.";
+    });
 
     action("scores", async (trx, app, req) => {
         if (!open(app.status)) fail(409, "Scoring closed when the team decision was recorded.");

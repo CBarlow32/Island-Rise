@@ -198,7 +198,7 @@ router.get("/contacts/:id", wrap(async (req, res) => {
     if (!contact) return res.sendStatus(404);
     const [notes, inquiries, statuses, owners, related, organizations, emailJobs] = await Promise.all([
         db("srca.crm_note as n").join("srca.staff_user as u", "u.staff_id", "n.staff_id").where("n.contact_id", contact.contact_id).select("n.*", "u.first_name", "u.last_name").orderBy("n.created_at", "desc"),
-        db("srca.inquiry as i").join("srca.inquiry_type as t", "t.inquiry_type_id", "i.inquiry_type_id").leftJoin("srca.ai_triage as a", "a.inquiry_id", "i.inquiry_id").where("i.contact_id", contact.contact_id).select("i.*", "t.type_name", "a.spam_score", "a.draft_reply", "a.triage_id", "a.suggested_type_id", "a.suggested_pillar_id", "a.suggested_owner_id", "a.suggested_value", "a.was_overridden").select(db.raw("EXISTS (SELECT 1 FROM srca.v_overdue_inquiries o WHERE o.inquiry_id = i.inquiry_id) as overdue")).orderBy("i.submitted_at", "desc"),
+        db("srca.inquiry as i").join("srca.inquiry_type as t", "t.inquiry_type_id", "i.inquiry_type_id").leftJoin("srca.ai_triage as a", "a.inquiry_id", "i.inquiry_id").leftJoin("srca.team_application as ta", "ta.inquiry_id", "i.inquiry_id").where("i.contact_id", contact.contact_id).select("i.*", "ta.application_id", "ta.team_name", "ta.status as application_status", "t.type_name", "a.spam_score", "a.draft_reply", "a.triage_id", "a.suggested_type_id", "a.suggested_pillar_id", "a.suggested_owner_id", "a.suggested_value", "a.was_overridden").select(db.raw("EXISTS (SELECT 1 FROM srca.v_overdue_inquiries o WHERE o.inquiry_id = i.inquiry_id) as overdue")).orderBy("i.submitted_at", "desc"),
         db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"),
         db("srca.contact_relationship as cr").join("srca.contact as c", function () { this.on("c.contact_id", "=", db.raw("CASE WHEN cr.contact_id = ? THEN cr.related_contact_id ELSE cr.contact_id END", [contact.contact_id])); }).where(q => q.where("cr.contact_id", contact.contact_id).orWhere("cr.related_contact_id", contact.contact_id)).select("c.contact_id", "c.first_name", "c.last_name", "c.email", "cr.relationship").orderBy("c.first_name"),
         db("srca.organization").select("organization_id", "org_name").orderBy("org_name"),
@@ -352,6 +352,7 @@ router.use(mediaRouter({ db, writable, audit }));
 // Every public number reads views that only count APPROVED entries
 // (v_public_results, v_headline_results, v_impact_map, v_business_progress),
 // so approving an entry changes the public results and a rejected entry never counts.
+const { metricsFor, editorOptions, placeOf, corrections } = require("../services/field-entry-review");
 const REVIEW_STATUSES = ["pending", "approved", "rejected"];
 const DECISIONS = { approve: "approved", reject: "rejected" };
 router.get("/entries", wrap(async (req, res) => {
@@ -369,7 +370,7 @@ router.get("/entries", wrap(async (req, res) => {
         .leftJoin("srca.staff_user as rv", "rv.staff_id", "e.reviewed_by")
         .where("e.review_status", status)
         .select("e.entry_id", "e.entry_type", "e.entry_date", "e.people_served", "e.units_completed", "e.employees", "e.hours_worked", "e.monthly_revenue",
-            "e.note", "e.recorded_at", "e.synced_at", "e.location_source", "e.review_status", "e.reviewed_at", "e.review_comment",
+            "e.version", "e.note", "e.recorded_at", "e.synced_at", "e.location_source", "e.review_status", "e.reviewed_at", "e.review_comment",
             "pl.pillar_name", "pr.project_name", "b.business_name", "pg.people_label", "pg.unit_label",
             "r.first_name as recorder_first", "r.last_name as recorder_last", "rv.first_name as reviewer_first", "rv.last_name as reviewer_last")
         .select(db.raw("(SELECT count(*) FROM srca.photo ph WHERE ph.entry_id = e.entry_id) AS photo_count"))
@@ -391,6 +392,67 @@ router.get("/entries", wrap(async (req, res) => {
     delete req.session.reviewFlash;
     res.render("admin/entries", { title: "Field entries", status, pillarId, entryId, entries, tally, pillars, results, flash });
 }));
+function editableEntry(db, id) {
+    return db("srca.field_entry as e")
+        .leftJoin("srca.project as p", "p.project_id", "e.project_id")
+        .leftJoin("srca.program as pg", "pg.program_id", "p.program_id")
+        .leftJoin("srca.business as b", "b.business_id", "e.business_id")
+        .join("srca.staff_user as u", "u.staff_id", "e.recorded_by")
+        .where("e.entry_id", id)
+        .first("e.*", "p.project_name", "b.business_name", "pg.people_label", "pg.unit_label",
+            "u.first_name", "u.last_name", db.raw("to_char(e.entry_date, 'YYYY-MM-DD') as day"));
+}
+
+router.get("/entries/:id/edit", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    const entry = await editableEntry(db, req.params.id);
+    if (!entry) return res.sendStatus(404);
+    res.render("admin/field-entry-edit", { title: "Edit field entry", entry, fields: metricsFor(entry),
+        options: await editorOptions(db, entry), values: { ...entry, entry_date: entry.day, place: placeOf(entry) }, errors: [] });
+}));
+
+router.post("/entries/:id/edit", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(404);
+    const result = await db.transaction(async trx => {
+        const entry = await editableEntry(trx, req.params.id).forUpdate("e");
+        if (!entry) throw Object.assign(new Error("Field entry not found."), { status: 404 });
+        if (String(entry.version) !== req.body.expected_version || entry.review_status !== req.body.expected_status)
+            throw Object.assign(new Error("This entry changed. Reopen it to review the latest version."), { status: 409 });
+        const fields = metricsFor(entry);
+        const options = await editorOptions(trx, entry);
+        const { values, errors } = corrections(entry, fields, req.body, options);
+        if (errors.length) return { entry, fields, errors, options };
+        const original = { entry_date: entry.day, note: entry.note?.replace(/\r\n/g, "\n") || null };
+        Object.assign(original, { project_id: entry.project_id, business_id: entry.business_id, entry_type: entry.entry_type,
+            latitude: Number(entry.latitude), longitude: Number(entry.longitude), location_source: entry.location_source });
+        for (const { key } of fields) original[key] = entry[key] == null ? null : Number(entry[key]);
+        const changes = {};
+        for (const [key, value] of Object.entries(values)) {
+            if (original[key] !== value) changes[key] = { from: original[key], to: value };
+        }
+        if (!Object.keys(changes).length) return { changed: false };
+        await trx("srca.field_entry").where({ entry_id: entry.entry_id }).update({
+            ...Object.fromEntries(Object.keys(changes).map(key => [key, values[key]])), version: entry.version + 1, review_status: "pending",
+            reviewed_by: null, reviewed_at: null, review_comment: null
+        });
+        // Field uploads also carry placement columns used by the public pillar galleries.
+        if (changes.project_id || changes.business_id) {
+            await trx("srca.photo").where({ entry_id: entry.entry_id })
+                .update({ project_id: values.project_id, business_id: values.business_id });
+        }
+        await audit(trx, req.staff, "correct", "field_entry", entry.entry_id,
+            { changes, previous_status: entry.review_status, version: entry.version + 1 });
+        return { changed: true, wasPublic: entry.review_status === "approved" };
+    });
+    if (result.errors) return res.status(400).render("admin/field-entry-edit", {
+        ...result, title: "Edit field entry", values: req.body
+    });
+    if (result.wasPublic) publicRouter.clearResultsCache?.();
+    req.session.reviewFlash = { entryId: Number(req.params.id), message: result.changed
+        ? "Corrections saved. Review the updated entry before approving it." : "No changes to save." };
+    res.redirect(303, "/admin/entries?entry=" + req.params.id);
+}));
+
 router.post("/entries/:id/review", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const to = DECISIONS[req.body.decision];
@@ -403,6 +465,9 @@ router.post("/entries/:id/review", writable, wrap(async (req, res) => {
         if (!row) { const e = new Error("Field entry not found."); e.status = 404; throw e; }
         // Two reviewers on the same entry: the second one is told, not silently overwritten.
         if (row.review_status !== expected) { const e = new Error(`This entry was already ${row.review_status} by another staff member. Reload the page to see the latest status.`); e.status = 409; throw e; }
+        // A form loaded before editing was available could only have seen the original version.
+        if (String(row.version) !== (req.body.expected_version ?? "1"))
+            throw Object.assign(new Error("The field entry was edited. Review the latest values before deciding."), { status: 409 });
         if (row.review_status === to) return row;
         await trx("srca.field_entry").where({ entry_id: row.entry_id }).update({ review_status: to, reviewed_by: req.staff.staff_id, reviewed_at: trx.fn.now(), review_comment: comment });
         await audit(trx, req.staff, to === "approved" ? "approve" : "reject", "field_entry", row.entry_id, { from: row.review_status, to, ...(comment ? { reason: comment } : {}) });
@@ -496,7 +561,7 @@ router.post("/donor-updates/:id/approve", writable, wrap(async (req, res) => {
     const data = await donorUpdates.loadDonorUpdate(db, req.params.id);
     if (!data) return res.status(404).send("Donor update not found.");
     // Never approve a figure whose source entry has since been rejected
-    if (data.figures.some(f => f.stale)) return res.status(409).send("A source entry was rejected after this draft was made, so some figures are out of date. Create a new draft for this period.");
+    if (data.figures.some(f => f.stale)) return res.status(409).send("A source entry changed after this draft was made, so some figures are out of date. Create a new draft for this period.");
     if (donorUpdates.missingTokens(data.update.draft_body, data.figures).length) return res.status(409).send("The draft refers to a figure that no longer exists. Remove the [missing figure] text first.");
     const count = await db.transaction(async trx => {
         const n = await trx("srca.donor_update").where({ donor_update_id: req.params.id, status: "draft" }).update({ status: "approved", approved_by: req.staff.staff_id, approved_at: trx.fn.now() });
