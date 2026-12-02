@@ -1,0 +1,46 @@
+<%- include('partials/head') %>
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ADMINISTRATION</p>
+        <h1>Audit log</h1>
+        <p>Every change, approval, export and staff-account action in the staff portal, newest first. This record can’t be edited or deleted from here.</p>
+    </div>
+</section>
+
+<section class="panel">
+    <form method="get" action="/admin/audit" class="filters">
+        <label>Staff member<select name="staff"><option value="">Everyone</option><% people.forEach(p => { %><option value="<%= p.staff_id %>" <%= filters.staff === p.staff_id ? 'selected' : '' %>><%= p.first_name %> <%= p.last_name %></option><% }) %></select></label>
+        <label>Action<select name="action"><option value="">All actions</option><% actions.forEach(a => { %><option value="<%= a %>" <%= filters.action === a ? 'selected' : '' %>><%= a %></option><% }) %></select></label>
+        <label>Area<select name="area"><option value="">All areas</option><% areas.forEach(a => { %><option value="<%= a.value %>" <%= filters.area === a.value ? 'selected' : '' %>><%= a.label %></option><% }) %></select></label>
+        <label>From<input type="date" name="from" value="<%= filters.from %>"></label>
+        <label>To<input type="date" name="to" value="<%= filters.to %>"></label>
+        <button class="button outline" type="submit">Apply filters</button><a href="/admin/audit">Clear</a>
+    </form>
+</section>
+
+<section class="panel">
+    <div class="section-label"><strong><%= count.toLocaleString('en-US') %> <%= count === 1 ? 'event' : 'events' %></strong><span>Times are UTC · page <%= page %> of <%= pages %></span></div>
+    <% if (!entries.length) { %><div class="empty">No events match these filters.</div><% } else { %>
+    <div class="table-wrap"><table>
+        <thead><tr><th>When</th><th>Who</th><th>Action</th><th>What</th><th>Details</th></tr></thead>
+        <tbody>
+        <% entries.forEach(e => { %>
+            <tr>
+                <td><%= e.when %></td>
+                <td><% if (e.first_name) { %><strong><%= e.first_name %> <%= e.last_name %></strong><span class="subtext"><%= e.role_name %></span><% } else { %><span class="subtext">System</span><% } %></td>
+                <td><span class="badge"><%= e.action %></span></td>
+                <td><% if (e.link) { %><a href="<%= e.link %>"><%= e.area %><%= e.record_id ? ' #' + e.record_id : '' %></a><% } else { %><%= e.area %><%= e.record_id ? ' #' + e.record_id : '' %><% } %></td>
+                <td><% if (e.lines.length) { %><ul class="audit-details"><% e.lines.forEach(([k, v]) => { %><li><span class="subtext"><%= k %>:</span> <%= v %></li><% }) %></ul><% } else { %>—<% } %></td>
+            </tr>
+        <% }) %>
+        </tbody>
+    </table></div>
+    <% } %>
+    <% if (pages > 1) { %>
+    <nav class="actions" aria-label="Audit log pages" style="margin-top:16px">
+        <% if (page > 1) { %><a class="button outline small-button" href="<%= query({ page: page - 1 }) %>">← Newer</a><% } %>
+        <% if (page < pages) { %><a class="button outline small-button" href="<%= query({ page: page + 1 }) %>">Older →</a><% } %>
+    </nav>
+    <% } %>
+</section>
+<%- include('partials/foot') %>
