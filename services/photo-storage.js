@@ -3,6 +3,21 @@ const path = require("path");
 const crypto = require("crypto");
 const sharp = require("sharp");
 
+const {
+    S3Client,
+    PutObjectCommand,
+    GetObjectCommand,
+    DeleteObjectCommand
+} = require("@aws-sdk/client-s3");
+
+const PHOTO_BUCKET = process.env.PHOTO_BUCKET || "";
+
+const s3 = PHOTO_BUCKET
+    ? new S3Client({
+        region: process.env.AWS_REGION || "us-east-2"
+    })
+    : null;
+
 // Private local storage for development.
 const STORAGE_ROOT = process.env.PHOTO_STORAGE_DIR ? path.resolve(process.env.PHOTO_STORAGE_DIR) : path.join(
     __dirname,
@@ -12,6 +27,78 @@ const STORAGE_ROOT = process.env.PHOTO_STORAGE_DIR ? path.resolve(process.env.PH
 );
 
 const MAX_PHOTO_SIZE = 300000;
+// Retrieve a private object from S3.
+async function readS3Photo(key) {
+    try {
+        const result = await s3.send(
+            new GetObjectCommand({
+                Bucket: PHOTO_BUCKET,
+                Key: key
+            })
+        );
+
+        return Buffer.from(
+            await result.Body.transformToByteArray()
+        );
+
+    } catch (error) {
+        if (
+            error.name === "NoSuchKey" ||
+            error.$metadata?.httpStatusCode === 404
+        ) {
+            error.code = "ENOENT";
+        }
+
+        throw error;
+    }
+}
+
+// Upload without overwriting an existing object.
+async function saveS3Photo(key, buffer) {
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+            await s3.send(
+                new PutObjectCommand({
+                    Bucket: PHOTO_BUCKET,
+                    Key: key,
+                    Body: buffer,
+                    ContentType: "image/webp",
+                    ServerSideEncryption: "AES256",
+                    IfNoneMatch: "*"
+                })
+            );
+
+            return {
+                storage_key: key,
+                size_bytes: buffer.length
+            };
+
+        } catch (error) {
+
+            const status = error.$metadata?.httpStatusCode;
+
+            if (status === 409 && attempt < 2) {
+                continue;
+            }
+
+            if (status !== 412) {
+                throw error;
+            }
+
+            const existing = await readS3Photo(key);
+
+            if (!existing.equals(buffer)) {
+                throw new Error("Photo storage conflict.");
+            }
+
+            return {
+                storage_key: key,
+                size_bytes: buffer.length
+            };
+        }
+    }
+}
 
 // Validate the compressed photo.
 function validatePhotoBuffer(buffer) {
@@ -45,6 +132,9 @@ async function savePhoto(photoUuid, buffer) {
     validatePhotoBuffer(buffer);
 
     const fileName = `${photoUuid.toLowerCase()}.webp`;
+    if (s3) {
+        return saveS3Photo(`field-photos/${fileName}`, buffer);
+    }
     const filePath = path.join(STORAGE_ROOT, fileName);
 
     await fs.mkdir(STORAGE_ROOT, { recursive: true });
@@ -65,7 +155,9 @@ async function savePhoto(photoUuid, buffer) {
             }
 
             // A retry is allowed only if the file is identical.
-            const existing = await fs.readFile(filePath);
+            const existing = s3
+                ? await readS3Photo(`field-photos/${photoUuid.toLowerCase()}.webp`)
+                : await fs.readFile(filePath);
 
             if (!existing.equals(buffer)) {
                 throw new Error("Photo UUID conflict.");
@@ -123,6 +215,10 @@ async function saveConflictPhoto(buffer) {
     const hash = createHash("sha256")
         .update(buffer)
         .digest("hex");
+
+    if (s3) {
+        return saveS3Photo(`conflict-photos/${hash}.webp`, buffer);
+    }
 
     const directory = path.join(
         path.dirname(STORAGE_ROOT),
@@ -187,8 +283,27 @@ function photoPath(storageKey) {
     return path.join(STORAGE_ROOT, path.basename(storageKey));
 }
 async function readPhoto(storageKey) {
-    return fs.readFile(photoPath(storageKey));
+    const filePath = photoPath(storageKey);
+
+    if (s3) {
+        return readS3Photo(storageKey);
+    }
+
+    return fs.readFile(filePath);
 }
 async function removePhoto(storageKey) {
-    await fs.rm(photoPath(storageKey), { force: true });
+    const filePath = photoPath(storageKey);
+
+    if (s3) {
+        await s3.send(
+            new DeleteObjectCommand({
+                Bucket: PHOTO_BUCKET,
+                Key: storageKey
+            })
+        );
+
+        return;
+    }
+
+    await fs.rm(filePath, { force: true });
 }

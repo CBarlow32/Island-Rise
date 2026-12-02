@@ -1,0 +1,72 @@
+-- SRCA Production Database Permissions
+-- Run as the database administrator after initializing the RDS database.
+-- Do not run against the local development database.
+
+BEGIN;
+
+-- Create database roles if they do not already exist.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'srca_owner'
+    ) THEN
+        CREATE ROLE srca_owner NOLOGIN;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'srca_app'
+    ) THEN
+        CREATE ROLE srca_app LOGIN;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'srca_readonly'
+    ) THEN
+        CREATE ROLE srca_readonly NOLOGIN;
+    END IF;
+END
+$$;
+
+-- Restrict access to the production database.
+REVOKE ALL ON DATABASE srca FROM PUBLIC;
+
+GRANT CONNECT ON DATABASE srca
+TO srca_owner, srca_app, srca_readonly;
+
+-- Restrict schema access.
+REVOKE ALL ON SCHEMA srca FROM PUBLIC;
+
+GRANT USAGE, CREATE ON SCHEMA srca TO srca_owner;
+
+GRANT USAGE ON SCHEMA srca
+TO srca_app, srca_readonly;
+
+-- Allow the application to manage records.
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON ALL TABLES IN SCHEMA srca
+TO srca_app;
+
+-- Allow automatically generated primary keys.
+GRANT USAGE, SELECT
+ON ALL SEQUENCES IN SCHEMA srca
+TO srca_app;
+
+-- Allow read-only access to approved reporting views.
+GRANT SELECT ON
+    srca.v_public_results,
+    srca.v_headline_results,
+    srca.v_business_progress
+TO srca_readonly;
+
+-- Configure permissions for future objects created by the owner.
+ALTER DEFAULT PRIVILEGES FOR ROLE srca_owner
+IN SCHEMA srca
+GRANT SELECT, INSERT, UPDATE, DELETE
+ON TABLES TO srca_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE srca_owner
+IN SCHEMA srca
+GRANT USAGE, SELECT
+ON SEQUENCES TO srca_app;
+
+COMMIT;
