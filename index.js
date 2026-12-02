@@ -20,6 +20,9 @@ app.set("view engine", "ejs");
 // 5-second target. The file is read once at startup: restart the app after
 // editing public/site/site.css. (Gzipped it is only ~5 KB per page.)
 const fs = require("fs");
+// Versioned addresses for cached static files (services/asset-version.js), so
+// browsers pick up a changed stylesheet right away without losing the caching.
+app.locals.assetUrl = require("./services/asset-version").assetUrl;
 app.locals.siteCss = fs.readFileSync(path.join(__dirname, "public", "site", "site.css"), "utf8")
     .replace(/<\/style/gi, "<\\/style"); // never let the CSS close the <style> tag early
 
