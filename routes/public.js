@@ -851,6 +851,142 @@ router.post("/get-involved", inquiryLimiter, page((req, res) => handleInquiry(re
 router.post("/contact", inquiryLimiter, page((req, res) => handleInquiry(req, res, "contact")));
 
 // ---------------------------------------------------------------------
+// University project board: team applications
+// A team lead applies for one open problem. One submission, in one transaction:
+//   1. goes through the normal inquiry pipeline (saveInquiry), so the lead lands in
+//      the CRM with an owner, gets the auto-reply, and is matched to one contact by email
+//   2. adds a team_application row (status "submitted") for reviewers to score
+//      against the rubric in the admin site
+// The same spam trap, rate limits and validation as the inquiry form apply.
+// ---------------------------------------------------------------------
+async function openProblem(idParam) {
+    const id = Number.parseInt(idParam, 10);
+    if (!Number.isInteger(id) || id <= 0 || String(id) !== String(idParam)) return null;
+    return db("srca.university_problem as u")
+        .join("srca.pillar as p", "p.pillar_id", "u.pillar_id")
+        .where({ "u.problem_id": id, "u.is_open": true })
+        .first("u.problem_id", "u.pillar_id", "u.title", "u.description", "u.budget_usd", "p.pillar_name");
+}
+
+async function applyPageData(problem) {
+    const [options, rubric] = await Promise.all([
+        formOptions(),
+        safe(db("srca.rubric_criterion").select("criterion_name", "max_points").orderBy("criterion_id"), [])
+    ]);
+    return {
+        title: "Apply: " + problem.title,
+        problem,
+        options,
+        rubric,
+        rubricTotal: rubric.reduce((sum, r) => sum + Number(r.max_points), 0)
+    };
+}
+
+function validateApplication(body, problem, options) {
+    const team = {
+        team_name: clean(body.team_name, 100),
+        team_size: clean(body.team_size, 3),
+        approach: clean(body.approach, 4000),
+        skills: clean(body.skills, 2000),
+        timeline: clean(body.timeline, 2000)
+    };
+    const studentProjects = options.supports.find((s) => /student/i.test(s.support_name));
+
+    // Reuse the inquiry rules for the person (name, email, country, consent...).
+    // Type, pillar and support type are fixed by the project being applied for.
+    const { values, errors, type } = validateInquiry({
+        ...body,
+        inquiry_type: "university",
+        organization: body.university,
+        pillars: [problem.pillar_id],
+        supports: studentProjects ? [studentProjects.support_type_id] : [],
+        message: "Team application for: " + problem.title,
+        source_page: "/university-projects/" + problem.problem_id + "/apply"
+    }, options);
+    // The inquiry form calls it "organization"; here the field is "university"
+    if (errors.organization) { errors.university = "Enter your university."; delete errors.organization; }
+    delete errors.pillars;
+    delete errors.supports;
+    delete errors.message;
+
+    const size = Number.parseInt(team.team_size, 10);
+    if (!team.team_name) errors.team_name = "Enter your team's name.";
+    if (!Number.isInteger(size) || size < 1 || size > 20 || String(size) !== team.team_size) errors.team_size = "Enter how many people are on your team (1 to 20).";
+    if (team.approach.length < 50) errors.approach = "Describe how you would approach this problem (at least 50 characters).";
+
+    // What reviewers read: one proposal text with clear sections
+    const proposal = [
+        "How we would approach it:\n" + team.approach,
+        team.skills ? "Team members and skills:\n" + team.skills : null,
+        team.timeline ? "Proposed timeline:\n" + team.timeline : null,
+        "Team size: " + (Number.isInteger(size) ? size : "not given")
+    ].filter(Boolean).join("\n\n");
+
+    // The CRM message gives staff the same summary
+    values.message = "Team application for \"" + problem.title + "\" from " + (team.team_name || "a student team") +
+        (values.organization ? " (" + values.organization + ")" : "") + ".\n\n" + proposal;
+
+    // List errors in the same order as the form
+    const ORDER = ["team_name", "team_size", "university", "university_program", "approach", "first_name", "last_name",
+        "email", "phone", "country", "state_us", "consent_to_contact"];
+    const ordered = {};
+    ORDER.forEach((k) => { if (errors[k]) ordered[k] = errors[k]; });
+    Object.keys(errors).forEach((k) => { if (!ordered[k]) ordered[k] = errors[k]; });
+
+    return { values, errors: ordered, type, team: { ...team, proposal }, form: { ...values, ...team, university: clean(body.university, 150), state_us: values.state_us } };
+}
+
+router.get("/university-projects/:id/apply", page(async (req, res) => {
+    const problem = await openProblem(req.params.id);
+    if (!problem) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+    await renderPage(req, res, "university-apply", { ...(await applyPageData(problem)), values: {}, errors: {} });
+}));
+
+router.post("/university-projects/:id/apply", inquiryLimiter, page(async (req, res) => {
+    const problem = await openProblem(req.params.id);
+    if (!problem) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+    // Spam trap: pretend it worked so bots learn nothing
+    if (clean(req.body.website, 200)) return res.redirect(303, "/university-projects/applied");
+
+    const data = await applyPageData(problem);
+    const { values, errors, type, team, form } = validateApplication(req.body, problem, data.options);
+    if (Object.keys(errors).length) {
+        res.status(400);
+        return renderPage(req, res, "university-apply", { ...data, values: form, errors });
+    }
+    if (await inquiriesTodayFor(values.email) >= FORM_LIMIT_PER_EMAIL) {
+        res.status(429);
+        return renderPage(req, res, "too-many", { title: "Please wait a moment", retryMinutes: null });
+    }
+
+    // Both rows or neither (saveInquiry runs inside this transaction as a savepoint)
+    const inquiryId = await db.transaction(async (trx) => {
+        const id = await saveInquiry(trx, values, type);
+        const contact = await trx("srca.contact").whereRaw("lower(email) = ?", [values.email]).first("contact_id");
+        await trx("srca.team_application").insert({
+            problem_id: problem.problem_id,
+            contact_id: contact.contact_id,
+            team_name: team.team_name,
+            proposal: team.proposal,
+            status: "submitted"
+        });
+        return id;
+    });
+    triageInBackground(inquiryId);
+    res.redirect(303, "/university-projects/applied");
+}));
+
+router.get("/university-projects/applied", page(async (req, res) => {
+    await renderPage(req, res, "university-applied", { title: "Application received" });
+}));
+
+// ---------------------------------------------------------------------
 // Privacy policy (static page; keep views/public/privacy.ejs in step with the forms)
 // ---------------------------------------------------------------------
 router.get("/privacy", page(async (req, res) => {

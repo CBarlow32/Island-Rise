@@ -1,0 +1,16 @@
+/* University project board: application form. Own file so it doesn't collide with site.css edits. */
+.apply-subhead { font-size: 1.15rem; margin: 0 0 4px; }
+.inquiry-form fieldset.field > legend { margin-bottom: 8px; }
+.field-narrow { flex: 0 1 140px !important; }
+.rubric-table { width: 100%; border-collapse: collapse; margin-top: 12px; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; }
+.rubric-table th, .rubric-table td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; }
+.rubric-table td { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy); }
+.rubric-table thead th { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.rubric-table tbody tr:last-child th, .rubric-table tbody tr:last-child td { border-bottom: 0; }
+.project-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* Number field (team size) styled like the other form inputs */
+.inquiry-form input[type=number] {
+    font: inherit; color: var(--ink); background: var(--paper); width: 100%;
+    min-height: 44px; padding: 10px 12px; border: 1px solid #8C8676; border-radius: 8px;
+}
+.inquiry-form input[type=number][aria-invalid="true"] { border-color: #B3261E; border-width: 2px; }
