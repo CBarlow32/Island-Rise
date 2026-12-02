@@ -10,6 +10,50 @@ const {
 
 const router = express.Router();
 
+// ---- OKR KR1: log every sync attempt (srca.sync_event) --------------------
+// Runs after each POST /entries or /entries/with-photos response, from the
+// status code the endpoint already sends, so the sync code itself is unchanged:
+//   201 new entry saved -> accepted     200 identical retry -> duplicate
+//   409 with conflict_id -> conflict    other 4xx -> invalid    5xx -> error
+// Logging is best effort: it never changes or delays the response, and a
+// failure here (for example the table not migrated yet) is only logged.
+// Attempts that never reach the server (no signal) can't be counted here.
+const SYNC_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function syncOutcome(status, body) {
+    if (status === 201) return "accepted";
+    if (status === 200) return "duplicate";
+    if (status === 409 && body && body.conflict_id) return "conflict";
+    if (status >= 500) return "error";
+    return "invalid";
+}
+function syncClientUuid(req) {
+    let entry = req.body;
+    if (entry && typeof entry.entry === "string") {
+        try { entry = JSON.parse(entry.entry); } catch (_) { return null; }
+    }
+    const uuid = entry && entry.client_uuid;
+    return typeof uuid === "string" && SYNC_UUID.test(uuid) ? uuid.toLowerCase() : null;
+}
+router.use("/entries", (req, res, next) => {
+    if (req.method !== "POST" || !["/", "/with-photos"].includes(req.path)) return next();
+    let body = null;
+    const json = res.json.bind(res);
+    res.json = payload => { body = payload; return json(payload); };
+    res.on("finish", () => {
+        const clientUuid = syncClientUuid(req);
+        if (!clientUuid || res.statusCode === 401) return; // no entry id, or not signed in
+        const entryId = body && body.entry && Number.isInteger(body.entry.entry_id) ? body.entry.entry_id : null;
+        db("srca.sync_event").insert({
+            client_uuid: clientUuid,
+            entry_id: entryId,
+            outcome: syncOutcome(res.statusCode, body),
+            staff_id: req.staff ? req.staff.staff_id : null,
+            detail: body && body.error ? String(body.error).slice(0, 200) : null
+        }).catch(error => console.error("Sync attempt not logged (OKR KR1):", error.message));
+    });
+    next();
+});
+
 // Configure compressed photo uploads.
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -711,9 +755,22 @@ function buildEntryData(entry, staffId) {
         note: entry.note ?? null,
         recorded_by: staffId,
         recorded_at: entry.recorded_at,
+        form_started_at: formStartedAt(entry),
         version: 1,
         review_status: "pending"
     };
+}
+
+// OKR KR1 (time to record a visit): when the field worker started filling in
+// the form, set by the phone. Kept only if it is a real time, no later than
+// when the entry was saved, and within 24 hours of it; otherwise left empty,
+// so a wrong phone clock can't produce a nonsense duration.
+function formStartedAt(entry) {
+    const started = Date.parse(entry.form_started_at);
+    const recorded = Date.parse(entry.recorded_at);
+    if (!Number.isFinite(started) || !Number.isFinite(recorded)) return null;
+    if (started > recorded || recorded - started > 24 * 60 * 60 * 1000) return null;
+    return new Date(started).toISOString();
 }
 
 // Synchronize a field entry with photos and consent records.
@@ -1524,5 +1581,9 @@ if (!conflict.resolved && choice === "use_incoming") {
         });
     }
 });
+
+// Exposed for tests (OKR KR1 helpers)
+router.formStartedAt = formStartedAt;
+router.syncOutcome = syncOutcome;
 
 module.exports = router;
