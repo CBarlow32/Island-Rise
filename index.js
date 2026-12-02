@@ -1,6 +1,12 @@
 const express = require("express");
 const path = require("path");
 const db = require("./db");
+const fieldRoutes = require("./routes/field");
+const {
+    authConfigured,
+    createStaffSession,
+    requireStaff
+} = require("./services/staff-auth");
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -45,10 +51,39 @@ app.use("/admin", require("./routes/admin")({ publicRouter }));
 app.use(publicRouter);
 
 // FIELD APPLICATION ROUTES
+// Require configured authentication for field staff.
+app.use("/field", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+
+    if (!authConfigured()) {
+        return res.status(503).render("admin/unavailable");
+    }
+
+    next();
+});
+
+// Reuse the existing staff login session.
+app.use("/field", createStaffSession(db));
+
+// Restrict field access to authorized staff roles.
+app.use("/field", requireStaff(db, [
+    "admin",
+    "editor",
+    "field"
+]));
+
+// Identify authenticated field responses.
+app.use("/field", (req, res, next) => {
+    res.set("X-Field-Staff-Id", String(req.staff.staff_id));
+    next();
+});
 
 // Field staff dashboard
 app.get("/field/", (req, res) => {
-    res.render("field/dashboard");
+    res.render("field/dashboard", {
+        staffId: req.staff.staff_id,
+        csrfToken: req.session.csrf
+    });
 });
 
 // Form for recording new field entries
@@ -81,10 +116,11 @@ app.get("/field/new-entry", async (req, res) => {
             )
             .orderBy("b.business_name");
 
-        res.render("field/new-entry", {
-            projects,
-            businesses
-        });
+            res.render("field/new-entry", {
+                projects,
+                businesses,
+                staffId: req.staff.staff_id
+            });
 
     } catch (error) {
         console.error(error.message);
@@ -94,10 +130,67 @@ app.get("/field/new-entry", async (req, res) => {
 
 // History of saved and submitted field entries
 app.get("/field/history", (req, res) => {
-    res.render("field/history");
+    res.render("field/history", {
+        staffId: req.staff.staff_id
+    });
+});
+
+// Sign out of the field application.
+app.post("/field/logout", (req, res) => {
+    const expected = req.session.csrf;
+
+    if (
+        !expected ||
+        req.get("X-CSRF-Token") !== expected
+    ) {
+        return res.status(403).json({
+            error: "Invalid security token."
+        });
+    }
+
+    req.session.destroy(error => {
+        if (error) {
+            return res.status(500).json({
+                error: "Unable to sign out."
+            });
+        }
+
+        res.clearCookie("srca.staff.sid", {
+            path: "/"
+        });
+
+        res.json({ success: true });
+    });
 });
 
 // END FIELD APPLICATION ROUTES
+
+// Protected field synchronization API.
+app.use("/api/field", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+
+    if (!authConfigured()) {
+        return res.status(503).json({
+            error: "Staff authentication is unavailable."
+        });
+    }
+
+    next();
+});
+
+app.use("/api/field", createStaffSession(db));
+
+app.use("/api/field", requireStaff(db, [
+    "admin",
+    "editor",
+    "field"
+], true));
+
+app.use(
+    "/api/field",
+    express.json({ limit: "100kb" }),
+    fieldRoutes
+);
 
 app.get("/health", (req, res) => {
     res.status(200).json({ status: "healthy" });

@@ -3,6 +3,17 @@ const DB_NAME = "srca-field-app";
 const DB_VERSION = 1;
 const STORE_NAME = "entries";
 
+// Retrieve the current staff member's ID.
+function getCurrentStaffId() {
+    const staffId = Number(document.body.dataset.staffId);
+
+    if (!Number.isInteger(staffId) || staffId <= 0) {
+        throw new Error("No authenticated staff member found.");
+    }
+
+    return staffId;
+}
+
 // Open or create the local IndexedDB database
 function openOfflineDB() {
     return new Promise((resolve, reject) => {
@@ -40,7 +51,10 @@ async function saveOfflineEntry(entry) {
         const transaction = db.transaction(STORE_NAME, "readwrite");
         const store = transaction.objectStore(STORE_NAME);
 
-        store.put(entry);
+        store.put({
+            ...entry,
+            recorded_by: getCurrentStaffId()
+        });
 
         transaction.oncomplete = () => {
             db.close();
@@ -69,7 +83,13 @@ async function getOfflineEntries() {
         const request = store.getAll();
 
         request.onsuccess = () => {
-            resolve(request.result);
+            const staffId = getCurrentStaffId();
+
+            const entries = request.result.filter(entry =>
+                entry.recorded_by === staffId
+            );
+
+            resolve(entries);
         };
 
         transaction.oncomplete = () => {
