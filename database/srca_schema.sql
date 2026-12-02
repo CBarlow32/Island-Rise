@@ -301,6 +301,7 @@ CREATE TABLE field_entry (
     note              TEXT,
     recorded_by       INT         NOT NULL REFERENCES staff_user(staff_id),
     recorded_at       TIMESTAMPTZ NOT NULL,              -- time on the phone
+    form_started_at   TIMESTAMPTZ,                       -- when the form was opened on the phone (OKR KR1: time to record)
     synced_at         TIMESTAMPTZ NOT NULL DEFAULT now(),-- time it reached the server
     version           INT         NOT NULL DEFAULT 1,    -- bumps on each edit (conflict check)
     review_status     VARCHAR(10) NOT NULL DEFAULT 'pending'
@@ -311,7 +312,8 @@ CREATE TABLE field_entry (
     -- Exactly one of project / business
     CHECK ((project_id IS NOT NULL) <> (business_id IS NOT NULL)),
     -- Business metrics only make sense on a business
-    CHECK (entry_type <> 'business_metrics' OR business_id IS NOT NULL)
+    CHECK (entry_type <> 'business_metrics' OR business_id IS NOT NULL),
+    CONSTRAINT field_entry_form_started_check CHECK (form_started_at IS NULL OR form_started_at <= recorded_at)
 );
 
 -- Two edits to the same entry before sync: keep the losing version here
@@ -326,6 +328,24 @@ CREATE TABLE entry_conflict (
     resolved_by     INT         REFERENCES staff_user(staff_id),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Every attempt the field app makes to sync an entry, and what happened
+-- (OKR KR1: % of offline entries that sync with nothing lost or duplicated).
+-- One entry can have several rows: a retry after a dropped connection is a
+-- second attempt, and a 'duplicate' row means the server recognised it and
+-- did NOT save it twice.
+CREATE TABLE sync_event (
+    sync_event_id BIGSERIAL   PRIMARY KEY,
+    client_uuid   UUID        NOT NULL,                  -- the entry's id from the phone
+    entry_id      INT         REFERENCES field_entry(entry_id) ON DELETE SET NULL,
+    outcome       VARCHAR(12) NOT NULL
+                  CHECK (outcome IN ('accepted','duplicate','conflict','invalid','error')),
+    staff_id      INT         REFERENCES staff_user(staff_id),
+    detail        VARCHAR(200),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_sync_event_uuid ON sync_event(client_uuid);
+CREATE INDEX idx_sync_event_created ON sync_event(created_at);
 
 -- ---------------------------------------------------------------------
 -- 6. Consent, photos, stories
@@ -845,6 +865,25 @@ INSERT INTO field_entry (entry_id, client_uuid, project_id, business_id, entry_t
 -- Two people edited the November farm entry before syncing: both versions kept
 INSERT INTO entry_conflict (entry_id, incoming_data, incoming_by, base_version, resolved, resolved_by, created_at) VALUES
  (15, '{"monthly_revenue":8200,"employees":6,"note":"November numbers (office count)"}', 5, 1, FALSE, NULL, '2026-11-30 18:30+11');
+
+-- ---------- OKR KR1 sample data: time to record + sync log (SAMPLE) ----------
+-- How long each visit form was open before saving (1 min 40 s to 4 min 30 s)
+UPDATE field_entry SET form_started_at = recorded_at - make_interval(secs => s.secs)
+FROM (VALUES (1,150),(2,135),(3,190),(4,120),(5,165),(6,140),(7,175),(8,100),(9,125),
+             (12,270),(13,240),(14,160),(15,155),(16,110),(17,145),(19,130)) AS s(entry_id, secs)
+WHERE field_entry.entry_id = s.entry_id;
+-- Every entry synced once; plus retries the server recognised (no duplicates saved),
+-- the farm entry edited on two phones (conflict kept for staff), and one entry that
+-- has not reached the server yet (only failed attempts so far).
+INSERT INTO sync_event (client_uuid, entry_id, outcome, staff_id, detail, created_at)
+SELECT client_uuid, entry_id, 'accepted', recorded_by, NULL, recorded_at + interval '20 minutes' FROM field_entry;
+INSERT INTO sync_event (client_uuid, entry_id, outcome, staff_id, detail, created_at) VALUES
+ ('a1000000-0000-4000-8000-000000000005', 5,  'duplicate', 4, 'Retry after timeout; already saved', '2026-11-14 10:25+11'),
+ ('a1000000-0000-4000-8000-000000000017', 17, 'duplicate', 4, 'Retry after timeout; already saved', '2026-11-28 15:30+11'),
+ ('a1000000-0000-4000-8000-000000000015', 15, 'conflict',  5, 'Edited on two phones; both versions kept', '2026-11-30 18:30+11'),
+ ('a1000000-0000-4000-8000-000000000019', NULL, 'error',   5, 'Connection dropped', '2026-11-29 10:05+11'),
+ ('a1000000-0000-4000-8000-000000000020', NULL, 'error',   4, 'Connection dropped', '2026-12-01 09:00+11'),
+ ('a1000000-0000-4000-8000-000000000020', NULL, 'error',   4, 'Connection dropped', '2026-12-01 16:00+11');
 
 -- ---------- Consent and stories (sample people, not real) ----------
 INSERT INTO consent (consent_id, person_name, is_minor, guardian_name, given_at, recorded_by) VALUES

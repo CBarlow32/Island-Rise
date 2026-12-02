@@ -11,6 +11,8 @@ const ejs = require("ejs");
 const baseDb = require("../db");
 const { inquiryKr, normalizeSource } = require("../services/okr");
 
+test.after(() => baseDb.destroy());
+
 test("source pages are grouped sensibly", () => {
     assert.equal(normalizeSource("/get-involved?type=donor"), "/get-involved");
     assert.equal(normalizeSource("/Our-Work/Education/"), "/our-work/education");
@@ -77,6 +79,93 @@ test("KR2 counts donor & partner inquiries per month against a +25% target, igno
         }).catch(e => { if (e.message !== "rollback") throw e; });
     } finally {
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]).catch(() => {});
-        await testDb.destroy(); await baseDb.destroy();
+        await testDb.destroy();
     }
+});
+
+test("KR1: sync success rate per entry and median time to record a visit", async () => {
+    const schema = "srca_okr1_test_" + crypto.randomBytes(6).toString("hex");
+    const testDb = knex({ client: "pg", connection: baseDb.client.config.connection, pool: { min: 0, max: 2 }, wrapIdentifier(value, original) { return original(value === "srca" ? schema : value); } });
+    const ddl = fs.readFileSync(path.join(__dirname, "../database/srca_schema.sql"), "utf8");
+    const { syncKr } = require("../services/okr");
+    try {
+        await testDb.transaction(async trx => {
+            await trx.raw("CREATE SCHEMA ??", [schema]);
+            await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            const local = table => trx(table);
+            local.raw = (sql, ...b) => trx.raw(sql.replaceAll("srca.", schema + "."), ...b);
+
+            // Nothing yet: the panel says so instead of showing 0%
+            const empty = await syncKr(local, { baselineMonth: "" });
+            assert.equal(empty.sync.entries, 0);
+            assert.equal(empty.sync.rate, null);
+            assert.equal(empty.record.median, null);
+            const emptyHtml = await ejs.renderFile(path.join(__dirname, "../views/admin/partials/okr-kr1.ejs"), { kr1: empty });
+            assert.match(emptyHtml, /No data yet/);
+
+            await local("srca.role").insert({ role_id: 4, role_name: "field" });
+            await local("srca.staff_user").insert({ staff_id: 1, role_id: 4, first_name: "F", last_name: "S", email: "f@unit.invalid", password_hash: "x" });
+            await local("srca.pillar").insert({ pillar_id: 1, pillar_name: "Education", slug: "education" });
+            await local("srca.program").insert({ program_id: 1, program_name: "School fees" });
+            await local("srca.province").insert({ province_id: 1, province_name: "Honiara" });
+            await local("srca.project").insert({ project_id: 1, pillar_id: 1, program_id: 1, province_id: 1, project_name: "P" });
+            const uuid = i => `b2000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+            // Seconds each form was open: median of [100,140,170,200] = 155; 9000 s (left open 2.5 h) is excluded
+            const secs = [100, 140, 170, 200, 9000];
+            const ids = [];
+            for (const [i, sec] of secs.entries()) {
+                const recorded = new Date(Date.UTC(2026, 11, 1, 10, 0, 0) + i * 3600e3);
+                const [row] = await local("srca.field_entry").insert({ client_uuid: uuid(i + 1), project_id: 1, entry_type: "visit", entry_date: "2026-12-01", latitude: -9.4, longitude: 159.9, recorded_by: 1, recorded_at: recorded.toISOString(), form_started_at: new Date(recorded - sec * 1000).toISOString() }).returning("entry_id");
+                ids.push(row.entry_id ?? row);
+            }
+            // Form can't start after it was saved
+            await assert.rejects(trx.raw("SAVEPOINT s1").then(() => local("srca.field_entry").insert({ client_uuid: uuid(99), project_id: 1, entry_type: "visit", entry_date: "2026-12-01", latitude: -9.4, longitude: 159.9, recorded_by: 1, recorded_at: "2026-12-01T10:00:00Z", form_started_at: "2026-12-01T10:05:00Z" })), /field_entry_form_started_check/);
+            await trx.raw("ROLLBACK TO SAVEPOINT s1");
+
+            const ev = (i, outcome, entryId = null) => ({ client_uuid: uuid(i), entry_id: entryId, outcome, staff_id: 1 });
+            await local("srca.sync_event").insert([
+                ev(1, "accepted", ids[0]), ev(2, "accepted", ids[1]), ev(3, "accepted", ids[2]), ev(4, "accepted", ids[3]), ev(5, "accepted", ids[4]),
+                ev(2, "duplicate", ids[1]),                  // retry caught: still one clean entry
+                ev(6, "error"), ev(6, "error"),              // never arrived: counts against the rate
+                ev(7, "error"), ev(7, "accepted"),           // failed once, then synced: counts as clean
+                ev(3, "conflict", ids[2])                    // edited on two phones: shown separately
+            ]);
+
+            const r = await syncKr(local, { baselineMonth: "" });
+            assert.equal(r.sync.entries, 7, "counted per entry, not per attempt");
+            assert.equal(r.sync.synced, 6);
+            assert.equal(r.sync.notYet, 1);
+            assert.equal(Math.round(r.sync.rate * 1000), 857);
+            assert.equal(r.sync.met, false);
+            assert.deepEqual(r.sync.outcomes, { accepted: 6, duplicate: 1, conflict: 1, invalid: 0, error: 3 });
+            assert.equal(r.record.timed, 4);
+            assert.equal(r.record.leftOpen, 1);
+            assert.equal(r.record.median, 155);
+            assert.equal(r.record.under, 3);
+            assert.equal(r.record.met, true);
+
+            const html = await ejs.renderFile(path.join(__dirname, "../views/admin/partials/okr-kr1.ejs"), { kr1: r });
+            assert.match(html, /85\.7%/);
+            assert.match(html, /6 of 7 entries/);
+            assert.match(html, /2 min 35 s/);
+            assert.match(html, /1 entry hasn’t reached the server yet/);
+            assert.match(html, /1 left open over 2 h not counted/);
+
+            // A baseline month after these events leaves nothing to count
+            const later = await syncKr(local, { baselineMonth: "2027-01" });
+            assert.equal(later.sync.entries, 0);
+            assert.equal(later.periodLabel, "since Jan 2027");
+
+            throw new Error("rollback");
+        }).catch(e => { if (e.message !== "rollback") throw e; });
+    } finally {
+        await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]).catch(() => {});
+        await testDb.destroy();
+    }
+});
+
+test("KR1 panel asks for the database update instead of breaking the page", async () => {
+    const html = await ejs.renderFile(path.join(__dirname, "../views/admin/partials/okr-kr1.ejs"), { kr1: null });
+    assert.match(html, /okr_kr1_migration\.sql/);
 });
