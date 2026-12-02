@@ -1,0 +1,26 @@
+<aside class="layout-toolbar" aria-label="Page editor">
+    <div><strong>Page editor</strong><span>Select outlined text to edit it.</span></div>
+    <form id="layout-draft" method="post" action="/admin/site/pages/<%= previewMeta.pageId %>/draft">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="base_version" value="<%= previewMeta.baseVersion %>">
+        <% for (const field of previewMeta.fields) { %>
+        <textarea hidden name="<%= field.key %>" data-label="<%= field.label %>" data-group="<%= field.group %>" maxlength="<%= field.max %>" data-required="<%= Boolean(field.required) %>"><%= pageCopy[field.key] %></textarea>
+        <% } %>
+        <label class="sr-only" for="layout-fields">Choose text to edit</label>
+        <select id="layout-fields"><option value="">Choose a field…</option>
+            <% for (const field of previewMeta.fields) { %><option value="<%= field.key %>"><%= field.group %> · <%= field.label %> · <%= pageCopy[field.key].slice(0, 45) %></option><% } %>
+        </select>
+        <button class="btn btn-gold">Save draft</button>
+        <a href="/admin/site/pages/<%= previewMeta.pageId %>">Back to editor</a>
+    </form>
+</aside>
+<dialog id="layout-dialog" aria-labelledby="layout-label">
+    <form method="dialog">
+        <label for="layout-value" id="layout-label"></label>
+        <textarea id="layout-value" rows="5"></textarea>
+        <div class="actions">
+            <button value="apply" class="btn btn-navy">Apply to page</button>
+            <button value="cancel" class="btn btn-outline" formnovalidate>Cancel</button>
+        </div>
+    </form>
+</dialog>

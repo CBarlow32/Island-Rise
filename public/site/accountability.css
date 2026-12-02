@@ -1,0 +1,35 @@
+/* Accountability page: "Where the money goes" table and Governance cards.
+   Kept in its own file so edits here don't collide with site.css. */
+
+/* Spending table with a bar under each area name */
+.money-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.money-table th, .money-table td { padding: 14px 8px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
+.money-table th:first-child { text-align: left; width: 60%; }
+.money-table thead th { font-size: 0.81rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.money-table tbody th { font-weight: 600; color: var(--ink); }
+.money-table tfoot th, .money-table tfoot td { font-weight: 700; color: var(--navy); border-bottom: 0; border-top: 2px solid var(--navy); }
+.money-bar { display: block; height: 10px; margin-top: 8px; min-width: 4px; border-radius: 4px; background: var(--green); }
+.money-bar.is-overhead { background: var(--gold); }  /* gold as a shape only, never text */
+
+/* Year switcher: plain links, so it works without JavaScript */
+.year-switch { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 12px; }
+.year-switch a {
+    display: inline-flex; align-items: center; min-height: 40px; padding: 6px 16px;
+    border: 1px solid var(--rule); border-radius: 999px; background: var(--paper);
+    color: var(--navy); font-weight: 600; text-decoration: none;
+}
+.year-switch a:hover { border-color: var(--green-dark); color: var(--green-dark); }
+.year-switch a[aria-current="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* Governance */
+.governance-lead { max-width: 60ch; margin-bottom: 32px; }
+.leader { display: flex; gap: 20px; align-items: flex-start; }
+.leader h3 { margin-bottom: 4px; }
+.leader-title { margin-bottom: 12px; }
+.leader-photo { flex: 0 0 96px; width: 96px; height: 96px; border-radius: 999px; object-fit: cover; background: var(--cream); }
+
+/* Annual impact report download box */
+.impact-report-box { background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--green); border-radius: 12px; padding: 16px 20px; margin-bottom: 20px; }
+.impact-report-title { margin: 0 0 4px; font-weight: 700; color: var(--navy); }
+.impact-report-links { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.impact-report-links a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }

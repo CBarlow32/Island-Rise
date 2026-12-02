@@ -19,10 +19,15 @@
     <% if (currentPath === "/impact") { %>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <% } %>
+    <% if (typeof previewMeta !== 'undefined' && previewMeta?.layout) { %>
+    <link rel="stylesheet" href="/admin/page-layout.css"><script defer src="/admin/page-layout.js"></script>
+    <% } %>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<% if (typeof previewMeta !== 'undefined' && previewMeta) { %><p class="preview-banner"><strong>Staff preview:</strong> version <%= previewMeta.version %> (<%= previewMeta.status %>). Forms are disabled. <a href="/admin/site/pages/<%= previewMeta.pageId %>">Return to page editor</a></p><% } %>
+<% if (typeof previewMeta !== 'undefined' && previewMeta?.layout) { %>
+<%- include('layout-editor') %>
+<% } else if (typeof previewMeta !== 'undefined' && previewMeta) { %><p class="preview-banner"><strong>Staff preview:</strong> version <%= previewMeta.version %> (<%= previewMeta.status %>). Forms are disabled. <a href="/admin/site/pages/<%= previewMeta.pageId %>">Return to page editor</a></p><% } %>
 
 <% if (showDemoNotice) { %>
 <p class="topbar topbar-demo">Demo site for BYU INTEX: the numbers shown are sample data, not real SRCA results.</p>

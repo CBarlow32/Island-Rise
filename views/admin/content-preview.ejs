@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<a class="back" href="/admin/site/<%= item.kind %>/<%= item.id %>">← Return to editor</a>
+<section class="page-heading"><div><p class="eyebrow">STAFF PREVIEW</p><h1><%= item.title %></h1><p>Version <%= version.version_number %> · <%= version.status %></p></div></section>
+<article class="panel">
+    <% if (item.imagePath) { %><img class="media-image" src="<%= item.imagePath %>" alt="<%= content.alt_text %>"><% } %>
+    <% if (item.kind === 'photos') { %><h2><%= content.caption || content.alt_text %></h2><p><%= content.alt_text %></p><p><%= content.people_count %> people · <%= content.children_count %> children</p><% } %>
+    <% if (item.kind === 'spending') { %>
+    <dl><dt>Amount (SBD)</dt><dd><%= Number(content.amount_sbd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></dd>
+        <dt>Figures current through</dt><dd><%= date(content.as_of_date) %></dd></dl>
+    <% } else { %>
+    <% if (content.name || content.title || content.heading) { %><h2><%= content.name || content.title || content.heading %></h2><% } %>
+    <% if (item.kind === 'results') { %><p><%= item.note %></p><% } %>
+    <p class="preserve"><%= content.description || content.body || content.summary %></p>
+    <% } %>
+</article>
+<% if (item.isMedia) { %><section class="panel"><h2>Publication details</h2><dl>
+    <% for (const field of item.fields.filter(f => f.options)) { const ids = Array.isArray(content[field.key]) ? content[field.key].map(String) : [String(content[field.key] || '')]; %>
+    <dt><%= field.label %></dt><dd><%= field.options.filter(o => ids.includes(o.value)).map(o => o.label).join(' · ') || 'None selected' %></dd>
+    <% } %>
+</dl><% if (item.withdrawnAt) { %><p class="notice">This item is currently withdrawn.</p><% } %></section><% } %>
+<% if (item.publishBlock) { %><p class="notice"><%= item.publishBlock %></p><% } %>
+<%- include('partials/foot') %>

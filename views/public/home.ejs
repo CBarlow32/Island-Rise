@@ -11,17 +11,17 @@
     <section class="hero">
         <div class="container split">
             <div class="grow">
-                <h1><%= pageCopy.headline %></h1>
-                <p class="lead"><%= pageCopy.intro %></p>
+                <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+                <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
                 <ul class="checks">
-                    <li>Founded 2025</li>
-                    <li>Registered non-profit, CT 134 of 2026</li>
-                    <li>Results reviewed before publishing</li>
+                    <li data-copy-field="founded_2025"><%= pageCopy.founded_2025 %></li>
+                    <li data-copy-field="registered_non_profit_ct_134"><%= pageCopy.registered_non_profit_ct_134 %></li>
+                    <li data-copy-field="results_reviewed_before_publishing"><%= pageCopy.results_reviewed_before_publishing %></li>
                 </ul>
             </div>
 
             <div class="side panel" id="involved">
-                <h2>How would you like to help?</h2>
+                <h2 data-copy-field="how_would_you_like_to"><%= pageCopy.how_would_you_like_to %></h2>
                 <div class="tabs" role="tablist" aria-label="Ways to get involved">
                     <button type="button" role="tab" aria-selected="true" data-path="donor">Give</button>
                     <button type="button" role="tab" aria-selected="false" data-path="university">University</button>
@@ -32,7 +32,7 @@
                     <p class="muted" data-field="text"><%= paths.donor.text %></p>
                     <a class="btn btn-navy btn-block" data-field="cta" href="/get-involved?type=donor"><%= paths.donor.cta %></a>
                 </div>
-                <p class="reply-note">A real person replies within 5 business days.</p>
+                <p class="reply-note" data-copy-field="a_real_person_replies_within"><%= pageCopy.a_real_person_replies_within %></p>
             </div>
         </div>
     </section>
@@ -46,18 +46,19 @@
             <p class="stat"><span class="stat-num"><%= fmt(businessCount) %></span><span class="stat-label">SRCA-run local businesses</span></p>
             <p class="stat"><span class="stat-num"><%= fmt(employees) %></span><span class="stat-label">people employed in those businesses</span></p>
         </div>
+        <% if (siteAsOf) { %><p class="container stats-asof">Calculated from approved field reports, as of <%= siteAsOf %>.</p><% } %>
     </section>
 
     <%# 3. WHY JOBS: national context from the client brief (not SRCA results) %>
     <section class="section">
         <div class="container split center">
             <div class="side">
-                <p class="eyebrow">Why we focus on jobs</p>
-                <h2>A job first, then a business.</h2>
-                <p class="muted">After 600+ microloans, we learned most borrowers had never held a job. Now we start businesses ourselves and hire locally, so people learn to hold a job before running their own.</p>
+                <p class="eyebrow" data-copy-field="why_we_focus_on_jobs"><%= pageCopy.why_we_focus_on_jobs %></p>
+                <h2 data-copy-field="a_job_first_then_a"><%= pageCopy.a_job_first_then_a %></h2>
+                <p class="muted" data-copy-field="after_600_microloans_we_learned"><%= pageCopy.after_600_microloans_we_learned %></p>
             </div>
             <figure class="bars">
-                <figcaption>Each year in the Solomon Islands</figcaption>
+                <figcaption data-copy-field="each_year_in_the_solomon"><%= pageCopy.each_year_in_the_solomon %></figcaption>
                 <div class="bar-label"><span>Young people entering the job market</span><strong>~9,000</strong></div>
                 <div class="bar" style="width: 100%"></div>
                 <div class="bar-label"><span>Formal jobs created</span><strong>~2,100</strong></div>
@@ -69,14 +70,14 @@
     <%# 4. PILLARS %>
     <section class="section tint">
         <div class="container">
-            <h2>Where your support goes</h2>
+            <h2 data-copy-field="where_your_support_goes"><%= pageCopy.where_your_support_goes %></h2>
             <div class="cards">
                 <% pillars.forEach((p) => { %>
                 <article class="card has-img">
                     <img class="card-img" src="<%= p.photo %>" alt="<%= p.photoAlt %>" width="720" height="480" loading="lazy" decoding="async">
                     <div class="card-body">
                         <h3><%= p.title %></h3>
-                        <p><%= p.summary %></p>
+                        <p data-copy-field="summary_<%= p.slug %>"><%= pageCopy["summary_" + p.slug] %></p>
                         <a href="/our-work/<%= p.slug %>"><strong>Learn more<span class="sr-only"> about <%= p.title.toLowerCase() %></span></strong></a>
                     </div>
                 </article>
@@ -90,7 +91,7 @@
     <section class="section">
         <div class="container">
             <div class="section-head">
-                <h2>Our businesses</h2>
+                <h2 data-copy-field="our_businesses"><%= pageCopy.our_businesses %></h2>
                 <a href="/businesses"><strong>See all businesses</strong></a>
             </div>
             <div class="cards">
@@ -107,8 +108,8 @@
         <div class="container split center">
             <%- include("partials/map-art") %>
             <div class="side">
-                <h2>See every project on the map</h2>
-                <p>Village-level locations and results for each project. Exact family homes are never shown.</p>
+                <h2 data-copy-field="see_every_project_on_the"><%= pageCopy.see_every_project_on_the %></h2>
+                <p data-copy-field="village_level_locations_and_results"><%= pageCopy.village_level_locations_and_results %></p>
                 <div class="actions">
                     <a class="btn btn-gold" href="/impact">Open the impact map</a>
                     <a class="btn btn-ghost" href="/accountability">Read our accountability report</a>

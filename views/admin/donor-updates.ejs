@@ -1,0 +1,43 @@
+<%- include('partials/head') %>
+<%
+const STATUS_LABELS = { draft: 'Draft', approved: 'Approved', sent: 'Sent' };
+const canWrite = staff.role_name !== 'viewer';
+const iso = d => d ? new Date(d).toISOString().slice(0, 10) : '';
+%>
+<section class="page-heading"><div><p class="eyebrow">AI-ASSISTED · HUMAN APPROVED</p><h1>Donor updates</h1><p>Draft a newsletter from approved field entries. The app calculates every figure and links it to the entries it came from; the AI only writes the wording. Nothing is sent from here.</p></div></section>
+
+<% if (flash) { %><div class="notice" role="status"><%= flash %></div><% } %>
+<% if (typeof error !== 'undefined' && error) { %><div class="notice error" role="alert"><%= error %></div><% } %>
+
+<section class="two-col">
+  <div class="panel">
+    <p class="eyebrow">DRAFTS AND APPROVED UPDATES</p><h2>All updates</h2>
+    <% if (!updates.length) { %><div class="empty">No donor updates yet.</div><% } else { %>
+    <div class="table-wrap"><table><thead><tr><th>Update</th><th>Period</th><th>Status</th><th>Created</th></tr></thead><tbody>
+      <% updates.forEach(u => { %><tr>
+        <td><a class="name-link" href="/admin/donor-updates/<%= u.donor_update_id %>"><%= u.title %></a><% if (u.figure_count != null) { %><small class="subtext"><%= u.figure_count %> linked figures<%= u.model_name ? '' : ' · template draft' %></small><% } %></td>
+        <td><%= date(u.period_start) %> – <%= date(u.period_end) %></td>
+        <td><span class="badge"><%= STATUS_LABELS[u.status] || u.status %></span></td>
+        <td><%= date(u.created_at) %><% if (u.first_name) { %><small class="subtext"><%= u.first_name %> <%= u.last_name %></small><% } %></td>
+      </tr><% }) %>
+    </tbody></table></div>
+    <% } %>
+  </div>
+
+  <div class="panel soft">
+    <p class="eyebrow">NEW DRAFT</p><h2>Draft an update</h2>
+    <% if (canWrite) { %>
+    <form method="post" action="/admin/donor-updates" class="form-stack">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Title<input name="title" maxlength="150" required value="<%= form.title || '' %>" placeholder="e.g. December 2026 update"></label>
+      <div class="form-grid">
+        <label>From<input type="date" name="period_start" required value="<%= form.period_start || '' %>"></label>
+        <label>To<input type="date" name="period_end" required value="<%= form.period_end || '' %>"></label>
+      </div>
+      <p class="small">Uses only <strong>approved</strong> entries dated in this period, plus titles of published stories with active consent. No names, notes, locations or photos are sent to the AI.</p>
+      <button class="button" type="submit">Create draft</button>
+    </form>
+    <% } else { %><p>Viewers can read updates but not create them.</p><% } %>
+  </div>
+</section>
+<%- include('partials/foot') %>

@@ -1,0 +1,35 @@
+/* Business profile page (/businesses/:id). Own file so it doesn't collide with site.css edits. */
+
+/* Stage tracker */
+.stage-track { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; counter-reset: none; }
+.stage-track li {
+    flex: 1 1 180px; display: grid; grid-template-columns: 36px 1fr; column-gap: 12px; row-gap: 2px;
+    padding: 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper);
+}
+.stage-dot {
+    grid-row: span 2; width: 36px; height: 36px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+    font-weight: 700; background: var(--cream); color: var(--muted); border: 1px solid var(--rule);
+}
+.stage-name { font-weight: 700; color: var(--ink); }
+.stage-text { font-size: 0.875rem; color: var(--muted); }
+.stage-track li.is-done .stage-dot { background: var(--green); border-color: var(--green); color: #fff; }
+.stage-track li.is-current { border: 2px solid var(--navy); }
+.stage-track li.is-current .stage-dot { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* Bigger progress bar */
+.progress-lg { height: 14px; border-radius: 7px; margin: 20px 0 12px; }
+.progress-lg span { height: 14px; border-radius: 7px; }
+
+/* Month-by-month table */
+.month-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; background: var(--paper); }
+.month-table caption { text-align: left; font-weight: 700; color: var(--navy); padding: 12px; }
+.month-table th, .month-table td { padding: 12px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
+.month-table th:first-child { text-align: left; }
+.month-table thead th { font-size: 0.78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.month-table tbody tr:last-child th, .month-table tbody tr:last-child td { border-bottom: 0; }
+.month-bar { display: block; height: 6px; margin: 6px 0 0 auto; min-width: 3px; border-radius: 3px; background: var(--green); }
+
+@media (max-width: 560px) {
+    .month-table th, .month-table td { padding: 10px 5px; font-size: 0.8rem; }
+    .month-table thead th { font-size: 0.68rem; letter-spacing: 0.02em; }
+}

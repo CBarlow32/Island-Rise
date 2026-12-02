@@ -1,0 +1,40 @@
+<% if (!kr1) { %>
+<section class="panel okr" id="okr-kr1"><p class="eyebrow">OKR · KEY RESULT 1</p><h2>Field app: sync and time to record</h2>
+  <div class="notice">This panel needs a database update. Run <code>scripts/migrations/okr_kr1_migration.sql</code> (see the README), then reload.</div></section>
+<% } else { %>
+<%
+// OKR Key Result 1 panel. Data from services/okr.js (syncKr).
+const s = kr1.sync, r = kr1.record;
+const n = v => Number(v).toLocaleString('en-US');
+const pct = v => Math.round(v * 1000) / 10 + '%';
+const dur = secs => { const t = Math.round(secs); const m = Math.floor(t / 60), sec = t % 60; return m ? `${m} min${sec ? ' ' + sec + ' s' : ''}` : `${sec} s`; };
+const LABELS = { accepted: 'Saved', duplicate: 'Retries caught (not saved twice)', conflict: 'Edited on two phones (both kept)', invalid: 'Rejected as invalid', error: 'Failed (connection, server)' };
+%>
+<section class="panel okr" id="okr-kr1" aria-labelledby="okr-kr1-title">
+  <div class="panel-head"><div><p class="eyebrow">OKR · KEY RESULT 1</p><h2 id="okr-kr1-title">Field app: sync and time to record</h2>
+    <p>Goal: <strong>95%</strong> of offline field entries sync with nothing lost or duplicated, and a visit takes <strong>under 3 minutes</strong> to record. Showing <%= kr1.periodLabel %>.</p></div></div>
+  <div class="okr-tiles">
+    <div><span>Entries synced cleanly</span>
+      <% if (s.entries) { %><strong><%= pct(s.rate) %></strong><small><%= n(s.synced) %> of <%= n(s.entries) %> entries · target 95%</small><% } else { %><strong>—</strong><small>No sync attempts recorded yet</small><% } %></div>
+    <div><span>Sync status</span>
+      <strong class="okr-status"><%= !s.entries ? 'No data yet' : s.met ? '✓ Target met' : 'Not yet' %></strong>
+      <small><%= !s.entries ? 'Starts when the field app logs syncs' : s.notYet ? n(s.notYet) + ' ' + (s.notYet === 1 ? 'entry hasn’t' : 'entries haven’t') + ' reached the server yet' : 'Every entry reached the server' %></small></div>
+    <div><span>Median time to record a visit</span>
+      <% if (r.timed) { %><strong><%= dur(r.median) %></strong><small><%= r.met ? '✓ Under 3 minutes' : 'Target: under 3 minutes' %></small><% } else { %><strong>—</strong><small>No timed visits yet</small><% } %></div>
+    <div><span>Visits recorded in under 3 min</span>
+      <% if (r.timed) { %><strong><%= pct(r.shareUnder) %></strong><small><%= n(r.under) %> of <%= n(r.timed) %> timed visits<%= r.leftOpen ? ' · ' + n(r.leftOpen) + ' left open over 2 h not counted' : '' %></small><% } else { %><strong>—</strong><small>Starts when the field app times forms</small><% } %></div>
+  </div>
+  <details class="okr-sources">
+    <summary>Every sync attempt, by result</summary>
+    <p class="small">One entry can take several attempts: a retry after a dropped connection is a second attempt. “Retries caught” are the server recognising an entry it already has and not saving it twice.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Result</th><th>Attempts</th></tr></thead>
+      <tbody>
+        <% Object.keys(LABELS).forEach(k => { %><tr><td><%= LABELS[k] %></td><td><%= n(s.outcomes[k]) %></td></tr><% }) %>
+        <tr class="okr-kr-row"><td><strong>All attempts</strong></td><td><strong><%= n(s.attempts) %></strong></td></tr>
+      </tbody>
+    </table></div>
+    <p class="small">The server can only count entries that tried to sync at least once. An entry still waiting on a phone shows in that phone’s “waiting to sync” list.</p>
+  </details>
+</section>
+<% } %>

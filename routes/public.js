@@ -10,6 +10,8 @@
 const express = require("express");
 const { triageInBackground } = require("../services/ai-triage");
 const { saveInquiry } = require("../services/inquiries");
+const { liveRecords } = require("../services/site-content");
+const impactReport = require("../services/impact-report");
 const pageContent = require("../services/page-content");
 const { rateLimit } = require("express-rate-limit");
 
@@ -28,55 +30,43 @@ const SHOW_DEMO_NOTICE = process.env.PUBLIC_DEMO_NOTICE !== "false";
 // When it is empty, the site hides photo and PDF links instead of breaking.
 const MEDIA_BASE_URL = (process.env.MEDIA_BASE_URL || "").replace(/\/+$/, "");
 
-function mediaUrl(storageKey) {
+// Accountability PDFs: use S3/CloudFront when MEDIA_BASE_URL is set; otherwise serve
+// the copies kept in public/site/documents/ (storage key "documents/x.pdf" -> "/site/documents/x.pdf").
+// These documents are public by design, so serving them from the app is fine.
+function documentUrl(storageKey) {
+    const fromS3 = mediaUrl(storageKey);
+    if (fromS3) return fromS3;
+    const key = String(storageKey || "");
+    if (/^documents\/[a-z0-9][a-z0-9._-]*\.pdf$/i.test(key)) return "/site/" + key;
+    return null;
+}
+
+function mediaUrl(storageKey, photoId) {
+    if (storageKey?.startsWith("field-photos/")) return photoId ? "/media/photos/" + photoId : null;
     if (!MEDIA_BASE_URL || !storageKey) return null;
     return MEDIA_BASE_URL + "/" + String(storageKey).split("/").map(encodeURIComponent).join("/");
 }
 
 // ---------------------------------------------------------------------
-// Fixed page copy for each pillar (wording, photos, goals). Numbers come from the DB.
-// Keyed by srca.pillar.slug.
-// Goals (brief: "one page per pillar with goals, ...") are worded from SRCA's own
-// material: the project and program descriptions in the database, the Company
-// Profile, and the "job first, then a business" model. No targets are invented;
-// add numbers here only once SRCA sets them.
-// ---------------------------------------------------------------------
+// Pillar identity, imagery, and labels for the verified metrics.
 const PILLAR_COPY = {
     "education": {
         title: "Education",
-        summary: "School fees from nursery through Form 7, uniforms, books, and mentoring.",
         photo: "/site/img/photos/education.webp",
         photoAlt: "Students in green school uniforms gathered outside their school with visitors",
-        resultLabel: "children and youth reached through approved education reports",
-        goals: [
-            "Pay tuition from nursery to Form 7 so children in need can stay in school.",
-            "Provide uniforms, books, and supplies to families in genuine need, especially those with no income."
-        ]
+        resultLabel: "children and youth reached through approved education reports"
     },
     "basic-needs": {
         title: "Basic human needs",
-        summary: "Clean water at home, cyclone-ready shelter, and food for families with no other support.",
         photo: "/site/img/photos/water-tank.webp",
         photoAlt: "A new 5,000-litre water tank on a concrete block base, surrounded by banana trees",
-        resultLabel: "people reached through approved water and shelter reports",
-        goals: [
-            "Build WASH stations at members' homes: a water tank, toilet, shower, and washing sink.",
-            "Repair and reinforce homes against natural disasters for widows, the elderly, and single parents.",
-            "Give monthly food support to widows and single mothers.",
-            "Bring aid during emergencies and disasters, where local Church leaders identify urgent needs."
-        ]
+        resultLabel: "people reached through approved water and shelter reports"
     },
     "job-creation": {
         title: "Job creation",
-        summary: "Local businesses that hire first-time workers and grow toward running on their own.",
         photo: "/site/img/photos/local-crew.webp",
         photoAlt: "A local building crew in work shirts beside a newly built washroom and water tank",
-        resultLabel: "approved reports from SRCA businesses",
-        goals: [
-            "A job first, then a business: start businesses and hire locally, so people learn to hold a job before running their own.",
-            "Help each business cover its own costs, then grow toward local ownership.",
-            "Teach small business classes for members preparing to work in, and later run, small businesses."
-        ]
+        resultLabel: "approved reports from SRCA businesses"
     }
 };
 
@@ -134,6 +124,10 @@ async function latestAsOf() {
     return asOfCache.value;
 }
 
+// Called by the admin review queue after an entry is approved or rejected,
+// so the public "Updated" date reflects the decision immediately.
+router.clearResultsCache = () => { asOfCache = { value: null, at: 0 }; };
+
 function formatDate(value) {
     if (!value) return null;
     const d = new Date(value);
@@ -187,9 +181,11 @@ async function resultsBySlug() {
             .select("p.slug", "p.pillar_id", "r.pillar_name", "r.approved_entries", "r.people_served", "r.as_of_date"),
         []
     );
+    const commentary = await safe(liveRecords(db, "results", rows.map(r => r.pillar_id)), new Map());
     const out = {};
     rows.forEach((r) => {
         out[r.slug] = {
+            commentary: commentary.get(r.pillar_id),
             pillar_id: r.pillar_id,
             pillar_name: r.pillar_name,
             approved_entries: Number(r.approved_entries) || 0,
@@ -215,8 +211,11 @@ async function businessProgress() {
             .orderBy("v.start_date", "asc"),
         []
     );
+    const profiles = await safe(liveRecords(db, "businesses", rows.map(b => b.business_id)), new Map());
     return rows.map((b) => ({
         ...b,
+        business_name: profiles.get(b.business_id)?.name ?? b.business_name,
+        description: profiles.get(b.business_id)?.description ?? b.description,
         employees: b.employees == null ? null : Number(b.employees),
         // Cap the bar at 100% even if revenue is above cost
         pct: b.pct_self_sustaining == null ? null : Math.max(0, Math.min(100, Number(b.pct_self_sustaining)))
@@ -226,6 +225,15 @@ async function businessProgress() {
 async function pillars() {
     return safe(db("srca.pillar").select("pillar_id", "pillar_name", "slug").orderBy("pillar_id"), []);
 }
+
+router.get("/media/photos/:id", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    if (!/^[1-9]\d*$/.test(req.params.id) || Number(req.params.id) > 2147483647) return res.sendStatus(404);
+    const photo = await db("srca.v_public_photos").where({ photo_id: req.params.id }).first("storage_key");
+    if (!photo || !photo.storage_key.startsWith("field-photos/")) return res.sendStatus(404);
+    try { res.type("webp").send(await require("../services/photo-storage").readPhoto(photo.storage_key)); }
+    catch (error) { if (error.code === "ENOENT") return res.sendStatus(404); throw error; }
+});
 
 // ---------------------------------------------------------------------
 // Home
@@ -270,24 +278,109 @@ const DOC_TYPE_LABELS = {
 };
 
 router.get("/accountability", page(async (req, res) => {
-    const docs = await safe(
-        db("srca.document")
-            .where({ is_published: true })
-            .select("document_id", "doc_type", "title", "doc_year", "storage_key", "size_bytes", "uploaded_at")
-            .orderBy([{ column: "doc_year", order: "desc" }, { column: "uploaded_at", order: "desc" }]),
-        []
-    );
+    const [docs, profile, leaders, spendRows, reportYears] = await Promise.all([
+        safe(
+            db("srca.document")
+                .where({ is_published: true })
+                .select("document_id", "doc_type", "title", "doc_year", "storage_key", "size_bytes", "uploaded_at")
+                .orderBy([{ column: "doc_year", order: "desc" }, { column: "uploaded_at", order: "desc" }]),
+            []
+        ),
+        // Legal status, decision-making and financial oversight: staff keep these in org_profile
+        safe(db("srca.org_profile").first("legal_registration", "decision_making", "financial_oversight"), null),
+        // Board and leadership. A photo shows only if it passed the consent rules in v_public_photos.
+        safe(
+            db("srca.leader as l")
+                .leftJoin("srca.v_public_photos as ph", "ph.photo_id", "l.photo_id")
+                .select("l.leader_id", "l.full_name", "l.title", "l.bio", "ph.storage_key", "ph.alt_text", "ph.photo_id as public_photo_id")
+                .orderBy("l.sort_order"),
+            []
+        ),
+        // Published spending only (draft rows stay hidden)
+        safe(
+            db("srca.spending as s")
+                .leftJoin("srca.pillar as p", "p.pillar_id", "s.pillar_id")
+                .where("s.is_published", true)
+                .select("s.fiscal_year", "s.category", "p.pillar_name", "p.slug", "s.amount_sbd", "s.as_of_date")
+                .orderBy([{ column: "s.fiscal_year", order: "desc" }, { column: "s.amount_sbd", order: "desc" }]),
+            []
+        ),
+        // Years that have approved field data, for the downloadable impact reports
+        safe(impactReport.availableYears(db), [])
+    ]);
 
     await renderPage(req, res, "accountability", {
         title: "Accountability",
         documents: docs.map((d) => ({
             ...d,
             typeLabel: DOC_TYPE_LABELS[d.doc_type] || "Other",
-            url: mediaUrl(d.storage_key),
+            url: documentUrl(d.storage_key),
             sizeKb: d.size_bytes ? Math.round(d.size_bytes / 1024) : null
-        }))
+        })),
+        profile,
+        leaders: leaders.map((l) => ({ ...l, photoUrl: mediaUrl(l.storage_key, l.public_photo_id) })),
+        spending: spendingSummary(spendRows, req.query.year),
+        reportYears
     });
 }));
+
+// ---------------------------------------------------------------------
+// Annual impact report (PDF), built on request from approved data.
+// /impact-report/2026.pdf - only years that have approved field entries exist.
+// ---------------------------------------------------------------------
+router.get("/impact-report/:file", page(async (req, res) => {
+    const match = /^(\d{4})\.pdf$/.exec(req.params.file);
+    const year = match ? Number(match[1]) : null;
+    const years = await safe(impactReport.availableYears(db), []);
+    if (!year || !years.includes(year)) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+    const data = await impactReport.gatherReport(db, year);
+    const pdf = await impactReport.renderReport(data, { demo: SHOW_DEMO_NOTICE });
+    res.set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="SRCA-Impact-Report-${year}.pdf"`,
+        "Content-Length": pdf.length,
+        "Cache-Control": "public, max-age=300"   // 5 minutes: newly approved entries show up soon
+    });
+    res.end(pdf);
+}));
+
+// Turns published spending rows into what the "Where the money goes" section shows:
+// one year (the newest, or ?year= if it exists), its lines largest first, and each line's share.
+function spendingSummary(rows, requestedYear) {
+    const years = [...new Set(rows.map((r) => r.fiscal_year))].sort((a, b) => b - a);
+    if (!years.length) return null;
+
+    const asked = Number.parseInt(requestedYear, 10);
+    const year = years.includes(asked) ? asked : years[0];
+    const CATEGORY_LABELS = { operations: "Operations and administration", fundraising: "Fundraising" };
+
+    const lines = rows
+        .filter((r) => r.fiscal_year === year)
+        .map((r) => ({
+            label: r.category === "program" ? r.pillar_name : CATEGORY_LABELS[r.category] || r.category,
+            isProgram: r.category === "program",
+            amount: Number(r.amount_sbd) || 0,
+            asOf: r.as_of_date
+        }));
+    const total = lines.reduce((sum, l) => sum + l.amount, 0);
+    if (!total) return null;
+
+    lines.forEach((l) => { l.pct = Math.round((l.amount / total) * 1000) / 10; });
+    const programTotal = lines.filter((l) => l.isProgram).reduce((sum, l) => sum + l.amount, 0);
+
+    return {
+        year,
+        years,
+        lines,
+        total,
+        programPct: Math.round((programTotal / total) * 100),
+        // Latest as-of date among this year's lines
+        asOf: lines.map((l) => l.asOf).filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0] || null
+    };
+}
 
 // ---------------------------------------------------------------------
 // Our work (overview + one page per pillar)
@@ -325,25 +418,23 @@ router.get("/our-work/:slug", page(async (req, res) => {
                 .join("srca.consent as c", "c.consent_id", "s.consent_id")
                 .join("srca.v_entry_pillar as e", "e.entry_id", "s.entry_id")
                 .where({ "s.status": "published", "e.review_status": "approved", "e.pillar_id": pillar.pillar_id })
-                .whereNull("c.withdrawn_at")
+                .whereNull("c.withdrawn_at").whereNull("s.withdrawn_at")
                 .whereRaw("(NOT c.is_minor OR NULLIF(trim(c.guardian_name), '') IS NOT NULL)")
                 .select("s.story_id", "s.title", "s.body", "s.published_at")
                 .orderBy("s.published_at", "desc")
                 .limit(6),
             []
         ),
-        // Photos are only shown when the S3 location is configured
-        MEDIA_BASE_URL
-            ? safe(
-                db("srca.v_public_photos as ph")
-                    .join("srca.v_entry_pillar as e", "e.entry_id", "ph.entry_id")
-                    .where({ "e.pillar_id": pillar.pillar_id })
-                    .select("ph.photo_id", "ph.storage_key", "ph.alt_text", "ph.width_px")
-                    .orderBy("ph.uploaded_at", "desc")
-                    .limit(6),
-                []
-            )
-            : [],
+        safe(
+            db("srca.v_public_photos as ph")
+                .leftJoin("srca.v_entry_pillar as e", "e.entry_id", "ph.entry_id")
+                .leftJoin("srca.project as pp", "pp.project_id", "ph.project_id")
+                .leftJoin("srca.business as pb", "pb.business_id", "ph.business_id")
+                .whereRaw("COALESCE(e.pillar_id, pp.pillar_id, pb.pillar_id) = ?", [pillar.pillar_id])
+                .select("ph.photo_id", "ph.storage_key", "ph.alt_text", "ph.width_px")
+                .orderBy("ph.uploaded_at", "desc").limit(24),
+            []
+        ),
         slug === "job-creation" ? businessProgress() : []
     ]);
 
@@ -353,7 +444,7 @@ router.get("/our-work/:slug", page(async (req, res) => {
         result: results[slug] || { approved_entries: 0, people_served: 0, as_of_date: null },
         projects,
         stories,
-        photos: photos.map((p) => ({ ...p, url: mediaUrl(p.storage_key) })),
+        photos: photos.map((p) => ({ ...p, url: mediaUrl(p.storage_key, p.photo_id) })).filter(p => p.url).slice(0, 6),
         businesses
     });
 }));
@@ -364,6 +455,82 @@ router.get("/our-work/:slug", page(async (req, res) => {
 router.get("/businesses", page(async (req, res) => {
     const businesses = await businessProgress();
     await renderPage(req, res, "businesses", { title: "Our businesses", businesses });
+}));
+
+// ---------------------------------------------------------------------
+// One profile per business: stage, progress toward self-sustaining, and the
+// month-by-month history behind it. Only APPROVED business_metrics field entries
+// are used, so a pending report changes nothing until staff approve it.
+// "Self-sustaining" here means a month's revenue covers the business's monthly
+// cost (business.monthly_cost_sbd).
+// ---------------------------------------------------------------------
+const BUSINESS_STAGES = [
+    { key: "proposed", label: "Proposed", text: "Being planned and costed" },
+    { key: "pilot", label: "Pilot", text: "Trial run with a small team" },
+    { key: "operating", label: "Operating", text: "Running and hiring locally" },
+    { key: "self-sustaining", label: "Self-sustaining", text: "Revenue covers its costs" }
+];
+
+router.get("/businesses/:id", page(async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const business = Number.isInteger(id) && id > 0 && String(id) === req.params.id
+        ? await db("srca.business as b")
+            .join("srca.province as pr", "pr.province_id", "b.province_id")
+            .where("b.business_id", id)
+            .whereNot("b.status", "closed")   // closed businesses are hidden from the public site
+            .first("b.business_id", "b.business_name", "b.description", "b.start_date", "b.status",
+                "b.monthly_cost_sbd", "pr.province_name")
+        : null;
+    if (!business) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+
+    const [history, profiles] = await Promise.all([
+        safe(
+            db("srca.field_entry")
+                .where({ business_id: id, entry_type: "business_metrics", review_status: "approved" })
+                .select("entry_date", "employees", "hours_worked", "monthly_revenue")
+                .orderBy("entry_date", "asc"),
+            []
+        ),
+        // Staff can edit the public name and description in Site management
+        safe(liveRecords(db, "businesses", [id]), new Map())
+    ]);
+    const profile = profiles.get(id) || {};
+
+    const cost = business.monthly_cost_sbd == null ? null : Number(business.monthly_cost_sbd);
+    const months = history.map((h) => {
+        const revenue = h.monthly_revenue == null ? null : Number(h.monthly_revenue);
+        return {
+            date: h.entry_date,
+            employees: h.employees == null ? null : Number(h.employees),
+            hours: h.hours_worked == null ? null : Number(h.hours_worked),
+            revenue,
+            // Uncapped here (a month can cover more than 100% of costs); bars cap at 100%
+            pct: revenue != null && cost ? Math.round((revenue / cost) * 100) : null
+        };
+    });
+    const latest = months.length ? months[months.length - 1] : null;
+    const previous = months.length > 1 ? months[months.length - 2] : null;
+    const stageIndex = Math.max(0, BUSINESS_STAGES.findIndex((s) => s.key === business.status));
+
+    await renderPage(req, res, "business", {
+        title: profile.name || business.business_name,
+        business: {
+            ...business,
+            business_name: profile.name || business.business_name,
+            description: profile.description || business.description,
+            cost
+        },
+        stages: BUSINESS_STAGES,
+        stageIndex,
+        months,
+        latest,
+        // Change in % covered since the previous approved month (null if only one month)
+        change: latest && previous && latest.pct != null && previous.pct != null ? latest.pct - previous.pct : null,
+        biggestRevenue: Math.max(cost || 0, ...months.map((m) => m.revenue || 0))
+    });
 }));
 
 // ---------------------------------------------------------------------
@@ -418,37 +585,39 @@ router.get("/impact", page(async (req, res) => {
     );
 
     // One consented, public photo per project/business (only when S3 is configured)
-    const photoRows = MEDIA_BASE_URL
-        ? await safe(
+    const photoRows = await safe(
             db("srca.v_public_photos as ph")
                 .leftJoin("srca.field_entry as fe", "fe.entry_id", "ph.entry_id")
                 .select(
                     db.raw("COALESCE(ph.project_id, fe.project_id) AS project_id"),
                     db.raw("COALESCE(ph.business_id, fe.business_id) AS business_id"),
-                    "ph.storage_key", "ph.alt_text"
+                    "ph.photo_id", "ph.storage_key", "ph.alt_text"
                 )
                 .orderBy("ph.uploaded_at", "desc"),
             []
-        )
-        : [];
+        );
     const photoFor = {};
     photoRows.forEach((ph) => {
         const key = ph.project_id ? "project:" + ph.project_id : ph.business_id ? "business:" + ph.business_id : null;
-        if (key && !photoFor[key]) photoFor[key] = { url: mediaUrl(ph.storage_key), alt: ph.alt_text };
+        const url = mediaUrl(ph.storage_key, ph.photo_id);
+        if (key && url && !photoFor[key]) photoFor[key] = { url, alt: ph.alt_text };
     });
 
     // Group into areas, in the shape impact.ejs expects:
     // { name, coordinates: [lat, lng] | null, programs: [{ type, pillar, name, description, visits, lastVisit, photo }] }
+    const profileIds = result.rows.filter(r => r.kind === "business").map(r => r.id);
+    const profiles = await safe(liveRecords(db, "businesses", profileIds), new Map());
     const byArea = new Map();
     result.rows.forEach((r) => {
         if (!byArea.has(r.area)) {
             byArea.set(r.area, { name: r.area, coordinates: AREA_POINTS[r.area] || null, programs: [] });
         }
+        const profile = r.kind === "business" ? profiles.get(r.id) : null;
         byArea.get(r.area).programs.push({
             type: r.type,
             pillar: r.pillar,
-            name: r.name,
-            description: r.description,
+            name: profile?.name ?? r.name,
+            description: profile?.description ?? r.description,
             visits: Number(r.visits) || 0,
             lastVisit: r.last_visit,
             photo: photoFor[r.kind + ":" + r.id] || null
@@ -709,6 +878,158 @@ router.post("/get-involved", inquiryLimiter, page((req, res) => handleInquiry(re
 router.post("/contact", inquiryLimiter, page((req, res) => handleInquiry(req, res, "contact")));
 
 // ---------------------------------------------------------------------
+// University project board: team applications
+// A team lead applies for one open problem. One submission, in one transaction:
+//   1. goes through the normal inquiry pipeline (saveInquiry), so the lead lands in
+//      the CRM with an owner, gets the auto-reply, and is matched to one contact by email
+//   2. adds a team_application row (status "submitted") for reviewers to score
+//      against the rubric in the admin site
+// The same spam trap, rate limits and validation as the inquiry form apply.
+// ---------------------------------------------------------------------
+async function openProblem(idParam) {
+    const id = Number.parseInt(idParam, 10);
+    if (!Number.isInteger(id) || id <= 0 || String(id) !== String(idParam)) return null;
+    return db("srca.university_problem as u")
+        .join("srca.pillar as p", "p.pillar_id", "u.pillar_id")
+        .where({ "u.problem_id": id, "u.is_open": true })
+        .first("u.problem_id", "u.pillar_id", "u.title", "u.description", "u.budget_usd", "p.pillar_name");
+}
+
+async function applyPageData(problem) {
+    const [options, rubric] = await Promise.all([
+        formOptions(),
+        safe(db("srca.rubric_criterion").select("criterion_name", "max_points").orderBy("criterion_id"), [])
+    ]);
+    return {
+        title: "Apply: " + problem.title,
+        problem,
+        options,
+        rubric,
+        rubricTotal: rubric.reduce((sum, r) => sum + Number(r.max_points), 0)
+    };
+}
+
+function validateApplication(body, problem, options) {
+    const team = {
+        team_name: clean(body.team_name, 100),
+        team_size: clean(body.team_size, 3),
+        approach: clean(body.approach, 4000),
+        skills: clean(body.skills, 2000),
+        timeline: clean(body.timeline, 2000)
+    };
+    const studentProjects = options.supports.find((s) => /student/i.test(s.support_name));
+
+    // Reuse the inquiry rules for the person (name, email, country, consent...).
+    // Type, pillar and support type are fixed by the project being applied for.
+    const { values, errors, type } = validateInquiry({
+        ...body,
+        inquiry_type: "university",
+        organization: body.university,
+        pillars: [problem.pillar_id],
+        supports: studentProjects ? [studentProjects.support_type_id] : [],
+        message: "Team application for: " + problem.title,
+        source_page: "/university-projects/" + problem.problem_id + "/apply"
+    }, options);
+    // The inquiry form calls it "organization"; here the field is "university"
+    if (errors.organization) { errors.university = "Enter your university."; delete errors.organization; }
+    delete errors.pillars;
+    delete errors.supports;
+    delete errors.message;
+
+    const size = Number.parseInt(team.team_size, 10);
+    if (!team.team_name) errors.team_name = "Enter your team's name.";
+    if (!Number.isInteger(size) || size < 1 || size > 20 || String(size) !== team.team_size) errors.team_size = "Enter how many people are on your team (1 to 20).";
+    if (team.approach.length < 50) errors.approach = "Describe how you would approach this problem (at least 50 characters).";
+
+    // What reviewers read: one proposal text with clear sections
+    const proposal = [
+        "How we would approach it:\n" + team.approach,
+        team.skills ? "Team members and skills:\n" + team.skills : null,
+        team.timeline ? "Proposed timeline:\n" + team.timeline : null,
+        "Team size: " + (Number.isInteger(size) ? size : "not given")
+    ].filter(Boolean).join("\n\n");
+
+    // The CRM message gives staff the same summary
+    values.message = "Team application for \"" + problem.title + "\" from " + (team.team_name || "a student team") +
+        (values.organization ? " (" + values.organization + ")" : "") + ".\n\n" + proposal;
+
+    // List errors in the same order as the form
+    const ORDER = ["team_name", "team_size", "university", "university_program", "approach", "first_name", "last_name",
+        "email", "phone", "country", "state_us", "consent_to_contact"];
+    const ordered = {};
+    ORDER.forEach((k) => { if (errors[k]) ordered[k] = errors[k]; });
+    Object.keys(errors).forEach((k) => { if (!ordered[k]) ordered[k] = errors[k]; });
+
+    return { values, errors: ordered, type, team: { ...team, proposal }, form: { ...values, ...team, university: clean(body.university, 150), state_us: values.state_us } };
+}
+
+router.get("/university-projects/:id/apply", page(async (req, res) => {
+    const problem = await openProblem(req.params.id);
+    if (!problem) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+    await renderPage(req, res, "university-apply", { ...(await applyPageData(problem)), values: {}, errors: {} });
+}));
+
+router.post("/university-projects/:id/apply", inquiryLimiter, page(async (req, res) => {
+    const problem = await openProblem(req.params.id);
+    if (!problem) {
+        res.status(404);
+        return renderPage(req, res, "404", { title: "Page not found" });
+    }
+    // Spam trap: pretend it worked so bots learn nothing
+    if (clean(req.body.website, 200)) return res.redirect(303, "/university-projects/applied");
+
+    const data = await applyPageData(problem);
+    const { values, errors, type, team, form } = validateApplication(req.body, problem, data.options);
+    if (Object.keys(errors).length) {
+        res.status(400);
+        return renderPage(req, res, "university-apply", { ...data, values: form, errors });
+    }
+    if (await inquiriesTodayFor(values.email) >= FORM_LIMIT_PER_EMAIL) {
+        res.status(429);
+        return renderPage(req, res, "too-many", { title: "Please wait a moment", retryMinutes: null });
+    }
+
+    // Both rows or neither (saveInquiry runs inside this transaction as a savepoint)
+    const inquiryId = await db.transaction(async (trx) => {
+        const id = await saveInquiry(trx, values, type);
+        const contact = await trx("srca.contact").whereRaw("lower(email) = ?", [values.email]).first("contact_id");
+        await trx("srca.team_application").insert({
+            problem_id: problem.problem_id,
+            contact_id: contact.contact_id,
+            team_name: team.team_name,
+            proposal: team.proposal,
+            status: "submitted"
+        });
+        return id;
+    });
+    triageInBackground(inquiryId);
+    res.redirect(303, "/university-projects/applied");
+}));
+
+router.get("/university-projects/applied", page(async (req, res) => {
+    await renderPage(req, res, "university-applied", { title: "Application received" });
+}));
+
+// ---------------------------------------------------------------------
+// Newsletter unsubscribe. The link in every donor update email carries the
+// contact's secret token. GET only shows a button (email scanners open links,
+// and that must not unsubscribe anyone); POST does it. Mail apps' one-click
+// "Unsubscribe" (List-Unsubscribe-Post header) also POSTs here.
+const newsletter = require("../services/newsletter");
+router.get("/unsubscribe/:token", page(async (req, res) => {
+    res.set("X-Robots-Tag", "noindex");
+    await renderPage(req, res, "unsubscribe", { title: "Unsubscribe", token: req.params.token, done: false, notFound: false });
+}));
+router.post("/unsubscribe/:token", page(async (req, res) => {
+    res.set("X-Robots-Tag", "noindex");
+    const contactId = await newsletter.unsubscribe(db, req.params.token);
+    res.status(contactId ? 200 : 404);
+    await renderPage(req, res, "unsubscribe", { title: "Unsubscribe", token: req.params.token, done: Boolean(contactId), notFound: !contactId });
+}));
+
 // Privacy policy (static page; keep views/public/privacy.ejs in step with the forms)
 // ---------------------------------------------------------------------
 router.get("/privacy", page(async (req, res) => {

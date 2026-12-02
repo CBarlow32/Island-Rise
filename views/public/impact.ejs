@@ -3,10 +3,10 @@
 <main id="main">
     <section class="hero">
         <div class="container">
-            <p class="eyebrow">Impact map</p>
-            <h1><%= pageCopy.headline %></h1>
-            <p class="lead"><%= pageCopy.intro %></p>
-            <p>To protect families, pins represent a province or area, not an individual project or home.</p>
+            <p class="eyebrow" data-copy-field="impact_map"><%= pageCopy.impact_map %></p>
+            <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
+            <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
+            <p data-copy-field="to_protect_families_pins_represent"><%= pageCopy.to_protect_families_pins_represent %></p>
             <a href="#locations">Skip the map and explore the locations</a>
         </div>
     </section>
@@ -14,8 +14,8 @@
     <%- include("partials/managed-content") %>
     <section class="section-sm tint" aria-labelledby="map-heading">
         <div class="container">
-            <h2 id="map-heading">Explore the map</h2>
-            <p>Select a pin to see the projects and businesses in its area. Nearby areas share a pin at wider zoom levels, or you can zoom in to separate them. Full details are also listed below.</p>
+            <h2 id="map-heading" data-copy-field="explore_the_map"><%= pageCopy.explore_the_map %></h2>
+            <p data-copy-field="select_a_pin_to_see"><%= pageCopy.select_a_pin_to_see %></p>
             <div id="impact-map" class="impact-map" role="region" aria-label="Map of areas with approved field reports" aria-describedby="map-status"></div>
             <p id="map-status" class="small" role="status">The map needs JavaScript and an internet connection. All locations and details are listed below.</p>
             <p class="small"><a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a></p>
@@ -24,12 +24,12 @@
 
     <section class="section" id="locations" aria-labelledby="locations-heading">
         <div class="container">
-            <h2 id="locations-heading">Projects and businesses by area</h2>
+            <h2 id="locations-heading" data-copy-field="projects_and_businesses_by_area"><%= pageCopy.projects_and_businesses_by_area %></h2>
             <% if (areas.length) { %>
                 <% areas.forEach((area, index) => { %>
                 <section class="impact-area" id="area-<%= index %>" tabindex="-1" data-impact-area data-name="<%= area.name %>" data-lat="<%= area.coordinates ? area.coordinates[0] : '' %>" data-lng="<%= area.coordinates ? area.coordinates[1] : '' %>" data-count="<%= area.programs.length %>">
                     <h3><%= area.name %></h3>
-                    <% if (!area.coordinates) { %><p class="muted">This area is listed here while its map location is being prepared.</p><% } %>
+                    <% if (!area.coordinates) { %><p class="muted" data-copy-field="this_area_is_listed_here"><%= pageCopy.this_area_is_listed_here %></p><% } %>
                     <div class="impact-cards">
                         <% area.programs.forEach((program) => { %>
                         <article class="impact-card">
@@ -50,7 +50,7 @@
                 </section>
                 <% }) %>
             <% } else { %>
-                <p>Projects and businesses appear here once field reports are approved.</p>
+                <p data-copy-field="projects_and_businesses_appear_here"><%= pageCopy.projects_and_businesses_appear_here %></p>
             <% } %>
         </div>
     </section>

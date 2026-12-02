@@ -1,0 +1,113 @@
+const fail = message => Object.assign(new Error(message), { status: 400 });
+
+async function listConsents(db) {
+    const rows = await db("srca.consent").select("consent_id", "person_name", "is_minor", "guardian_name", "withdrawn_at").orderBy("person_name");
+    return rows.map(c => ({ value: String(c.consent_id), label: `${c.person_name}${c.is_minor ? " · guardian " + c.guardian_name : ""}${c.withdrawn_at ? " · withdrawn" : ""}` }));
+}
+
+async function fields(db, kind) {
+    const [entries, consents, projects, businesses] = await Promise.all([
+        db("srca.field_entry as e").leftJoin("srca.project as p", "p.project_id", "e.project_id")
+            .leftJoin("srca.business as b", "b.business_id", "e.business_id")
+            .select("e.entry_id", "e.entry_date", "e.review_status", "p.project_name", "b.business_name").orderBy("e.entry_id", "desc"),
+        listConsents(db),
+        kind === "photos" ? db("srca.project").select("project_id", "project_name").orderBy("project_name") : [],
+        kind === "photos" ? db("srca.business").select("business_id", "business_name").orderBy("business_name") : []
+    ]);
+    const entryOptions = entries.map(e => ({ value: String(e.entry_id), label: `Report #${e.entry_id} · ${e.project_name || e.business_name} · ${e.review_status}` }));
+    const consentOptions = consents;
+    if (kind === "stories") return [
+        { key: "entry_id", label: "Linked field report", options: entryOptions, required: true },
+        { key: "consent_id", label: "Consent record", options: consentOptions, required: true }
+    ];
+    return [
+        { key: "caption", label: "Caption", max: 200 },
+        { key: "alt_text", label: "Image description for accessibility", max: 250, required: true },
+        { key: "placement", label: "Show with", options: [
+            ...entryOptions.map(o => ({ ...o, value: "entry:" + o.value })),
+            ...projects.map(p => ({ value: "project:" + p.project_id, label: "Project · " + p.project_name })),
+            ...businesses.map(b => ({ value: "business:" + b.business_id, label: "Business · " + b.business_name }))
+        ], emptyLabel: "Photo library" },
+        { key: "people_count", label: "Number of people shown", type: "number", min: "0", max: "1000", step: "1", required: true },
+        { key: "children_count", label: "Number of children shown", type: "number", min: "0", max: "1000", step: "1", required: true },
+        { key: "consent_ids", label: "Consent for everyone shown", options: consentOptions, multiple: true }
+    ];
+}
+
+function validate(kind, input, original = {}) {
+    const values = { ...original, ...input };
+    const text = (key, max, required = false) => {
+        const value = values[key] ?? "";
+        if (typeof value !== "string" || value.trim().length > max || (required && !value.trim())) throw fail(`Enter valid ${key.replaceAll("_", " ")} (up to ${max} characters).`);
+        return value.trim();
+    };
+    const id = key => {
+        const value = String(values[key] ?? "");
+        if (!/^[1-9]\d*$/.test(value) || Number(value) > 2147483647) throw fail("Choose a field report and consent record.");
+        return value;
+    };
+    if (kind === "stories") return { title: text("title", 150, true), body: text("body", 30000, true), entry_id: id("entry_id"), consent_id: id("consent_id") };
+    const count = key => {
+        const value = String(values[key] ?? "");
+        if (!/^\d{1,4}$/.test(value) || Number(value) > 1000) throw fail("Enter the number of people and children shown, from 0 to 1,000.");
+        return Number(value);
+    };
+    const people_count = count("people_count"), children_count = count("children_count");
+    if (children_count > people_count) throw fail("The child count must be no greater than the total number of people.");
+    const placement = text("placement", 40);
+    if (placement && (!/^(entry|project|business):[1-9]\d{0,9}$/.test(placement) || Number(placement.split(":")[1]) > 2147483647)) throw fail("Choose a valid photo location.");
+    const ids = Array.isArray(values.consent_ids) ? values.consent_ids : [values.consent_ids];
+    const consent_ids = [...new Set(ids.filter(v => v != null && v !== "").map(String))];
+    if (consent_ids.length > 1000 || consent_ids.some(v => !/^[1-9]\d*$/.test(v) || Number(v) > 2147483647)) throw fail("Choose valid consent records.");
+    return { caption: text("caption", 200), alt_text: text("alt_text", 250, true), placement, people_count, children_count, consent_ids };
+}
+
+function photoContent(row, consents) {
+    const placement = row.entry_id ? "entry:" + row.entry_id : row.project_id ? "project:" + row.project_id : row.business_id ? "business:" + row.business_id : "";
+    return { caption: row.caption || "", alt_text: row.alt_text, placement,
+        people_count: row.people_count ?? (row.shows_people ? "" : 0), children_count: row.children_count ?? (row.shows_children ? "" : 0),
+        consent_ids: consents.map(c => String(c.consent_id)) };
+}
+
+async function publicationProblem(db, kind, content, lock = false) {
+    let entryId = kind === "stories" ? content.entry_id : null;
+    if (kind === "photos" && content.placement) {
+        const [type, id] = content.placement.split(":");
+        if (type === "entry") entryId = id;
+        else {
+            const table = type === "project" ? "project" : "business";
+            const row = await db("srca." + table).where({ [table + "_id"]: id }).first();
+            if (!row || (type === "project" && !row.is_public) || (type === "business" && row.status === "closed")) return "Choose a public project or an open business.";
+        }
+    }
+    if (entryId) {
+        const query = db("srca.field_entry").where({ entry_id: entryId });
+        const entry = await (lock ? query.forUpdate() : query).first();
+        if (!entry || entry.review_status !== "approved") return "Publication requires an approved field report.";
+    }
+    const ids = kind === "stories" ? [content.consent_id] : content.consent_ids;
+    if (kind === "photos" && content.people_count === 0 && content.children_count === 0) return null;
+    const query = db("srca.consent").whereIn("consent_id", ids).orderBy("consent_id");
+    const consents = await (lock ? query.forUpdate() : query);
+    if (consents.length !== ids.length || consents.some(c => c.withdrawn_at || (c.is_minor && !c.guardian_name?.trim()))) return "Every linked consent must be active, with a guardian recorded for a child.";
+    if (kind === "stories" && consents.length !== 1) return "Choose an active consent record.";
+    // Legacy photos recorded flags only. Restoration follows their existing
+    // consent checks. Editing and publishing requires explicit person counts.
+    const peopleNeeded = content.people_count === "" ? 1 : content.people_count;
+    const childrenNeeded = content.children_count === "" ? 1 : content.children_count;
+    if (kind === "photos" && (consents.length < peopleNeeded || consents.filter(c => c.is_minor).length < childrenNeeded)) return "Link a consent record for each person shown, including guardian consent for each child.";
+    return null;
+}
+
+async function publishPhoto(db, id, content) {
+    const [type, value] = content.placement.split(":");
+    await db("srca.photo").where({ photo_id: id }).update({ caption: content.caption, alt_text: content.alt_text,
+        people_count: content.people_count, children_count: content.children_count,
+        shows_people: content.people_count > 0, shows_children: content.children_count > 0,
+        entry_id: type === "entry" ? value : null, project_id: type === "project" ? value : null, business_id: type === "business" ? value : null,
+        is_published: true, withdrawn_at: null, withdrawn_by: null });
+    await db("srca.photo_consent").where({ photo_id: id }).delete();
+    if (content.consent_ids.length) await db("srca.photo_consent").insert(content.consent_ids.map(consent_id => ({ photo_id: id, consent_id })));
+}
+
+module.exports = { fields, validate, photoContent, publicationProblem, publishPhoto, listConsents };

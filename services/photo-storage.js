@@ -1,9 +1,10 @@
 const fs = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
+const sharp = require("sharp");
 
 // Private local storage for development.
-const STORAGE_ROOT = path.join(
+const STORAGE_ROOT = process.env.PHOTO_STORAGE_DIR ? path.resolve(process.env.PHOTO_STORAGE_DIR) : path.join(
     __dirname,
     "..",
     "storage",
@@ -95,9 +96,7 @@ async function photoMatches(photoUuid, buffer) {
     }
 
     const filePath = path.join(
-        process.cwd(),
-        "storage",
-        "field-photos",
+        STORAGE_ROOT,
         `${photoUuid.toLowerCase()}.webp`
     );
 
@@ -126,8 +125,7 @@ async function saveConflictPhoto(buffer) {
         .digest("hex");
 
     const directory = path.join(
-        process.cwd(),
-        "storage",
+        path.dirname(STORAGE_ROOT),
         "conflict-photos"
     );
 
@@ -162,5 +160,35 @@ module.exports = {
     savePhoto,
     validatePhotoBuffer,
     photoMatches,
-    saveConflictPhoto
+    saveConflictPhoto,
+    preparePhoto,
+    readPhoto,
+    removePhoto
 };
+
+async function preparePhoto(buffer) {
+    try {
+        const image = sharp(buffer, { limitInputPixels: 40000000, failOn: "warning" });
+        const metadata = await image.metadata();
+        if (!["jpeg", "png", "webp"].includes(metadata.format) || (metadata.pages || 1) > 1) throw new Error("Unsupported image");
+        for (const quality of [78, 60, 40]) {
+            const { data, info } = await image.clone().rotate().resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
+                .webp({ quality }).toBuffer({ resolveWithObject: true });
+            if (data.length <= MAX_PHOTO_SIZE) return { buffer: data, width: info.width };
+        }
+        throw new Error("Image too large");
+    } catch (_) {
+        throw Object.assign(new Error("Choose a valid JPG, PNG, or WebP photo up to 10 MB and 40 megapixels."), { status: 400 });
+    }
+}
+
+function photoPath(storageKey) {
+    if (!/^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey)) throw Object.assign(new Error("Photo file not found."), { status: 404 });
+    return path.join(STORAGE_ROOT, path.basename(storageKey));
+}
+async function readPhoto(storageKey) {
+    return fs.readFile(photoPath(storageKey));
+}
+async function removePhoto(storageKey) {
+    await fs.rm(photoPath(storageKey), { force: true });
+}

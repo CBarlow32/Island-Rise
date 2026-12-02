@@ -1,0 +1,14 @@
+.layout-toolbar { position: sticky; top: 0; z-index: 1000; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #15294b; color: white; padding: 12px max(16px, 4vw); box-shadow: 0 3px 12px #15294b33; }
+.layout-toolbar strong, .layout-toolbar span { display: block; }
+.layout-toolbar span { font-size: .85rem; }
+.layout-toolbar form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.layout-toolbar a { color: white; text-decoration: underline; }
+.layout-toolbar select { width: min(205px, 72vw); padding: 8px; border-radius: 5px; font: inherit; }
+[data-copy-field], [data-copy-list] { outline: 1px dashed #6f927f; outline-offset: 2px; cursor: pointer; }
+[data-copy-field]:hover, [data-copy-list]:hover, [data-copy-field]:focus-visible, [data-copy-list]:focus-visible { outline: 2px solid #26864d; outline-offset: 2px; }
+#layout-dialog { border: 1px solid #d8ded9; border-radius: 10px; padding: 24px; width: min(500px, 90vw); color: #15294b; }
+#layout-dialog::backdrop { background: #15294b66; }
+#layout-dialog label { font-weight: 600; }
+#layout-dialog textarea { display: block; width: 100%; margin: 12px 0; border: 1px solid #adbab1; border-radius: 5px; padding: 10px; font: inherit; }
+#layout-extra[hidden] { display: none; }
+#layout-extra .managed-paragraph { white-space: pre-line; }

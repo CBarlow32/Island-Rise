@@ -38,8 +38,8 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             await local("srca.role").insert([{ role_id: 1, role_name: "admin" }, { role_id: 2, role_name: "editor" }, { role_id: 3, role_name: "viewer" }, { role_id: 4, role_name: "field" }]);
             await local("srca.crm_status").insert({ status_id: 1, status_name: "New", sort_order: 1 });
             await local("srca.inquiry_type").insert({ inquiry_type_id: 1, type_name: "donor" });
-            await local("srca.page").insert([{ page_id: 1, slug: "home", title: "Home" }, { page_id: 2, slug: "contact", title: "Contact" }]);
-            await local("srca.page").insert(Object.entries(pageDefinitions).filter(([slug]) => !["home", "contact"].includes(slug)).map(([slug, def], index) => ({ page_id: index + 3, slug, title: def.title })));
+            await local("srca.page").insert([{ slug: "home", title: "Home" }, { slug: "contact", title: "Contact" }]);
+            await local("srca.page").insert(Object.entries(pageDefinitions).filter(([slug]) => !["home", "contact"].includes(slug)).map(([slug, def]) => ({ slug, title: def.title })));
             await local("srca.pillar").insert([{ pillar_id: 1, pillar_name: "Education", slug: "education" }, { pillar_id: 2, pillar_name: "Clean water and shelter", slug: "basic-needs" }, { pillar_id: 3, pillar_name: "Job creation", slug: "job-creation" }]);
             const password = "Integration test password 123!";
             const passwordHash = await bcrypt.hash(password, 12);
@@ -136,7 +136,19 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             const notice = await local("srca.email_outbox").where({ kind: "owner_notice", owner_staff_id: 2 }).first();
             assert.equal((await post(editor.c, `/admin/email/${notice.email_id}/cancel`, { _csrf: editorCsrf })).status, 303);
             assert.equal((await local("srca.email_outbox").where({ email_id: notice.email_id }).first()).status, "cancelled");
-            assert.equal((await editor.c("/admin/")).status, 200, "dashboard renders");
+            const dashboard = await editor.c("/admin/");
+            assert.equal(dashboard.status, 200, "dashboard renders");
+            assert.equal((dashboard.body.match(/class="stats"/g) || []).length, 1, "dashboard has one set of summary cards");
+            const invalidContact = await post(editor.c, "/admin/contacts/new", { _csrf: editorCsrf, first_name: "Keep my input", last_name: "Contact", email: "invalid", country: "Solomon Islands" });
+            assert.equal(invalidContact.status, 400);
+            assert.match(invalidContact.body, /value="Keep my input"/, "validation preserves contact values");
+            assert.match((await editor.c("/admin/contacts?unassigned=1")).body, /value="1" selected/, "unassigned filter stays selected");
+            for (const url of ["/admin/entries", "/admin/entries?status=approved", "/admin/stories", "/admin/site", "/admin/emails"]) {
+                assert.equal((await viewer.c(url)).status, 200, url + " renders for a viewer");
+            }
+            for (const url of ["/admin/missing-page", "/admin/site/pages/2147483648", "/admin/contacts/2147483648"]) {
+                assert.equal((await editor.c(url)).status, 404, url + " returns a missing-page response");
+            }
             const viewerCsrf = token((await viewer.c("/admin/contacts")).body);
             assert.equal((await post(viewer.c, "/admin/contacts/new", { _csrf: viewerCsrf, first_name: "Test", last_name: "Contact", email: "other@example.test", country: "Test" })).status, 403);
             for (const url of ["/admin/contacts/1", "/admin/contacts/1/notes", "/admin/contacts/1/edit", "/admin/contacts/1/related", "/admin/inquiries/1/responded", "/admin/email/1/retry", "/admin/email/1/cancel", "/admin/site/pages/1/draft", "/admin/consents/1/withdraw"]) {
@@ -203,6 +215,101 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
                 assert.ok(pagePreview.body.includes(headline), `preview displays draft for ${p.slug}`);
                 assert.ok(!(await anon(pageDefinitions[p.slug].path)).body.includes(headline), `draft remains private for ${p.slug}`);
             }
+            const layout = await editor.c("/admin/site/pages/1/layout");
+            assert.equal(layout.status, 200);
+            assert.match(layout.body, /id="layout-draft"/);
+            assert.match(layout.body, /data-copy-field="where_your_support_goes"/);
+            assert.doesNotMatch((await anon("/")).body, /id="layout-draft"/);
+            assert.equal((await viewer.c("/admin/site/pages/1/layout")).status, 403);
+            const pageDraftUrl = "/admin/site/pages/1/draft";
+            const changedSection = { ...draft, where_your_support_goes: "Where the next gift goes" };
+            assert.equal((await post(editor.c, pageDraftUrl, { ...changedSection, base_version: "0" })).status, 409);
+            assert.equal((await post(editor.c, pageDraftUrl, changedSection)).status, 303);
+            const sectionVersion = await local("srca.page_version").where({ page_id: 1 }).orderBy("version_number", "desc").first();
+            const sectionUrl = "/admin/site/pages/1/versions/" + sectionVersion.page_version_id;
+            assert.match((await viewer.c(sectionUrl + "/preview")).body, /Where the next gift goes/);
+            assert.doesNotMatch((await anon("/")).body, /Where the next gift goes/);
+            assert.equal((await post(editor.c, sectionUrl + "/publish", { _csrf: editorCsrf })).status, 303);
+            assert.match((await anon("/")).body, /Where the next gift goes/);
+
+            await local("srca.province").insert({ province_id: 1, province_name: "Honiara" });
+            await local("srca.business").insert({ business_id: 1, pillar_id: 3, province_id: 1, business_name: "Workshop" });
+            await local("srca.field_entry").insert({ entry_id: 1, client_uuid: crypto.randomUUID(), business_id: 1, entry_type: "visit",
+                entry_date: "2026-01-01", latitude: 0, longitude: 0, recorded_by: 1, recorded_at: local.fn.now(), review_status: "approved", people_served: 14 });
+            await local("srca.consent").insert({ consent_id: 1, person_name: "Test person", recorded_by: 1, given_at: local.fn.now() });
+            await local("srca.story").insert({ story_id: 1, entry_id: 1, consent_id: 1, title: "Original story", body: "From the field." });
+            assert.equal((await viewer.c("/admin/site")).status, 200);
+            const cases = [
+                { kind: "businesses", id: 1, input: { name: "Workshop public profile", description: "New public description." }, sample: "Workshop public profile", paths: ["/businesses", "/", "/impact", "/our-work/job-creation"] },
+                { kind: "results", id: 3, input: { heading: "What these reports cover", summary: "Verified visits to the workshop." }, sample: "Verified visits to the workshop.", paths: ["/our-work", "/our-work/job-creation"] },
+                { kind: "stories", id: 1, input: { title: "A published field story", body: "Consented story text." }, sample: "Consented story text.", paths: ["/our-work/job-creation"] }
+            ];
+            for (const { kind, id, input, sample, paths } of cases) {
+                const base = "/admin/site/" + kind + "/" + id;
+                assert.equal((await editor.c(base)).status, 200);
+                assert.equal((await post(viewer.c, base + "/draft", { ...input, _csrf: viewerCsrf })).status, 403);
+                assert.equal((await post(editor.c, base + "/draft", { ...input, _csrf: editorCsrf })).status, 303);
+                const itemPage = await local("srca.page").where({ slug: kind + ":" + id }).first();
+                const version = await local("srca.page_version").where({ page_id: itemPage.page_id, status: "draft" }).first();
+                const url = base + "/versions/" + version.page_version_id;
+                assert.ok((await viewer.c(url + "/preview")).body.includes(sample));
+                assert.ok(!(await anon(paths[0])).body.includes(sample));
+                assert.equal((await post(viewer.c, url + "/publish", { _csrf: viewerCsrf })).status, 403);
+                if (kind === "stories") {
+                    await local("srca.field_entry").where({ entry_id: 1 }).update({ review_status: "pending" });
+                    assert.equal((await post(editor.c, url + "/publish", { _csrf: editorCsrf })).status, 409);
+                    await local("srca.field_entry").where({ entry_id: 1 }).update({ review_status: "approved" });
+                }
+                assert.equal((await post(editor.c, url + "/publish", { _csrf: editorCsrf })).status, 303);
+                for (const path of paths) assert.ok((await anon(path)).body.includes(sample), kind + " publication appears on " + path);
+                const original = await local("srca.page_version").where({ page_id: itemPage.page_id, status: "archived" }).first();
+                assert.equal((await post(editor.c, base + "/versions/" + original.page_version_id + "/restore", { _csrf: editorCsrf })).status, 303);
+                assert.ok((await anon(paths[0])).body.includes(sample), "restore only makes a draft");
+                if (kind === "stories") {
+                    assert.equal((await post(editor.c, "/admin/consents/1/withdraw", { _csrf: editorCsrf })).status, 303);
+                    assert.ok(!(await anon(paths[0])).body.includes(sample));
+                    const restored = await local("srca.page_version").where({ page_id: itemPage.page_id, status: "draft" }).first();
+                    assert.equal((await post(editor.c, base + "/versions/" + restored.page_version_id + "/publish", { _csrf: editorCsrf })).status, 409);
+                }
+            }
+            assert.equal((await local("srca.business").where({ business_id: 1 }).first()).business_name, "Workshop");
+            assert.equal(Number((await local("srca.v_public_results").where({ pillar_name: "Job creation" }).first()).people_served), 14);
+            const [spending] = await local("srca.spending").insert({ fiscal_year: 2025, category: "program", pillar_id: 1,
+                amount_sbd: "182000.00", as_of_date: "2025-12-31", is_published: true, entered_by: accounts.admin.id }).returning("spending_id");
+            const spendingUrl = "/admin/site/spending/" + spending.spending_id;
+            assert.match((await editor.c("/admin/site")).body, /2025 · Education/);
+            const spendingEditor = await editor.c(spendingUrl);
+            assert.equal(spendingEditor.status, 200);
+            assert.match(spendingEditor.body, /value="182000.00"/);
+            assert.match(spendingEditor.body, /value="2025-12-31"/);
+            const spendingDraft = { _csrf: editorCsrf, amount_sbd: "182123.45", as_of_date: "2025-11-30", base_version: "0" };
+            assert.equal((await post(editor.c, spendingUrl + "/draft", { amount_sbd: "1", as_of_date: "2025-12-31" })).status, 403);
+            assert.equal((await post(viewer.c, spendingUrl + "/draft", { ...spendingDraft, _csrf: viewerCsrf })).status, 403);
+            for (const amount of ["-1", "10000000000", "1.001", "1e3", "NaN", ""]) {
+                assert.equal((await post(editor.c, spendingUrl + "/draft", { ...spendingDraft, amount_sbd: amount })).status, 400);
+            }
+            assert.equal((await post(editor.c, spendingUrl + "/draft", { ...spendingDraft, as_of_date: "2025-02-30" })).status, 400);
+            assert.equal((await post(editor.c, spendingUrl + "/draft", spendingDraft)).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182000.00", "draft preserves the published amount");
+            assert.doesNotMatch((await anon("/accountability?year=2025")).body, /182,123/);
+            assert.equal((await post(editor.c, spendingUrl + "/draft", spendingDraft)).status, 409, "stale spending form is rejected");
+            const spendingPage = await local("srca.page").where({ slug: "spending:" + spending.spending_id }).first();
+            const spendingVersion = await local("srca.page_version").where({ page_id: spendingPage.page_id, status: "draft" }).first();
+            const spendingVersionUrl = spendingUrl + "/versions/" + spendingVersion.page_version_id;
+            assert.match((await viewer.c(spendingVersionUrl + "/preview")).body, /182,123.45/);
+            assert.equal((await post(viewer.c, spendingVersionUrl + "/publish", { _csrf: viewerCsrf })).status, 403);
+            assert.equal((await post(editor.c, spendingVersionUrl + "/publish", { _csrf: editorCsrf })).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182123.45");
+            assert.match((await anon("/accountability?year=2025")).body, /SI\$182,123/);
+            assert.match((await editor.c("/admin/site")).body, /SBD 182,123.45/);
+            const originalSpend = await local("srca.page_version").where({ page_id: spendingPage.page_id, status: "archived" }).first();
+            assert.equal(originalSpend.content_json.amount_sbd, "182000.00");
+            assert.equal((await post(editor.c, spendingUrl + "/versions/" + originalSpend.page_version_id + "/restore", { _csrf: editorCsrf })).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182123.45");
+            const restoredSpend = await local("srca.page_version").where({ page_id: spendingPage.page_id, status: "draft" }).first();
+            assert.equal((await post(editor.c, spendingUrl + "/versions/" + restoredSpend.page_version_id + "/publish", { _csrf: editorCsrf })).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182000.00");
+            assert.equal(Number((await local("srca.audit_log").where({ table_name: "spending", record_id: spending.spending_id }).count("* as n").first()).n), 2);
             await local("srca.staff_user").where({ staff_id: accounts.admin.id }).update({ role_id: 3 });
             assert.equal((await admin.c("/admin/contacts/export")).status, 403, "role changes take effect on existing sessions");
             await local("srca.staff_user").where({ staff_id: accounts.admin.id }).update({ role_id: 1 });

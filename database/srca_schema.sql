@@ -126,6 +126,7 @@ CREATE TABLE contact (
     country            VARCHAR(60)  NOT NULL,
     state_region       VARCHAR(60),
     newsletter_opt_in  BOOLEAN      NOT NULL DEFAULT FALSE,
+    unsubscribe_token  UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),  -- secret for the unsubscribe link
     status_id          SMALLINT     NOT NULL REFERENCES crm_status(status_id),
     owner_staff_id     INT          REFERENCES staff_user(staff_id),
     created_at         TIMESTAMPTZ  NOT NULL DEFAULT now()
@@ -187,8 +188,9 @@ CREATE TABLE contact_relationship (
 
 CREATE TABLE email_outbox (
     email_id BIGSERIAL PRIMARY KEY,
-    inquiry_id INT NOT NULL REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,
-    kind VARCHAR(20) NOT NULL CHECK (kind IN ('acknowledgment', 'owner_notice')),
+    inquiry_id INT REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,       -- NULL for newsletters
+    contact_id INT REFERENCES contact(contact_id) ON DELETE CASCADE,       -- newsletters: the subscriber
+    kind VARCHAR(20) NOT NULL CONSTRAINT email_outbox_kind_check CHECK (kind IN ('acknowledgment', 'owner_notice', 'newsletter')),
     recipient_email VARCHAR(255) NOT NULL,
     owner_staff_id INT REFERENCES staff_user(staff_id),
     status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'sent', 'failed', 'cancelled')),
@@ -199,7 +201,10 @@ CREATE TABLE email_outbox (
     last_error VARCHAR(200),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     sent_at TIMESTAMPTZ,
-    CHECK ((kind = 'acknowledgment' AND owner_staff_id IS NULL) OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL))
+    CONSTRAINT email_outbox_check CHECK (
+        (kind = 'acknowledgment' AND owner_staff_id IS NULL AND inquiry_id IS NOT NULL)
+     OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL AND inquiry_id IS NOT NULL)
+     OR (kind = 'newsletter' AND owner_staff_id IS NULL AND inquiry_id IS NULL AND contact_id IS NOT NULL))
 );
 CREATE UNIQUE INDEX ux_email_ack_per_inquiry ON email_outbox(inquiry_id) WHERE kind = 'acknowledgment';
 CREATE INDEX idx_email_outbox_delivery ON email_outbox(status, next_attempt_at);
@@ -296,6 +301,7 @@ CREATE TABLE field_entry (
     note              TEXT,
     recorded_by       INT         NOT NULL REFERENCES staff_user(staff_id),
     recorded_at       TIMESTAMPTZ NOT NULL,              -- time on the phone
+    form_started_at   TIMESTAMPTZ,                       -- when the form was opened on the phone (OKR KR1: time to record)
     synced_at         TIMESTAMPTZ NOT NULL DEFAULT now(),-- time it reached the server
     version           INT         NOT NULL DEFAULT 1,    -- bumps on each edit (conflict check)
     review_status     VARCHAR(10) NOT NULL DEFAULT 'pending'
@@ -306,7 +312,8 @@ CREATE TABLE field_entry (
     -- Exactly one of project / business
     CHECK ((project_id IS NOT NULL) <> (business_id IS NOT NULL)),
     -- Business metrics only make sense on a business
-    CHECK (entry_type <> 'business_metrics' OR business_id IS NOT NULL)
+    CHECK (entry_type <> 'business_metrics' OR business_id IS NOT NULL),
+    CONSTRAINT field_entry_form_started_check CHECK (form_started_at IS NULL OR form_started_at <= recorded_at)
 );
 
 -- Two edits to the same entry before sync: keep the losing version here
@@ -322,6 +329,24 @@ CREATE TABLE entry_conflict (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Every attempt the field app makes to sync an entry, and what happened
+-- (OKR KR1: % of offline entries that sync with nothing lost or duplicated).
+-- One entry can have several rows: a retry after a dropped connection is a
+-- second attempt, and a 'duplicate' row means the server recognised it and
+-- did NOT save it twice.
+CREATE TABLE sync_event (
+    sync_event_id BIGSERIAL   PRIMARY KEY,
+    client_uuid   UUID        NOT NULL,                  -- the entry's id from the phone
+    entry_id      INT         REFERENCES field_entry(entry_id) ON DELETE SET NULL,
+    outcome       VARCHAR(12) NOT NULL
+                  CHECK (outcome IN ('accepted','duplicate','conflict','invalid','error')),
+    staff_id      INT         REFERENCES staff_user(staff_id),
+    detail        VARCHAR(200),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_sync_event_uuid ON sync_event(client_uuid);
+CREATE INDEX idx_sync_event_created ON sync_event(created_at);
+
 -- ---------------------------------------------------------------------
 -- 6. Consent, photos, stories
 -- ---------------------------------------------------------------------
@@ -334,6 +359,9 @@ CREATE TABLE consent (
     recorded_by     INT          NOT NULL REFERENCES staff_user(staff_id),
     withdrawn_at    TIMESTAMPTZ,
     withdrawn_by    INT          REFERENCES staff_user(staff_id),
+    consent_method  VARCHAR(30),
+    consent_reference VARCHAR(255),
+    consent_note    TEXT,
     CHECK (NOT is_minor OR NULLIF(trim(guardian_name), '') IS NOT NULL)   -- children need a guardian
 );
 
@@ -352,6 +380,11 @@ CREATE TABLE photo (
     size_bytes    INT          CHECK (size_bytes <= 300000),   -- compressed on upload
     alt_text      VARCHAR(250) NOT NULL,                -- WCAG
     uploaded_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    is_published  BOOLEAN NOT NULL DEFAULT TRUE,
+    withdrawn_at  TIMESTAMPTZ,
+    withdrawn_by  INT REFERENCES staff_user(staff_id),
+    people_count  INT CHECK (people_count >= 0),
+    children_count INT CHECK (children_count >= 0 AND children_count <= people_count),
     CHECK (shows_people OR NOT shows_children)
 );
 
@@ -370,7 +403,9 @@ CREATE TABLE story (
     body         TEXT         NOT NULL,
     status       VARCHAR(10)  NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published')),
     published_by INT          REFERENCES staff_user(staff_id),
-    published_at TIMESTAMPTZ
+    published_at TIMESTAMPTZ,
+    withdrawn_at TIMESTAMPTZ,
+    withdrawn_by INT REFERENCES staff_user(staff_id)
 );
 
 -- ---------------------------------------------------------------------
@@ -502,6 +537,27 @@ CREATE TABLE document (
 );
 
 -- ---------------------------------------------------------------------
+-- 8b2. Where the money goes: yearly spending totals for the Accountability page
+--   One row per year and category. "program" rows belong to a pillar;
+--   "operations" and "fundraising" rows have no pillar. Only published
+--   rows appear publicly, each year with its own as-of date.
+-- ---------------------------------------------------------------------
+CREATE TABLE spending (
+    spending_id   SERIAL PRIMARY KEY,
+    fiscal_year   SMALLINT      NOT NULL CHECK (fiscal_year BETWEEN 2025 AND 2100),
+    category      VARCHAR(20)   NOT NULL CHECK (category IN ('program','operations','fundraising')),
+    pillar_id     SMALLINT      REFERENCES pillar(pillar_id),
+    amount_sbd    NUMERIC(12,2) NOT NULL CHECK (amount_sbd >= 0),
+    as_of_date    DATE          NOT NULL,
+    is_published  BOOLEAN       NOT NULL DEFAULT FALSE,
+    entered_by    INT           NOT NULL REFERENCES staff_user(staff_id),
+    entered_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    CHECK ((category = 'program') = (pillar_id IS NOT NULL))  -- program rows need a pillar; others must not have one
+);
+-- One row per year + category + pillar (COALESCE so the no-pillar rows are unique too)
+CREATE UNIQUE INDEX spending_year_category_pillar_uq ON spending (fiscal_year, category, COALESCE(pillar_id, 0));
+
+-- ---------------------------------------------------------------------
 -- 8c. AI donor updates: every figure links back to its source field entries
 -- ---------------------------------------------------------------------
 CREATE TABLE donor_update (
@@ -517,7 +573,10 @@ CREATE TABLE donor_update (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
     approved_by     INT          REFERENCES staff_user(staff_id),
     approved_at     TIMESTAMPTZ,
+    sent_by         INT          REFERENCES staff_user(staff_id),  -- who queued it for subscribers
+    sent_at         TIMESTAMPTZ,
     CHECK (period_end >= period_start),
+    CHECK (status <> 'sent' OR sent_at IS NOT NULL),
     CHECK (status = 'draft' OR approved_by IS NOT NULL)       -- a person approves before it goes out
 );
 
@@ -528,6 +587,11 @@ CREATE TABLE donor_update_figure (
     figure_value    NUMERIC(12,2) NOT NULL,
     UNIQUE (donor_update_id, figure_label)
 );
+
+-- Newsletter emails point at the donor update they deliver (one per subscriber, never twice)
+ALTER TABLE email_outbox ADD COLUMN donor_update_id INT REFERENCES donor_update(donor_update_id) ON DELETE CASCADE;
+ALTER TABLE email_outbox ADD CONSTRAINT email_outbox_newsletter_check CHECK ((kind = 'newsletter') = (donor_update_id IS NOT NULL));
+CREATE UNIQUE INDEX ux_email_newsletter_once ON email_outbox(donor_update_id, contact_id) WHERE kind = 'newsletter';
 
 -- Which approved field entries each figure was calculated from
 CREATE TABLE donor_update_source (
@@ -588,7 +652,8 @@ CREATE VIEW v_public_photos AS
 SELECT ph.*
 FROM photo ph
 LEFT JOIN field_entry fe ON fe.entry_id = ph.entry_id
-WHERE (ph.entry_id IS NULL OR fe.review_status = 'approved')
+WHERE ph.is_published AND ph.withdrawn_at IS NULL
+  AND (ph.entry_id IS NULL OR fe.review_status = 'approved')
   AND (
         NOT ph.shows_people
         OR (    EXISTS (SELECT 1 FROM photo_consent pc WHERE pc.photo_id = ph.photo_id)
@@ -599,7 +664,9 @@ WHERE (ph.entry_id IS NULL OR fe.review_status = 'approved')
   AND (NOT ph.shows_children OR EXISTS (
       SELECT 1 FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id
       WHERE pc.photo_id = ph.photo_id AND c.is_minor AND NULLIF(trim(c.guardian_name), '') IS NOT NULL AND c.withdrawn_at IS NULL
-  ));
+  ))
+  AND (ph.people_count IS NULL OR ph.people_count = 0 OR (SELECT count(*) FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id WHERE pc.photo_id = ph.photo_id AND c.withdrawn_at IS NULL) >= ph.people_count)
+  AND (ph.children_count IS NULL OR ph.children_count = 0 OR (SELECT count(*) FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id WHERE pc.photo_id = ph.photo_id AND c.is_minor AND NULLIF(trim(c.guardian_name), '') IS NOT NULL AND c.withdrawn_at IS NULL) >= ph.children_count);
 
 -- Headline numbers for the Home page, per program, from APPROVED entries only
 CREATE VIEW v_headline_results AS
@@ -798,6 +865,25 @@ INSERT INTO field_entry (entry_id, client_uuid, project_id, business_id, entry_t
 -- Two people edited the November farm entry before syncing: both versions kept
 INSERT INTO entry_conflict (entry_id, incoming_data, incoming_by, base_version, resolved, resolved_by, created_at) VALUES
  (15, '{"monthly_revenue":8200,"employees":6,"note":"November numbers (office count)"}', 5, 1, FALSE, NULL, '2026-11-30 18:30+11');
+
+-- ---------- OKR KR1 sample data: time to record + sync log (SAMPLE) ----------
+-- How long each visit form was open before saving (1 min 40 s to 4 min 30 s)
+UPDATE field_entry SET form_started_at = recorded_at - make_interval(secs => s.secs)
+FROM (VALUES (1,150),(2,135),(3,190),(4,120),(5,165),(6,140),(7,175),(8,100),(9,125),
+             (12,270),(13,240),(14,160),(15,155),(16,110),(17,145),(19,130)) AS s(entry_id, secs)
+WHERE field_entry.entry_id = s.entry_id;
+-- Every entry synced once; plus retries the server recognised (no duplicates saved),
+-- the farm entry edited on two phones (conflict kept for staff), and one entry that
+-- has not reached the server yet (only failed attempts so far).
+INSERT INTO sync_event (client_uuid, entry_id, outcome, staff_id, detail, created_at)
+SELECT client_uuid, entry_id, 'accepted', recorded_by, NULL, recorded_at + interval '20 minutes' FROM field_entry;
+INSERT INTO sync_event (client_uuid, entry_id, outcome, staff_id, detail, created_at) VALUES
+ ('a1000000-0000-4000-8000-000000000005', 5,  'duplicate', 4, 'Retry after timeout; already saved', '2026-11-14 10:25+11'),
+ ('a1000000-0000-4000-8000-000000000017', 17, 'duplicate', 4, 'Retry after timeout; already saved', '2026-11-28 15:30+11'),
+ ('a1000000-0000-4000-8000-000000000015', 15, 'conflict',  5, 'Edited on two phones; both versions kept', '2026-11-30 18:30+11'),
+ ('a1000000-0000-4000-8000-000000000019', NULL, 'error',   5, 'Connection dropped', '2026-11-29 10:05+11'),
+ ('a1000000-0000-4000-8000-000000000020', NULL, 'error',   4, 'Connection dropped', '2026-12-01 09:00+11'),
+ ('a1000000-0000-4000-8000-000000000020', NULL, 'error',   4, 'Connection dropped', '2026-12-01 16:00+11');
 
 -- ---------- Consent and stories (sample people, not real) ----------
 INSERT INTO consent (consent_id, person_name, is_minor, guardian_name, given_at, recorded_by) VALUES
@@ -1142,13 +1228,27 @@ INSERT INTO audit_log (staff_id, action, table_name, record_id, details, created
 -- placeholders kept unpublished until SRCA provides the real files.
 INSERT INTO document (doc_type, title, doc_year, storage_key, size_bytes, is_published, uploaded_by, uploaded_at) VALUES
  ('governance','Company Profile',2026,'documents/srca-company-profile.pdf', 292574, TRUE, 1, '2026-12-01 10:00-07'),
- ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 850000, FALSE, 1, '2026-11-02 10:00-07'),
- ('financial','Budget summary',2026,'documents/2026-budget-summary.pdf', 140000, FALSE, 2, '2026-11-25 16:20-07');
+ ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 77027, TRUE, 1, '2026-11-02 10:00-07'),       -- SAMPLE PDF (invented figures)
+ ('financial','Budget summary',2026,'documents/2026-budget-summary.pdf', 76683, TRUE, 2, '2026-11-25 16:20-07');           -- SAMPLE PDF (invented figures)
+
+-- SAMPLE spending figures for the demo (SBD). Replace with SRCA's real totals before launch.
+INSERT INTO spending (fiscal_year, category, pillar_id, amount_sbd, as_of_date, is_published, entered_by, entered_at) VALUES
+ (2025,'program',     1, 182000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2025,'program',     2, 214000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2025,'program',     3,  96000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2025,'operations', NULL, 38000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2026,'program',     1, 241000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'program',     2, 263000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'program',     3, 158000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'operations', NULL, 44000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'fundraising',NULL,  6000.00, '2026-10-31', FALSE, 2, '2026-11-25 16:20-07');  -- draft: not shown publicly
 
 -- ---------- AI donor update draft; each figure points to its source entries ----------
 INSERT INTO donor_update (title, period_start, period_end, draft_body, model_name, status, created_by, created_at) VALUES
  ('October-November 2026 update','2026-10-01','2026-11-30',
-  'This year SRCA kept 977 children and youth in school and has now built 105 WASH stations. Our farming pilot sold its first batch of chickens in October, earning SBD 6,200...',
+  -- {{fig:N}} = donor_update_figure N; the admin page shows its value linked to its source entries
+  'Thank you for standing with families in the Solomon Islands. This year SRCA kept {{fig:1}} children and youth in school, and our crews have now built {{fig:2}} WASH stations at members'' homes.' || chr(10) || chr(10) ||
+  'Our farming pilot sold its first batch of chickens at Honiara Central Market, earning {{fig:3}} in its first month.',
   'claude-haiku','draft',2,'2026-11-30 15:00-07');
 INSERT INTO donor_update_figure (donor_update_id, figure_label, figure_value) VALUES
  (1,'Children and youth kept in school',977),
