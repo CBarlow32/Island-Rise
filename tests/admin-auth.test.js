@@ -136,7 +136,19 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             const notice = await local("srca.email_outbox").where({ kind: "owner_notice", owner_staff_id: 2 }).first();
             assert.equal((await post(editor.c, `/admin/email/${notice.email_id}/cancel`, { _csrf: editorCsrf })).status, 303);
             assert.equal((await local("srca.email_outbox").where({ email_id: notice.email_id }).first()).status, "cancelled");
-            assert.equal((await editor.c("/admin/")).status, 200, "dashboard renders");
+            const dashboard = await editor.c("/admin/");
+            assert.equal(dashboard.status, 200, "dashboard renders");
+            assert.equal((dashboard.body.match(/class="stats"/g) || []).length, 1, "dashboard has one set of summary cards");
+            const invalidContact = await post(editor.c, "/admin/contacts/new", { _csrf: editorCsrf, first_name: "Keep my input", last_name: "Contact", email: "invalid", country: "Solomon Islands" });
+            assert.equal(invalidContact.status, 400);
+            assert.match(invalidContact.body, /value="Keep my input"/, "validation preserves contact values");
+            assert.match((await editor.c("/admin/contacts?unassigned=1")).body, /value="1" selected/, "unassigned filter stays selected");
+            for (const url of ["/admin/entries", "/admin/entries?status=approved", "/admin/stories", "/admin/site", "/admin/emails"]) {
+                assert.equal((await viewer.c(url)).status, 200, url + " renders for a viewer");
+            }
+            for (const url of ["/admin/missing-page", "/admin/site/pages/2147483648", "/admin/contacts/2147483648"]) {
+                assert.equal((await editor.c(url)).status, 404, url + " returns a missing-page response");
+            }
             const viewerCsrf = token((await viewer.c("/admin/contacts")).body);
             assert.equal((await post(viewer.c, "/admin/contacts/new", { _csrf: viewerCsrf, first_name: "Test", last_name: "Contact", email: "other@example.test", country: "Test" })).status, 403);
             for (const url of ["/admin/contacts/1", "/admin/contacts/1/notes", "/admin/contacts/1/edit", "/admin/contacts/1/related", "/admin/inquiries/1/responded", "/admin/email/1/retry", "/admin/email/1/cancel", "/admin/site/pages/1/draft", "/admin/consents/1/withdraw"]) {

@@ -9,4 +9,21 @@
 .field-group { border-top:1px solid var(--line); padding:12px 0 }
 .field-group summary { color:var(--navy); font-weight:600; cursor:pointer }
 .field-group[open] summary { margin-bottom:14px }
+.main, .panel, .two-col > *, .detail-layout > * { min-width: 0 }
+.panel-head, .entry-heading, .list-row, .section-label { flex-wrap: wrap }
+.name-link, td, .entry-heading strong { overflow-wrap: anywhere }
+table { min-width: 620px }
+td { overflow-wrap: normal }
+td:first-child { min-width: 150px }
+td .subtext { overflow-wrap: anywhere }
+.checkbox-label { display: flex; align-items: center; gap: 8px }
+input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--green) }
+@media(max-width:680px) {
+    .sidebar nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible }
+    .sidebar nav a { white-space: normal }
+    .filters label { min-width: min(140px, 100%) }
+    .review-actions details { min-width: 0; flex-basis: 100% }
+    .version .actions form, .version .actions .button { max-width: 100% }
+    .version .actions .button { white-space: normal }
+}
 .metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 20px;margin:14px 0}.metrics div{min-width:0}.metrics dt{margin:0}.metrics dd{margin:2px 0 0;font-weight:600;color:var(--navy)}.review-actions{align-items:center;margin-top:12px}.review-actions details{flex:1;min-width:220px}.review-actions summary{padding:8px 0;cursor:pointer}

@@ -40,7 +40,7 @@ router.use((req, res, next) => {
 });
 const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false, message: "Too many sign-in attempts. Try again later." });
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
-const validId = value => /^\d+$/.test(String(value)) && Number(value) > 0;
+const validId = value => /^\d+$/.test(String(value)) && Number(value) > 0 && Number(value) <= 2147483647;
 const audit = (trx, staff, action, table, id, details = {}) => trx("srca.audit_log").insert({ staff_id: staff.staff_id, action, table_name: table, record_id: id, details: JSON.stringify(details) });
 // ---- AI triage review helpers --------------------------------------------
 // Staff accept or change each AI suggestion. Every change is written to
@@ -155,15 +155,15 @@ router.get("/contacts/export", adminOnly, wrap(async (req, res) => {
     res.type("text/csv").attachment("srca-contacts.csv").send([fields.join(","), ...rows.map(row => fields.map(f => cell(row[f])).join(","))].join("\r\n"));
 }));
 router.get("/contacts/new", writable, wrap(async (req, res) => {
-    res.render("admin/contact-new", { title: "Add contact", error: null });
+    res.render("admin/contact-new", { title: "Add contact", error: null, values: {} });
 }));
 router.post("/contacts/new", writable, wrap(async (req, res) => {
     const first_name = String(req.body.first_name || "").trim().slice(0, 50), last_name = String(req.body.last_name || "").trim().slice(0, 50), email = String(req.body.email || "").trim().toLowerCase().slice(0, 255), country = String(req.body.country || "").trim().slice(0, 60);
-    if (!first_name || !last_name || !country || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).render("admin/contact-new", { title: "Add contact", error: "Enter a name, valid email, and country." });
+    if (!first_name || !last_name || !country || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).render("admin/contact-new", { title: "Add contact", error: "Enter a name, valid email, and country.", values: { first_name, last_name, email, country } });
     try {
         const contact = await db.transaction(async trx => { const status = await trx("srca.crm_status").where({ status_name: "New" }).first(); const [row] = await trx("srca.contact").insert({ first_name, last_name, email, country, status_id: status.status_id }).returning("contact_id"); await audit(trx, req.staff, "create", "contact", row.contact_id); return row; });
         res.redirect(303, `/admin/contacts/${contact.contact_id}`);
-    } catch (error) { if (error.code === "23505") return res.status(409).render("admin/contact-new", { title: "Add contact", error: "A contact with this email already exists." }); throw error; }
+    } catch (error) { if (error.code === "23505") return res.status(409).render("admin/contact-new", { title: "Add contact", error: "A contact with this email already exists.", values: { first_name, last_name, email, country } }); throw error; }
 }));
 router.get("/contacts/:id", wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(404);
@@ -318,95 +318,6 @@ router.post("/inquiries/:id/triage", writable, wrap(async (req, res) => {
 }));
 
 router.use("/site", siteRouter({ db, publicRouter, writable, audit }));
-router.get("/site", wrap(async (req, res) => {
-    const [pages, businesses, results] = await Promise.all([
-        db("srca.page as p").leftJoin("srca.page_version as v", "v.page_id", "p.page_id").select("p.page_id", "p.title", "p.slug").select(db.raw("count(v.page_version_id) as versions")).select(db.raw("count(*) FILTER (WHERE v.status = 'draft' AND v.content_json IS NOT NULL) as drafts")).select(db.raw("count(*) FILTER (WHERE v.status = 'published' AND v.content_json IS NOT NULL) as managed_live")).groupBy("p.page_id").orderBy("p.title"),
-        db("srca.business").select("business_id", "business_name", "status", "description").orderBy("business_name"),
-        db("srca.v_public_results").orderBy("pillar_name")
-    ]);
-    res.render("admin/site", { title: "Site management", pages: pages.filter(p => pageContent.definitions[p.slug]), businesses, results, definitions: pageContent.definitions });
-}));
-router.get("/site/pages/:id", wrap(async (req, res) => {
-    if (!validId(req.params.id)) return res.sendStatus(404);
-    const page = await db("srca.page").where({ page_id: req.params.id }).first(); if (!page || !pageContent.definitions[page.slug]) return res.sendStatus(404);
-    const versions = await db("srca.page_version as v").join("srca.staff_user as u", "u.staff_id", "v.created_by")
-        .leftJoin("srca.staff_user as publisher", "publisher.staff_id", "v.published_by")
-        .leftJoin("srca.page_version as source", "source.page_version_id", "v.restored_from_version_id")
-        .where("v.page_id", page.page_id).select("v.*", "u.first_name", "u.last_name", "publisher.first_name as published_first", "publisher.last_name as published_last", "source.version_number as restored_from_number").orderBy("v.version_number", "desc");
-    let editing = pageContent.defaults(page.slug);
-    const selected = versions.find(v => v.status === "draft" && v.content_json) || versions.find(v => v.status === "published" && v.content_json);
-    if (selected) { try { editing = pageContent.validate(page.slug, selected.content_json); } catch (_) { /* preserve invalid versions in history */ } }
-    res.render("admin/page", { title: page.title, page, versions, editing, definition: pageContent.definitions[page.slug] });
-}));
-router.post("/site/pages/:id/draft", writable, wrap(async (req, res) => {
-    if (!validId(req.params.id)) return res.sendStatus(400);
-    await db.transaction(async trx => {
-        const page = await trx("srca.page").where({ page_id: req.params.id }).first().forUpdate(); if (!page) { const e = new Error("Not found"); e.status = 404; throw e; }
-        let content; try { content = pageContent.validate(page.slug, req.body); } catch (error) { error.status = 400; throw error; }
-        const last = await trx("srca.page_version").where({ page_id: page.page_id }).max("version_number as n").first();
-        const [version] = await trx("srca.page_version").insert({ page_id: page.page_id, version_number: Number(last.n || 0) + 1, body_markdown: content.extra_body, content_json: JSON.stringify(content), status: "draft", created_by: req.staff.staff_id }).returning("page_version_id");
-        await audit(trx, req.staff, "create", "page_version", version.page_version_id);
-    });
-    res.redirect(303, `/admin/site/pages/${req.params.id}`);
-}));
-router.get("/site/pages/:id/versions/:version/preview", wrap(async (req, res, next) => {
-    if (!validId(req.params.id) || !validId(req.params.version)) return res.sendStatus(404);
-    const row = await db("srca.page as p").join("srca.page_version as v", "v.page_id", "p.page_id").where({ "p.page_id": req.params.id, "v.page_version_id": req.params.version }).first("p.page_id", "p.slug", "v.version_number", "v.status", "v.content_json");
-    if (!row || !row.content_json || !pageContent.definitions[row.slug]) return res.sendStatus(404);
-    let content; try { content = pageContent.validate(row.slug, row.content_json); } catch (_) { return res.status(422).send("This version cannot be previewed; its content is invalid."); }
-    req.pagePreview = { slug: row.slug, content, pageId: row.page_id, version: row.version_number, status: row.status };
-    req.url = pageContent.definitions[row.slug].path;
-    res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
-    res.set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
-    publicRouter.handle(req, res, next);
-}));
-router.post("/site/pages/:id/versions/:version/publish", writable, wrap(async (req, res) => {
-    if (!validId(req.params.id) || !validId(req.params.version)) return res.sendStatus(400);
-    await db.transaction(async trx => {
-        const page = await trx("srca.page").where({ page_id: req.params.id }).first().forUpdate();
-        const version = page && await trx("srca.page_version").where({ page_id: page.page_id, page_version_id: req.params.version }).first().forUpdate();
-        if (!version || !pageContent.definitions[page.slug]) { const e = new Error("Version not found."); e.status = 404; throw e; }
-        if (version.status !== "draft" || !version.content_json) { const e = new Error("Only a supported draft can be published."); e.status = 409; throw e; }
-        try { pageContent.validate(page.slug, version.content_json); } catch (error) { error.status = 400; throw error; }
-        const current = await trx("srca.page_version").where({ page_id: page.page_id, status: "published" }).first();
-        if (!current || !current.content_json) {
-            // Preserve the actual built-in copy before the first managed publish.
-            const original = pageContent.defaults(page.slug);
-            const last = await trx("srca.page_version").where({ page_id: page.page_id }).max("version_number as n").first();
-            const [baseline] = await trx("srca.page_version").insert({ page_id: page.page_id, version_number: Number(last.n || 0) + 1, body_markdown: "", content_json: JSON.stringify(original), status: "archived", created_by: req.staff.staff_id }).returning("page_version_id");
-            await audit(trx, req.staff, "create", "page_version", baseline.page_version_id, { original_copy_snapshot: true });
-        }
-        await trx("srca.page_version").where({ page_id: page.page_id, status: "published" }).update({ status: "archived" });
-        await trx("srca.page_version").where({ page_version_id: version.page_version_id }).update({ status: "published", published_by: req.staff.staff_id, published_at: trx.fn.now() });
-        await audit(trx, req.staff, "publish", "page_version", version.page_version_id, { page_id: page.page_id });
-    });
-    res.redirect(303, `/admin/site/pages/${req.params.id}`);
-}));
-router.post("/site/pages/:id/versions/:version/restore", writable, wrap(async (req, res) => {
-    if (!validId(req.params.id) || !validId(req.params.version)) return res.sendStatus(400);
-    await db.transaction(async trx => {
-        const page = await trx("srca.page").where({ page_id: req.params.id }).first().forUpdate();
-        const source = page && await trx("srca.page_version").where({ page_id: page.page_id, page_version_id: req.params.version }).first();
-        if (!source || !source.content_json || !pageContent.definitions[page.slug]) { const e = new Error("This version cannot be restored as a draft."); e.status = 404; throw e; }
-        let content; try { content = pageContent.validate(page.slug, source.content_json); } catch (error) { error.status = 400; throw error; }
-        const last = await trx("srca.page_version").where({ page_id: page.page_id }).max("version_number as n").first();
-        const [version] = await trx("srca.page_version").insert({ page_id: page.page_id, version_number: Number(last.n || 0) + 1, body_markdown: content.extra_body, content_json: JSON.stringify(content), status: "draft", created_by: req.staff.staff_id, restored_from_version_id: source.page_version_id }).returning("page_version_id");
-        await audit(trx, req.staff, "create", "page_version", version.page_version_id, { restored_from_version_id: source.page_version_id });
-    });
-    res.redirect(303, `/admin/site/pages/${req.params.id}`);
-}));
-router.post("/site/pages/:id/original", writable, wrap(async (req, res) => {
-    if (!validId(req.params.id)) return res.sendStatus(400);
-    await db.transaction(async trx => {
-        const page = await trx("srca.page").where({ page_id: req.params.id }).first().forUpdate();
-        const content = page && pageContent.defaults(page.slug);
-        if (!content) { const e = new Error("Page not found."); e.status = 404; throw e; }
-        const last = await trx("srca.page_version").where({ page_id: page.page_id }).max("version_number as n").first();
-        const [version] = await trx("srca.page_version").insert({ page_id: page.page_id, version_number: Number(last.n || 0) + 1, body_markdown: "", content_json: JSON.stringify(content), status: "draft", created_by: req.staff.staff_id }).returning("page_version_id");
-        await audit(trx, req.staff, "create", "page_version", version.page_version_id, { restored_from_original_copy: true });
-    });
-    res.redirect(303, `/admin/site/pages/${req.params.id}`);
-}));
 // ---- Field entry review queue ---------------------------------------------
 // Field app entries arrive as 'pending'. Staff approve or reject them here.
 // Every public number reads views that only count APPROVED entries
@@ -480,9 +391,11 @@ router.post("/consents/:id/withdraw", writable, wrap(async (req, res) => {
     const updated = await db.transaction(async trx => { const row = await trx("srca.consent").where({ consent_id: req.params.id }).whereNull("withdrawn_at").update({ withdrawn_at: trx.fn.now(), withdrawn_by: req.staff.staff_id }); if (row) await audit(trx, req.staff, "update", "consent", Number(req.params.id), { withdrawn: true }); return row; });
     if (!updated) return res.status(404).send("Active consent not found."); res.redirect(303, "/admin/stories");
 }));
+router.use((req, res) => res.status(404).render("admin/error", { title: "Page not found", message: "This staff page could not be found. Use the navigation to continue." }));
 router.use((error, req, res, next) => {
     console.error("Admin error:", error.message);
-    res.status(error.status || 500).send(error.status ? error.message : "Unable to complete this request. Please try again or contact your administrator.");
+    if (!req.staff) return res.status(error.status || 500).send("Unable to complete this request. Please try again.");
+    res.status(error.status || 500).render("admin/error", { title: "Unable to complete request", message: error.status ? error.message : "Unable to complete this request. Please try again or contact your administrator." });
 });
 return router;
 }
