@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<section class="page-heading"><div><h1>University applications</h1><p>Review team proposals and track funding for approved projects.</p></div></section>
+<section class="panel">
+  <nav class="content-nav" aria-label="Application status">
+    <% for (const s of ['all', ...statuses]) { %>
+      <a href="/admin/university?status=<%= s %>" <%= s === status ? 'aria-current=page' : '' %>><%= s === 'all' ? 'All applications' : s[0].toUpperCase() + s.slice(1) %></a>
+    <% } %>
+  </nav>
+  <% if (!applications.length) { %><p class="empty">No applications in this view.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Team</th><th>Project</th><th>Team lead</th><th>Submitted</th><th>Status</th></tr></thead>
+      <tbody><% for (const a of applications) { %>
+        <tr><td><a href="/admin/university/<%= a.application_id %>"><%= a.team_name %></a></td><td><%= a.project %></td>
+          <td><%= a.first_name %> <%= a.last_name %></td><td><%= date(a.submitted_at) %></td><td><span class="badge"><%= a.status %></span></td></tr>
+      <% } %></tbody>
+    </table></div>
+  <% } %>
+</section>
+<%- include('partials/foot') %>
