@@ -6,8 +6,8 @@
         <div class="container split">
             <div class="grow">
                 <p class="eyebrow">About SRCA</p>
-                <h1>Who started SRCA, and who pays for it.</h1>
-                <p class="lead">Corey and Janis Lindley founded Solomon Rise &amp; Care Association with the support of local Solomon Islander citizens, after living in the Solomon Islands on an 18-month mission for the Church of Jesus Christ of Latter-day Saints. They continue to fund it.</p>
+                <h1><%= pageCopy.headline %></h1>
+                <p class="lead"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
                 <div><dt>Founded</dt><dd>2025</dd></div>
@@ -19,6 +19,7 @@
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <section class="section" style="padding-top: 0">
         <div class="container">
             <div class="divider split" style="margin-bottom: 40px; gap: 24px 48px">

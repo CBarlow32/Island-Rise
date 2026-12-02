@@ -6,8 +6,8 @@
         <div class="container split">
             <div class="grow">
                 <p class="eyebrow">Accountability</p>
-                <h1>Where the money comes from, and where it goes.</h1>
-                <p class="lead">We review and approve every expense, keep cash-based accounts, and report to donors and authorities every month.</p>
+                <h1><%= pageCopy.headline %></h1>
+                <p class="lead"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
                 <div><dt>Registration</dt><dd>CT 134 of 2026</dd></div>
@@ -19,6 +19,7 @@
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <section class="section tint">
         <div class="container">
             <h2>How a dollar moves</h2>

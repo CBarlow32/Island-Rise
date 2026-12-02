@@ -11,8 +11,8 @@
     <section class="hero">
         <div class="container split">
             <div class="grow">
-                <h1>School fees, clean water, and a first real job.</h1>
-                <p class="lead">We work with communities across the Solomon Islands. You can see exactly what your support has done, down to the village.</p>
+                <h1><%= pageCopy.headline %></h1>
+                <p class="lead"><%= pageCopy.intro %></p>
                 <ul class="checks">
                     <li>Founded 2025</li>
                     <li>Registered non-profit, CT 134 of 2026</li>
@@ -37,6 +37,7 @@
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <%# 2. RESULTS: only approved field entries (views v_public_results and v_business_progress) %>
     <section class="stats" aria-label="Our results">
         <div class="container stats-row">

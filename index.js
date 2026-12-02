@@ -4,6 +4,7 @@ const db = require("./db");
 
 const app = express();
 const port = process.env.PORT || 3000;
+if (process.env.TRUST_PROXY === "true") app.set("trust proxy", 1);
 
 app.set("view engine", "ejs");
 
@@ -17,8 +18,12 @@ app.set("views", path.join(__dirname, "views"));
 app.use(express.static(path.join(__dirname, "public")));
 app.use(express.urlencoded({ extended: true }));
 
+const publicRouter = require("./routes/public")();
+// The staff area is isolated from the public and field applications.
+app.use("/admin", require("./routes/admin")({ publicRouter }));
+
 // PUBLIC WEBSITE ROUTES (home, about, our work, get involved, ...) live in routes/public.js
-app.use(require("./routes/public"));
+app.use(publicRouter);
 
 // FIELD APPLICATION ROUTES
 
@@ -108,6 +113,16 @@ app.use((req, res) => {
     });
 });
 
-app.listen(port, "0.0.0.0", () => {
-    console.log(`Server running on port ${port}`);
+app.listen(port, "0.0.0.0", (error) => {
+    if (error) {
+        if (error.code === "EADDRINUSE") {
+            console.error(`Port ${port} is already in use. Stop the other server or choose another PORT.`);
+        } else {
+            console.error(`Unable to start the server: ${error.message}`);
+        }
+        process.exitCode = 1;
+        return;
+    }
+    console.log(`Server running at http://localhost:${port}`);
+    require("./services/email-outbox").startEmailWorker(db);
 });

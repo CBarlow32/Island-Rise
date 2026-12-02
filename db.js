@@ -1,4 +1,6 @@
-require("dotenv").config();
+// Resolve the environment file relative to the app, even when it is launched
+// from the parent workspace (for example, `node SRCA/index.js`).
+require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 
 const knex = require("knex");
 

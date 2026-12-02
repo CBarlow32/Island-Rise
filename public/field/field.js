@@ -439,7 +439,7 @@ for (let i = 0; i < photoDetailsList.length; i++) {
             "Location not captured";
 
         status.textContent =
-            "Entry saved on this device. Waiting to sync.";
+            "Entry saved on this device. Server sync is not available yet.";
 
     } catch (error) {
         console.error("Offline save failed:", error);

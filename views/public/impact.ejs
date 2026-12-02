@@ -4,13 +4,14 @@
     <section class="hero">
         <div class="container">
             <p class="eyebrow">Impact map</p>
-            <h1>Where the work happens.</h1>
-            <p class="lead">Explore projects and businesses with approved field reports across the Solomon Islands.</p>
+            <h1><%= pageCopy.headline %></h1>
+            <p class="lead"><%= pageCopy.intro %></p>
             <p>To protect families, pins represent a province or area, not an individual project or home.</p>
             <a href="#locations">Skip the map and explore the locations</a>
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <section class="section-sm tint" aria-labelledby="map-heading">
         <div class="container">
             <h2 id="map-heading">Explore the map</h2>

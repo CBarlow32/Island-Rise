@@ -8,11 +8,18 @@
 //  * No CRM records, staff details, or beneficiary names are ever rendered.
 
 const express = require("express");
-const db = require("../db");
+const rateLimit = require("express-rate-limit");
 const { triageInBackground } = require("../services/ai-triage");
+const { saveInquiry } = require("../services/inquiries");
+const pageContent = require("../services/page-content");
 const { rateLimit } = require("express-rate-limit");
 
+function createPublicRouter(options = {}) {
+const db = options.db || require("../db");
 const router = express.Router();
+// Per-process protection; use a shared rate-limit store when running more than
+// one server. The honeypot in handleInquiry is a second, independent check.
+const inquiryLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false, message: "Too many submissions. Please try again later." });
 
 // ---------------------------------------------------------------------
 // Settings from environment variables (work locally and on AWS)
@@ -147,12 +154,18 @@ function formatMonthYear(value) {
 
 // Render a public page with the shared values every layout needs.
 async function renderPage(req, res, view, data = {}) {
+    const path = req.path.length > 1 ? req.path.replace(/\/+$/, "").toLowerCase() : "/";
+    const slug = pageContent.byPath[path];
+    const preview = req.pagePreview && slug === req.pagePreview.slug ? req.pagePreview : null;
+    const pageCopy = slug ? (preview ? preview.content : await safe(pageContent.published(db, slug), pageContent.defaults(slug))) : null;
     res.render("public/" + view, {
-        currentPath: req.path,
+        currentPath: path,
         showDemoNotice: SHOW_DEMO_NOTICE,
         siteAsOf: formatDate(await latestAsOf()),
         formatDate,
         formatMonthYear,
+        pageCopy,
+        previewMeta: preview,
         ...data
     });
 }
@@ -317,6 +330,7 @@ router.get("/our-work/:slug", page(async (req, res) => {
                 .join("srca.v_entry_pillar as e", "e.entry_id", "s.entry_id")
                 .where({ "s.status": "published", "e.review_status": "approved", "e.pillar_id": pillar.pillar_id })
                 .whereNull("c.withdrawn_at")
+                .whereRaw("(NOT c.is_minor OR NULLIF(trim(c.guardian_name), '') IS NOT NULL)")
                 .select("s.story_id", "s.title", "s.body", "s.published_at")
                 .orderBy("s.published_at", "desc")
                 .limit(6),
@@ -358,6 +372,46 @@ router.get("/businesses", page(async (req, res) => {
 
 // ---------------------------------------------------------------------
 // Impact map
+// Pins use fixed province locations, never field-entry or project GPS coordinates.
+// ---------------------------------------------------------------------
+const AREA_COORDINATES = {
+    "Honiara": [-9.43, 159.96],
+    "Guadalcanal": [-9.62, 160.20],
+    "Malaita": [-8.94, 160.80],
+    "Makira-Ulawa": [-10.45, 161.90],
+    "Western": [-8.10, 157.30]
+};
+router.get("/impact", page(async (req, res) => {
+    const rows = await safe(
+        db("srca.field_entry as e")
+            .leftJoin("srca.project as p", "p.project_id", "e.project_id")
+            .leftJoin("srca.business as b", "b.business_id", "e.business_id")
+            .join("srca.province as area", function () { this.on("area.province_id", "=", db.raw("COALESCE(p.province_id, b.province_id)")); })
+            .join("srca.pillar as pillar", function () { this.on("pillar.pillar_id", "=", db.raw("COALESCE(p.pillar_id, b.pillar_id)")); })
+            .where("e.review_status", "approved")
+            .where(function () { this.where("p.is_public", true).orWhere(function () { this.whereNotNull("b.business_id").whereNot("b.status", "closed"); }); })
+            .select("area.province_name", "pillar.pillar_name", "p.project_id", "p.project_name", "p.description as project_description", "b.business_id", "b.business_name", "b.description as business_description")
+            .count("e.entry_id as visits")
+            .max("e.entry_date as last_visit")
+            .groupBy("area.province_name", "pillar.pillar_name", "p.project_id", "p.project_name", "p.description", "b.business_id", "b.business_name", "b.description")
+            .orderBy("area.province_name")
+            .orderBy("pillar.pillar_name"),
+        []
+    );
+
+    const byArea = new Map();
+    rows.forEach((r) => {
+        if (!byArea.has(r.province_name)) byArea.set(r.province_name, {
+            name: r.province_name, coordinates: AREA_COORDINATES[r.province_name] || null, programs: []
+        });
+        byArea.get(r.province_name).programs.push({
+            name: r.project_name || r.business_name,
+            type: r.project_id ? "Project" : "Business",
+            pillar: r.pillar_name,
+            description: r.project_description || r.business_description,
+            visits: Number(r.visits) || 0,
+            lastVisit: r.last_visit,
+            photo: null
 // Pins mark a PROVINCE, never a project site or a home: each area uses the
 // fixed point below, not field GPS. views/public/impact.ejs lists the areas
 // and public/site/js/impact-map.js draws the pins (Leaflet + OpenStreetMap).
@@ -446,7 +500,7 @@ router.get("/impact", page(async (req, res) => {
     });
     const areas = [...byArea.values()];
 
-    await renderPage(req, res, "impact", { title: "Impact map", areas });
+    await renderPage(req, res, "impact", { title: "Impact map", areas: Array.from(byArea.values()) });
 }));
 
 // ---------------------------------------------------------------------
@@ -469,7 +523,7 @@ router.get("/university-projects", page(async (req, res) => {
 // ---------------------------------------------------------------------
 
 // Currency converter on Get involved: USD -> Solomon dollars (external API)
-const { getUsdToSbd } = require("../services/exchange-rate");
+const getUsdToSbd = options.getUsdToSbd || require("../services/exchange-rate").getUsdToSbd;
 const { COMMON_COUNTRIES, OTHER_COUNTRIES, ALL_COUNTRIES, US_STATES } = require("../data/places");
 
 // Builds what the converter box shows. "usd" comes from ?usd= so the
@@ -586,73 +640,6 @@ function validateInquiry(body, options) {
     return { values, errors, type };
 }
 
-async function saveInquiry(values, type) {
-    return db.transaction(async (trx) => {
-        const newStatus = await trx("srca.crm_status").where({ status_name: "New" }).first("status_id");
-        if (!newStatus) throw new Error('crm_status "New" is missing');
-
-        // Organization: reuse an existing one with the same name, or add it (not as a public partner)
-        let organizationId = null;
-        if (values.organization) {
-            const existingOrg = await trx("srca.organization")
-                .whereRaw("lower(org_name) = ?", [values.organization.toLowerCase()])
-                .first("organization_id");
-            if (existingOrg) {
-                organizationId = existingOrg.organization_id;
-            } else {
-                const [org] = await trx("srca.organization")
-                    .insert({ org_name: values.organization, is_partner: false })
-                    .onConflict("org_name").ignore()
-                    .returning("organization_id");
-                organizationId = org ? org.organization_id
-                    : (await trx("srca.organization").where({ org_name: values.organization }).first("organization_id")).organization_id;
-            }
-        }
-
-        // Contact: the same email always matches the same contact (dedupe)
-        let contact = await trx("srca.contact").whereRaw("lower(email) = ?", [values.email]).first("contact_id");
-        if (!contact) {
-            [contact] = await trx("srca.contact")
-                .insert({
-                    organization_id: organizationId,
-                    first_name: values.first_name,
-                    last_name: values.last_name,
-                    email: values.email,
-                    phone: values.phone || null,
-                    org_role: values.org_role || null,
-                    country: values.country,
-                    state_region: values.state_region || null,
-                    newsletter_opt_in: values.newsletter_opt_in,
-                    status_id: newStatus.status_id
-                })
-                .returning("contact_id");
-        } else if (values.newsletter_opt_in) {
-            // A returning contact can opt in; we never opt anyone out silently
-            await trx("srca.contact").where({ contact_id: contact.contact_id }).update({ newsletter_opt_in: true });
-        }
-
-        const [inquiry] = await trx("srca.inquiry")
-            .insert({
-                contact_id: contact.contact_id,
-                inquiry_type_id: type.inquiry_type_id,
-                giving_range_id: values.giving_range_id,
-                university_program: values.university_program || null,
-                message: values.message,
-                consent_to_contact: true,
-                source_page: values.source_page
-            })
-            .returning("inquiry_id");
-
-        if (values.pillars.length) {
-            await trx("srca.inquiry_pillar").insert(values.pillars.map((id) => ({ inquiry_id: inquiry.inquiry_id, pillar_id: id })));
-        }
-        if (values.supports.length) {
-            await trx("srca.inquiry_support_type").insert(values.supports.map((id) => ({ inquiry_id: inquiry.inquiry_id, support_type_id: id })));
-        }
-        return inquiry.inquiry_id;
-    });
-}
-
 // Pre-fill the form from the link the visitor came from (?type=donor&problem=2)
 async function initialFormValues(req) {
     const allowed = ["donor", "funder", "university", "business", "volunteer/mentor", "other"];
@@ -754,7 +741,7 @@ async function handleInquiry(req, res, view) {
         return renderPage(req, res, "too-many", { title: "Please wait a moment", retryMinutes: null });
     }
 
-    const inquiryId = await saveInquiry(values, type);
+    const inquiryId = await saveInquiry(db, values, type);
     // AI triage runs after the visitor is redirected, so a slow or unavailable
     // AI service never delays or breaks the form (see services/ai-triage.js)
     triageInBackground(inquiryId);
@@ -776,4 +763,6 @@ router.get("/get-involved/thank-you", page(async (req, res) => {
     await renderPage(req, res, "thank-you", { title: "Thank you" });
 }));
 
-module.exports = router;
+return router;
+}
+module.exports = createPublicRouter;

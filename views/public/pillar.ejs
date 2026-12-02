@@ -6,8 +6,8 @@
         <div class="container split center">
             <div class="grow">
                 <p class="eyebrow"><a href="/our-work">Our work</a></p>
-                <h1><%= pillar.title %></h1>
-                <p class="lead"><%= pillar.summary %></p>
+                <h1><%= pageCopy.headline %></h1>
+                <p class="lead"><%= pageCopy.intro %></p>
             </div>
             <figure class="side photo-fig">
                 <img src="<%= pillar.photo %>" alt="<%= pillar.photoAlt %>" width="720" height="480" style="aspect-ratio: 3 / 2" decoding="async">
@@ -15,6 +15,7 @@
         </div>
     </section>
 
+    <%- include("partials/managed-content") %>
     <%# Results: approved entries only (v_public_results) %>
     <section class="stats" aria-label="Results for <%= pillar.title %>">
         <div class="container stats-row">
