@@ -1,0 +1,68 @@
+<%- include('partials/head') %>
+<%
+const num = v => v == null ? null : Number(v).toLocaleString('en-US');
+const canWrite = staff.role_name !== 'viewer';
+const isDraft = update.status === 'draft';
+%>
+<a class="back" href="/admin/donor-updates">← All donor updates</a>
+<section class="page-heading"><div><p class="eyebrow">DONOR UPDATE · <%= update.status.toUpperCase() %></p><h1><%= update.title %></h1>
+  <p>Period <%= date(update.period_start) %> – <%= date(update.period_end) %> · drafted by <%= update.creator_first %> <%= update.creator_last %> on <%= date(update.created_at) %> · <%= update.model_name ? 'written by ' + update.model_name : 'template draft (AI unavailable)' %><% if (update.approved_at) { %> · approved by <%= update.approver_first %> <%= update.approver_last %> on <%= date(update.approved_at) %><% } %></p></div></section>
+
+<% if (flash) { %><div class="notice" role="status"><%= flash %></div><% } %>
+<% if (stale.length) { %><div class="notice error" role="alert"><strong>Out of date:</strong> a source entry for <%= stale.map(f => f.figure_label).join('; ') %> is no longer approved. Create a new draft for this period instead of approving this one.</div><% } %>
+<% if (missing.length) { %><div class="notice error" role="alert">The draft refers to a figure that no longer exists (shown as [missing figure]). Remove it before approving.</div><% } %>
+<% if (unlinked.length) { %><div class="notice" role="status"><strong>Check these numbers:</strong> <%= unlinked.join(', ') %> <%= unlinked.length === 1 ? 'is' : 'are' %> typed in the text and not linked to any entry. Replace them with a figure token or confirm they are correct (for example, a year).</div><% } %>
+
+<section class="detail-layout">
+  <div>
+    <div class="panel">
+      <p class="eyebrow">PREVIEW</p><h2>Draft</h2>
+      <p class="small">Every highlighted number links to the approved field entries it was calculated from.</p>
+      <div class="draft-preview"><%- html %></div>
+    </div>
+
+    <% if (isDraft && canWrite) { %>
+    <div class="panel">
+      <p class="eyebrow">EDIT</p><h2>Edit wording</h2>
+      <p class="small">Figures appear as tokens like <code>{{fig:<%= figures.length ? figures[0].figure_id : 1 %>}}</code>. Move or delete them freely, but don't type numbers yourself: a token keeps the link to its entries. Available tokens are listed under each figure on the right.</p>
+      <form method="post" action="/admin/donor-updates/<%= update.donor_update_id %>/body" class="form-stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label for="draft_body">Draft text</label>
+        <textarea id="draft_body" name="draft_body" rows="14" maxlength="8000" required><%= update.draft_body %></textarea>
+        <button class="button outline" type="submit">Save draft</button>
+      </form>
+    </div>
+    <div class="panel">
+      <p class="eyebrow">APPROVE</p><h2>Ready to go out?</h2>
+      <p>Approving records you as the person who checked this update. It doesn't send anything.</p>
+      <div class="actions review-actions">
+        <form method="post" action="/admin/donor-updates/<%= update.donor_update_id %>/approve"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button" type="submit" <%= stale.length || missing.length ? 'disabled' : '' %>>Approve update</button></form>
+        <form method="post" action="/admin/donor-updates/<%= update.donor_update_id %>/delete"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="text-button danger" type="submit">Delete draft</button></form>
+      </div>
+    </div>
+    <% } %>
+
+    <% if (!isDraft) { %>
+    <div class="panel">
+      <p class="eyebrow">COPY</p><h2>Text for the newsletter</h2>
+      <label for="final_text">Plain text with figures filled in</label>
+      <textarea id="final_text" rows="12" readonly><%= text %></textarea>
+    </div>
+    <% } %>
+  </div>
+
+  <aside class="panel soft">
+    <p class="eyebrow">SOURCES</p><h2>Figures</h2>
+    <p class="small">Calculated by the app from approved entries in the period, not by the AI.</p>
+    <% figures.forEach(f => { %>
+    <div class="figure-source" id="figure-<%= f.figure_id %>">
+      <div class="list-row"><strong><%= f.figure_label %></strong><span class="figure-value"><%= f.display %></span></div>
+      <% if (unused.some(u => u.figure_id === f.figure_id)) { %><p class="small">Not used in the text<% if (isDraft) { %> · token <code>{{fig:<%= f.figure_id %>}}</code><% } %></p><% } else if (isDraft) { %><p class="small">Token <code>{{fig:<%= f.figure_id %>}}</code></p><% } %>
+      <ul class="source-list">
+        <% f.sources.forEach(s => { %><li><a href="/admin/entries?entry=<%= s.entry_id %>">Entry #<%= s.entry_id %></a> · <%= s.place %> · <%= date(s.entry_date) %><% if (s.review_status !== 'approved') { %> <span class="badge stale-badge"><%= s.review_status %></span><% } %></li><% }) %>
+      </ul>
+    </div>
+    <% }) %>
+  </aside>
+</section>
+<%- include('partials/foot') %>

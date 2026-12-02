@@ -1194,7 +1194,9 @@ INSERT INTO spending (fiscal_year, category, pillar_id, amount_sbd, as_of_date, 
 -- ---------- AI donor update draft; each figure points to its source entries ----------
 INSERT INTO donor_update (title, period_start, period_end, draft_body, model_name, status, created_by, created_at) VALUES
  ('October-November 2026 update','2026-10-01','2026-11-30',
-  'This year SRCA kept 977 children and youth in school and has now built 105 WASH stations. Our farming pilot sold its first batch of chickens in October, earning SBD 6,200...',
+  -- {{fig:N}} = donor_update_figure N; the admin page shows its value linked to its source entries
+  'Thank you for standing with families in the Solomon Islands. This year SRCA kept {{fig:1}} children and youth in school, and our crews have now built {{fig:2}} WASH stations at members'' homes.' || chr(10) || chr(10) ||
+  'Our farming pilot sold its first batch of chickens at Honiara Central Market, earning {{fig:3}} in its first month.',
   'claude-haiku','draft',2,'2026-11-30 15:00-07');
 INSERT INTO donor_update_figure (donor_update_id, figure_label, figure_value) VALUES
  (1,'Children and youth kept in school',977),
