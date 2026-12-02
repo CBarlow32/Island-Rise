@@ -1,4 +1,5 @@
 <%- include("partials/header") %>
+<link rel="stylesheet" href="/site/university.css">
 
 <main id="main">
     <section class="hero">
@@ -22,7 +23,10 @@
                     <% if (p.budget_usd != null) { %>
                     <p><strong>Budget: $<%= Number(p.budget_usd).toLocaleString("en-US") %> USD</strong></p>
                     <% } %>
-                    <a class="btn btn-navy" href="/get-involved?type=university&amp;problem=<%= p.problem_id %>">Ask about this project<span class="sr-only">: <%= p.title %></span></a>
+                    <div class="project-actions">
+                        <a class="btn btn-primary" href="/university-projects/<%= p.problem_id %>/apply">Apply for this project<span class="sr-only">: <%= p.title %></span></a>
+                        <a href="/get-involved?type=university&amp;problem=<%= p.problem_id %>">Ask a question<span class="sr-only"> about <%= p.title %></span></a>
+                    </div>
                 </article>
                 <% }) %>
             </div>

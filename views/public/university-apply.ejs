@@ -1,0 +1,187 @@
+<%- include("partials/header") %>
+<%
+    // Team application for one open university problem. Validated again on the server.
+    const v = values || {};
+    const err = errors || {};
+    const errorKeys = Object.keys(err);
+    const invalid = (key) => err[key] ? ` aria-invalid="true" aria-describedby="e-${key}"` : "";
+    const fieldLabels = {
+        first_name: "First name", last_name: "Last name", email: "Email", phone: "Phone",
+        university: "University", university_program: "Program or class", country: "Country", state_us: "State",
+        team_name: "Team name", team_size: "Team size", approach: "Your approach", consent_to_contact: "Permission to contact you"
+    };
+    const error = (key) => err[key] ? `<p class="field-error" id="e-${key}">${err[key].replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c])}</p>` : "";
+%>
+
+<main id="main">
+    <section class="hero">
+        <div class="container">
+            <p class="eyebrow"><a href="/university-projects">University project board</a> · <%= problem.pillar_name %></p>
+            <h1>Apply: <%= problem.title %></h1>
+            <p class="lead"><%= problem.description %></p>
+        </div>
+    </section>
+
+    <section class="section tint" id="apply">
+        <div class="container split">
+
+            <%# How it works and how applications are scored (rubric from the database) %>
+            <aside class="side">
+                <dl class="facts">
+                    <% if (problem.budget_usd != null) { %><div><dt>Funding</dt><dd>$<%= Number(problem.budget_usd).toLocaleString("en-US") %> USD</dd></div><% } %>
+                    <div><dt>Paid</dt><dd>By milestone, after a short progress report</dd></div>
+                    <div><dt>Reply</dt><dd>Within 5 business days</dd></div>
+                </dl>
+                <% if (rubric.length) { %>
+                <h2 class="apply-subhead">How applications are scored</h2>
+                <p class="muted small">SRCA reviewers score each application out of <%= rubricTotal %> points.</p>
+                <table class="rubric-table">
+                    <caption class="sr-only">Scoring rubric</caption>
+                    <thead><tr><th scope="col">Criterion</th><th scope="col">Points</th></tr></thead>
+                    <tbody>
+                        <% rubric.forEach((r) => { %>
+                        <tr><th scope="row"><%= r.criterion_name %></th><td><%= r.max_points %></td></tr>
+                        <% }) %>
+                    </tbody>
+                </table>
+                <% } %>
+            </aside>
+
+            <form class="grow inquiry-form" method="post" action="/university-projects/<%= problem.problem_id %>/apply#apply" novalidate>
+                <% if (errorKeys.length) { %>
+                <div class="form-errors" role="alert" tabindex="-1" id="form-errors">
+                    <h2>Please fix <%= errorKeys.length === 1 ? "1 thing" : errorKeys.length + " things" %> below</h2>
+                    <ul>
+                        <% errorKeys.forEach((key) => { %>
+                        <li><a href="#f-<%= key %>"><%= fieldLabels[key] || key %>: <%= err[key] %></a></li>
+                        <% }) %>
+                    </ul>
+                </div>
+                <% } %>
+
+                <%# Spam trap: hidden from people, bots fill it in %>
+                <div class="hp" aria-hidden="true">
+                    <label for="f-website">Leave this empty</label>
+                    <input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off">
+                </div>
+
+                <fieldset class="field">
+                    <legend><h2 class="apply-subhead">Your team</h2></legend>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="f-team_name">Team name</label>
+                            <input id="f-team_name" name="team_name" type="text" maxlength="100" required value="<%= v.team_name || '' %>"<%- invalid("team_name") %>>
+                            <%- error("team_name") %>
+                        </div>
+                        <div class="field field-narrow">
+                            <label for="f-team_size">Team size</label>
+                            <input id="f-team_size" name="team_size" type="number" min="1" max="20" inputmode="numeric" required value="<%= v.team_size || '' %>"<%- invalid("team_size") %>>
+                            <%- error("team_size") %>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="f-university">University</label>
+                            <input id="f-university" name="university" type="text" maxlength="150" autocomplete="organization" required value="<%= v.university || '' %>"<%- invalid("university") %>>
+                            <%- error("university") %>
+                        </div>
+                        <div class="field">
+                            <label for="f-university_program">Program or class</label>
+                            <input id="f-university_program" name="university_program" type="text" maxlength="150" required value="<%= v.university_program || '' %>"<%- invalid("university_program") %>>
+                            <%- error("university_program") %>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="field">
+                    <legend><h2 class="apply-subhead">Your proposal</h2></legend>
+                    <div class="field">
+                        <label for="f-approach">How would your team approach this problem?</label>
+                        <p class="muted small" id="h-approach">What you would build or study, and how SRCA staff would use it after you finish.</p>
+                        <textarea id="f-approach" name="approach" rows="6" maxlength="4000" required aria-describedby="h-approach<%= err.approach ? ' e-approach' : '' %>"<%- err.approach ? ' aria-invalid="true"' : '' %>><%= v.approach || '' %></textarea>
+                        <%- error("approach") %>
+                    </div>
+                    <div class="field">
+                        <label for="f-skills">Team members and skills <span class="optional">(optional)</span></label>
+                        <textarea id="f-skills" name="skills" rows="3" maxlength="2000"><%= v.skills || '' %></textarea>
+                    </div>
+                    <div class="field">
+                        <label for="f-timeline">Proposed timeline <span class="optional">(optional)</span></label>
+                        <textarea id="f-timeline" name="timeline" rows="3" maxlength="2000" placeholder="For example: data collected by February, forecast delivered by April"><%= v.timeline || '' %></textarea>
+                    </div>
+                </fieldset>
+
+                <fieldset class="field">
+                    <legend><h2 class="apply-subhead">Team lead</h2></legend>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="f-first_name">First name</label>
+                            <input id="f-first_name" name="first_name" type="text" maxlength="50" autocomplete="given-name" required value="<%= v.first_name || '' %>"<%- invalid("first_name") %>>
+                            <%- error("first_name") %>
+                        </div>
+                        <div class="field">
+                            <label for="f-last_name">Last name</label>
+                            <input id="f-last_name" name="last_name" type="text" maxlength="50" autocomplete="family-name" required value="<%= v.last_name || '' %>"<%- invalid("last_name") %>>
+                            <%- error("last_name") %>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="f-email">Email</label>
+                            <input id="f-email" name="email" type="email" maxlength="255" autocomplete="email" required value="<%= v.email || '' %>"<%- invalid("email") %>>
+                            <%- error("email") %>
+                        </div>
+                        <div class="field">
+                            <label for="f-phone">Phone <span class="optional">(optional)</span></label>
+                            <input id="f-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" value="<%= v.phone || '' %>"<%- invalid("phone") %>>
+                            <%- error("phone") %>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="f-org_role">Your role <span class="optional">(optional, for example student lead or faculty advisor)</span></label>
+                        <input id="f-org_role" name="org_role" type="text" maxlength="100" autocomplete="organization-title" value="<%= v.org_role || '' %>">
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="f-country">Country</label>
+                            <select id="f-country" name="country" autocomplete="country-name" required<%- invalid("country") %>>
+                                <option value="">Choose a country</option>
+                                <optgroup label="Most common">
+                                    <% options.countries.common.forEach((c) => { %><option<% if (v.country === c) { %> selected<% } %>><%= c %></option><% }) %>
+                                </optgroup>
+                                <optgroup label="All other countries">
+                                    <% options.countries.other.forEach((c) => { %><option<% if (v.country === c) { %> selected<% } %>><%= c %></option><% }) %>
+                                </optgroup>
+                            </select>
+                            <%- error("country") %>
+                        </div>
+                        <div class="field" data-country-us>
+                            <label for="f-state_us">State <span class="optional">(United States)</span></label>
+                            <select id="f-state_us" name="state_us" autocomplete="address-level1"<%- invalid("state_us") %>>
+                                <option value="">Choose a state</option>
+                                <% options.usStates.forEach((st) => { %><option<% if (v.state_us === st) { %> selected<% } %>><%= st %></option><% }) %>
+                            </select>
+                            <%- error("state_us") %>
+                        </div>
+                        <div class="field" data-country-other>
+                            <label for="f-state_region">State or region <span class="optional">(optional)</span></label>
+                            <input id="f-state_region" name="state_region" type="text" maxlength="60" autocomplete="address-level1" value="<%= v.country !== 'United States' ? (v.state_region || '') : '' %>">
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div class="field">
+                    <label class="choice"><input type="checkbox" name="newsletter_opt_in" value="yes"<% if (v.newsletter_opt_in) { %> checked<% } %>> Send me occasional updates about SRCA's work</label>
+                    <label class="choice" id="f-consent_to_contact"><input type="checkbox" name="consent_to_contact" value="yes" required<% if (v.consent_to_contact) { %> checked<% } %><%- invalid("consent_to_contact") %>> SRCA may contact me about this application</label>
+                    <%- error("consent_to_contact") %>
+                    <p class="muted small">We use your details only to review this application and reply to you. See our <a href="/privacy">privacy policy</a>.</p>
+                </div>
+
+                <button class="btn btn-primary" type="submit">Submit application</button>
+            </form>
+        </div>
+    </section>
+</main>
+
+<link rel="stylesheet" href="/site/university.css">
+<%- include("partials/footer", { scripts: ["/site/js/inquiry-form.js"] }) %>
