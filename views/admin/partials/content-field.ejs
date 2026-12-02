@@ -1,0 +1,20 @@
+<% const value = editing[field.key] ?? ''; %>
+<% if (field.multiple) { const selected = Array.isArray(value) ? value.map(String) : [String(value)]; %>
+<fieldset class="consent-options"><legend><%= field.label %></legend>
+    <button class="text-button" type="button" data-refresh-consents>Refresh consent list</button>
+    <input type="hidden" name="<%= field.key %>" value="">
+    <% if (!field.options.length) { %><p>Record consent in Stories & consent, then return to this draft.</p><% } %>
+    <% for (const option of field.options) { %><label class="checkbox-label"><input type="checkbox" name="<%= field.key %>" value="<%= option.value %>" <%= selected.includes(option.value) ? 'checked' : '' %>><%= option.label %></label><% } %>
+</fieldset>
+<% } else { %>
+<label><%= field.label %>
+    <% if (field.options) { %><select name="<%= field.key %>" <%= field.required ? 'required' : '' %>>
+        <option value=""><%= field.emptyLabel || 'Choose a record' %></option>
+        <% for (const option of field.options) { %><option value="<%= option.value %>" <%= String(value) === option.value ? 'selected' : '' %>><%= option.label %></option><% } %>
+    </select>
+    <% } else if (field.multiline) { %><textarea name="<%= field.key %>" maxlength="<%= field.max %>" rows="4" <%= field.required ? 'required' : '' %>><%= value %></textarea>
+    <% } else if (field.type) { %><input type="<%= field.type %>" name="<%= field.key %>" value="<%= value %>" min="<%= field.min %>" max="<%= field.max %>" step="<%= field.step %>" <%= field.required ? 'required' : '' %>>
+    <% } else { %><input name="<%= field.key %>" value="<%= value %>" maxlength="<%= field.max %>" <%= field.required ? 'required' : '' %>><% } %>
+</label>
+<% if (field.key === 'consent_id') { %><button class="text-button" type="button" data-refresh-consents>Refresh consent list</button><% } %>
+<% } %>

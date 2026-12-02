@@ -8,7 +8,7 @@
 <% for (const group of groups) { %>
 <section class="panel" id="<%= group.kind %>">
     <div class="panel-head"><h2><%= group.title %></h2>
-        <% if (group.kind === 'stories') { %><a href="/admin/stories">Review consent →</a><% } %>
+        <% if (group.kind === 'stories' || group.kind === 'photos') { %><a href="/admin/stories">Manage stories, photos & consent →</a><% } %>
     </div>
     <% if (group.rows.length) { %>
     <div class="table-wrap"><table>

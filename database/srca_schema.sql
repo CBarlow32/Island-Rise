@@ -334,6 +334,9 @@ CREATE TABLE consent (
     recorded_by     INT          NOT NULL REFERENCES staff_user(staff_id),
     withdrawn_at    TIMESTAMPTZ,
     withdrawn_by    INT          REFERENCES staff_user(staff_id),
+    consent_method  VARCHAR(30),
+    consent_reference VARCHAR(255),
+    consent_note    TEXT,
     CHECK (NOT is_minor OR NULLIF(trim(guardian_name), '') IS NOT NULL)   -- children need a guardian
 );
 
@@ -352,6 +355,11 @@ CREATE TABLE photo (
     size_bytes    INT          CHECK (size_bytes <= 300000),   -- compressed on upload
     alt_text      VARCHAR(250) NOT NULL,                -- WCAG
     uploaded_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    is_published  BOOLEAN NOT NULL DEFAULT TRUE,
+    withdrawn_at  TIMESTAMPTZ,
+    withdrawn_by  INT REFERENCES staff_user(staff_id),
+    people_count  INT CHECK (people_count >= 0),
+    children_count INT CHECK (children_count >= 0 AND children_count <= people_count),
     CHECK (shows_people OR NOT shows_children)
 );
 
@@ -370,7 +378,9 @@ CREATE TABLE story (
     body         TEXT         NOT NULL,
     status       VARCHAR(10)  NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published')),
     published_by INT          REFERENCES staff_user(staff_id),
-    published_at TIMESTAMPTZ
+    published_at TIMESTAMPTZ,
+    withdrawn_at TIMESTAMPTZ,
+    withdrawn_by INT REFERENCES staff_user(staff_id)
 );
 
 -- ---------------------------------------------------------------------
@@ -609,7 +619,8 @@ CREATE VIEW v_public_photos AS
 SELECT ph.*
 FROM photo ph
 LEFT JOIN field_entry fe ON fe.entry_id = ph.entry_id
-WHERE (ph.entry_id IS NULL OR fe.review_status = 'approved')
+WHERE ph.is_published AND ph.withdrawn_at IS NULL
+  AND (ph.entry_id IS NULL OR fe.review_status = 'approved')
   AND (
         NOT ph.shows_people
         OR (    EXISTS (SELECT 1 FROM photo_consent pc WHERE pc.photo_id = ph.photo_id)
@@ -620,7 +631,9 @@ WHERE (ph.entry_id IS NULL OR fe.review_status = 'approved')
   AND (NOT ph.shows_children OR EXISTS (
       SELECT 1 FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id
       WHERE pc.photo_id = ph.photo_id AND c.is_minor AND NULLIF(trim(c.guardian_name), '') IS NOT NULL AND c.withdrawn_at IS NULL
-  ));
+  ))
+  AND (ph.people_count IS NULL OR ph.people_count = 0 OR (SELECT count(*) FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id WHERE pc.photo_id = ph.photo_id AND c.withdrawn_at IS NULL) >= ph.people_count)
+  AND (ph.children_count IS NULL OR ph.children_count = 0 OR (SELECT count(*) FROM photo_consent pc JOIN consent c ON c.consent_id = pc.consent_id WHERE pc.photo_id = ph.photo_id AND c.is_minor AND NULLIF(trim(c.guardian_name), '') IS NOT NULL AND c.withdrawn_at IS NULL) >= ph.children_count);
 
 -- Headline numbers for the Home page, per program, from APPROVED entries only
 CREATE VIEW v_headline_results AS
