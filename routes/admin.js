@@ -152,8 +152,10 @@ router.get("/", wrap(async (req, res) => {
         db("srca.field_entry").where({ review_status: "pending" }).count("* as n").first()
     ]);
     const recent = await db("srca.v_overdue_inquiries as o").join("srca.inquiry as i", "i.inquiry_id", "o.inquiry_id").select("o.*", "i.contact_id").orderBy("o.submitted_at", "asc").limit(5);
-    const kr2 = await okr.inquiryKr(db); // OKR Key Result 2: donor & partner inquiries (services/okr.js)
-    res.render("admin/dashboard", { title: "Overview", kr2, contacts: contacts.n, overdue: overdue.n, drafts: drafts.n, stories: stories.n, recent, failedEmails: failedEmails.n, unassigned: unassigned.n, pendingEntries: pendingEntries.n, emailEnabled: emailReady() });
+    // OKR Key Results (services/okr.js): KR1 field sync + time to record, KR2 donor & partner inquiries
+    // KR1 shows a "run the database update" note instead of breaking the Overview page if its table is missing.
+    const [kr1, kr2] = await Promise.all([okr.syncKr(db).catch(error => { console.error("OKR KR1 unavailable:", error.message); return null; }), okr.inquiryKr(db)]);
+    res.render("admin/dashboard", { title: "Overview", kr1, kr2, contacts: contacts.n, overdue: overdue.n, drafts: drafts.n, stories: stories.n, recent, failedEmails: failedEmails.n, unassigned: unassigned.n, pendingEntries: pendingEntries.n, emailEnabled: emailReady() });
 }));
 router.get("/contacts", wrap(async (req, res) => {
     const [statuses, owners, types, pillars] = await Promise.all([db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"), db("srca.inquiry_type").orderBy("type_name"), db("srca.pillar").orderBy("pillar_name")]);
