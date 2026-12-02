@@ -6,7 +6,7 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
     const router = express.Router();
     const validId = value => /^[1-9]\d*$/.test(value) && Number(value) <= 2147483647;
     router.get("/", async (req, res) => {
-        const [versions, businesses, results, stories] = await Promise.all([
+        const [versions, businesses, results, stories, spending] = await Promise.all([
             db("srca.page as p").leftJoin("srca.page_version as v", "v.page_id", "p.page_id")
                 .select("p.page_id", "p.title", "p.slug")
                 .select(db.raw("count(*) FILTER (WHERE v.status = 'draft' AND v.content_json IS NOT NULL) as drafts"))
@@ -17,7 +17,9 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
             db("srca.v_public_results as r").join("srca.pillar as p", "p.pillar_name", "r.pillar_name")
                 .select("p.pillar_id", "r.*").orderBy("p.pillar_name"),
             db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id")
-                .select("s.story_id", "s.title", "s.status", "c.withdrawn_at").orderBy("s.title")
+                .select("s.story_id", "s.title", "s.status", "c.withdrawn_at").orderBy("s.title"),
+            db("srca.spending as s").leftJoin("srca.pillar as p", "p.pillar_id", "s.pillar_id")
+                .select("s.*", "p.pillar_name").orderBy("s.fiscal_year", "desc").orderBy("s.spending_id")
         ]);
         const tracked = new Map(versions.map(row => [row.slug, row]));
         function record(kind, id, title, description, original) {
@@ -29,6 +31,10 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
                 .map(p => ({ ...p, id: p.page_id, description: pages.definitions[p.slug].path, original: "Original copy" })) },
             { kind: "results", title: "Results", rows: results.map(r => record("results", r.pillar_id, r.pillar_name,
                 `${r.people_served} people · ${r.approved_entries} approved reports`, "Approved totals")) },
+            { kind: "spending", title: "Spending", rows: spending.map(s => record("spending", s.spending_id,
+                `${s.fiscal_year} · ${s.pillar_name || (s.category === "operations" ? "Operations" : "Fundraising")}`,
+                `SBD ${Number(s.amount_sbd).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                s.is_published ? "Published amount" : "Unpublished amount")) },
             { kind: "businesses", title: "Business profiles", rows: businesses.map(b => record("businesses", b.business_id, b.business_name, b.status, "Directory profile")) },
             { kind: "stories", title: "Stories", rows: stories.map(s => record("stories", s.story_id, s.title,
                 s.withdrawn_at ? "Consent withdrawn" : "Consent on file", s.status === "published" ? "Published story" : "Unpublished")) }
@@ -113,6 +119,10 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         const publication = { status: "published", published_by: req.staff.staff_id, published_at: trx.fn.now() };
         await trx("srca.page_version").where({ page_version_id: version.page_version_id }).update(publication);
         if (item.kind === "stories") await trx("srca.story").where({ story_id: item.id }).update({ ...content, ...publication });
+        if (item.kind === "spending") {
+            await trx("srca.spending").where({ spending_id: item.id }).update({ ...content, is_published: true });
+            await audit(trx, req.staff, "update", "spending", Number(item.id), { ...content, page_version_id: version.page_version_id });
+        }
         await audit(trx, req.staff, "publish", "page_version", version.page_version_id, { page_id: item.pageId });
     }, "published"));
 

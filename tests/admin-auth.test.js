@@ -262,6 +262,42 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             }
             assert.equal((await local("srca.business").where({ business_id: 1 }).first()).business_name, "Workshop");
             assert.equal(Number((await local("srca.v_public_results").where({ pillar_name: "Job creation" }).first()).people_served), 14);
+            const [spending] = await local("srca.spending").insert({ fiscal_year: 2025, category: "program", pillar_id: 1,
+                amount_sbd: "182000.00", as_of_date: "2025-12-31", is_published: true, entered_by: accounts.admin.id }).returning("spending_id");
+            const spendingUrl = "/admin/site/spending/" + spending.spending_id;
+            assert.match((await editor.c("/admin/site")).body, /2025 · Education/);
+            const spendingEditor = await editor.c(spendingUrl);
+            assert.equal(spendingEditor.status, 200);
+            assert.match(spendingEditor.body, /value="182000.00"/);
+            assert.match(spendingEditor.body, /value="2025-12-31"/);
+            const spendingDraft = { _csrf: editorCsrf, amount_sbd: "182123.45", as_of_date: "2025-11-30", base_version: "0" };
+            assert.equal((await post(editor.c, spendingUrl + "/draft", { amount_sbd: "1", as_of_date: "2025-12-31" })).status, 403);
+            assert.equal((await post(viewer.c, spendingUrl + "/draft", { ...spendingDraft, _csrf: viewerCsrf })).status, 403);
+            for (const amount of ["-1", "10000000000", "1.001", "1e3", "NaN", ""]) {
+                assert.equal((await post(editor.c, spendingUrl + "/draft", { ...spendingDraft, amount_sbd: amount })).status, 400);
+            }
+            assert.equal((await post(editor.c, spendingUrl + "/draft", { ...spendingDraft, as_of_date: "2025-02-30" })).status, 400);
+            assert.equal((await post(editor.c, spendingUrl + "/draft", spendingDraft)).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182000.00", "draft preserves the published amount");
+            assert.doesNotMatch((await anon("/accountability?year=2025")).body, /182,123/);
+            assert.equal((await post(editor.c, spendingUrl + "/draft", spendingDraft)).status, 409, "stale spending form is rejected");
+            const spendingPage = await local("srca.page").where({ slug: "spending:" + spending.spending_id }).first();
+            const spendingVersion = await local("srca.page_version").where({ page_id: spendingPage.page_id, status: "draft" }).first();
+            const spendingVersionUrl = spendingUrl + "/versions/" + spendingVersion.page_version_id;
+            assert.match((await viewer.c(spendingVersionUrl + "/preview")).body, /182,123.45/);
+            assert.equal((await post(viewer.c, spendingVersionUrl + "/publish", { _csrf: viewerCsrf })).status, 403);
+            assert.equal((await post(editor.c, spendingVersionUrl + "/publish", { _csrf: editorCsrf })).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182123.45");
+            assert.match((await anon("/accountability?year=2025")).body, /SI\$182,123/);
+            assert.match((await editor.c("/admin/site")).body, /SBD 182,123.45/);
+            const originalSpend = await local("srca.page_version").where({ page_id: spendingPage.page_id, status: "archived" }).first();
+            assert.equal(originalSpend.content_json.amount_sbd, "182000.00");
+            assert.equal((await post(editor.c, spendingUrl + "/versions/" + originalSpend.page_version_id + "/restore", { _csrf: editorCsrf })).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182123.45");
+            const restoredSpend = await local("srca.page_version").where({ page_id: spendingPage.page_id, status: "draft" }).first();
+            assert.equal((await post(editor.c, spendingUrl + "/versions/" + restoredSpend.page_version_id + "/publish", { _csrf: editorCsrf })).status, 303);
+            assert.equal((await local("srca.spending").where(spending).first()).amount_sbd, "182000.00");
+            assert.equal(Number((await local("srca.audit_log").where({ table_name: "spending", record_id: spending.spending_id }).count("* as n").first()).n), 2);
             await local("srca.staff_user").where({ staff_id: accounts.admin.id }).update({ role_id: 3 });
             assert.equal((await admin.c("/admin/contacts/export")).status, 403, "role changes take effect on existing sessions");
             await local("srca.staff_user").where({ staff_id: accounts.admin.id }).update({ role_id: 1 });

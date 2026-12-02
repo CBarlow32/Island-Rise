@@ -2,9 +2,14 @@
 <a class="back" href="/admin/site/<%= item.kind %>/<%= item.id %>">← Return to editor</a>
 <section class="page-heading"><div><p class="eyebrow">STAFF PREVIEW</p><h1><%= item.title %></h1><p>Version <%= version.version_number %> · <%= version.status %></p></div></section>
 <article class="panel">
+    <% if (item.kind === 'spending') { %>
+    <dl><dt>Amount (SBD)</dt><dd><%= Number(content.amount_sbd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %></dd>
+        <dt>Figures current through</dt><dd><%= date(content.as_of_date) %></dd></dl>
+    <% } else { %>
     <% if (content.name || content.title || content.heading) { %><h2><%= content.name || content.title || content.heading %></h2><% } %>
     <% if (item.kind === 'results') { %><p><%= item.note %></p><% } %>
     <p class="preserve"><%= content.description || content.body || content.summary %></p>
+    <% } %>
 </article>
 <% if (item.publishBlock) { %><p class="notice"><%= item.publishBlock %></p><% } %>
 <%- include('partials/foot') %>

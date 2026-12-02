@@ -25,6 +25,7 @@
             <% for (const field of fields) { %>
             <label><%= field.label %>
                 <% if (field.multiline) { %><textarea name="<%= field.key %>" maxlength="<%= field.max %>" rows="4" <%= field.required ? 'required' : '' %>><%= editing[field.key] %></textarea>
+                <% } else if (field.type) { %><input type="<%= field.type %>" name="<%= field.key %>" value="<%= editing[field.key] %>" min="<%= field.min %>" max="<%= field.max %>" step="<%= field.step %>" <%= field.required ? 'required' : '' %>>
                 <% } else { %><input name="<%= field.key %>" value="<%= editing[field.key] %>" maxlength="<%= field.max %>" <%= field.required ? 'required' : '' %>><% } %>
             </label>
             <% } %>
@@ -47,7 +48,9 @@
         <% if (version.published_at) { %><p>Published <%= date(version.published_at) %> by <%= version.published_first %> <%= version.published_last %>.</p><% } %>
         <% if (version.restored_from_number) { %><p>Restored from version <%= version.restored_from_number %>.</p><% } %>
         <% if (version.content_json) { %>
-        <p><%= version.content_json.headline || version.content_json.name || version.content_json.title || version.content_json.heading %></p>
+        <% if (item.kind === 'spending') { %>
+        <p>SBD <%= Number(version.content_json.amount_sbd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) %> · Figures current through <%= date(version.content_json.as_of_date) %></p>
+        <% } else { %><p><%= version.content_json.headline || version.content_json.name || version.content_json.title || version.content_json.heading %></p><% } %>
         <div class="actions"><a class="button outline" href="<%= versionUrl %>/preview" target="_blank" rel="noopener">Preview version ↗</a>
             <% if (writable) { %>
             <% if (version.status === 'draft' && !item.publishBlock) { %><form method="post" action="<%= versionUrl %>/publish"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button">Publish this version</button></form><% } %>

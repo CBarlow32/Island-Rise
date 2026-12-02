@@ -1,6 +1,6 @@
 # Site management
 
-Open **Staff portal → Site management** and select a public page, pillar result, business profile, or story. Editors and admins can save drafts, preview them, publish a specific version, and restore an earlier version as a new draft. Viewers can read the history and preview saved versions. Field accounts use the field application.
+Open **Staff portal → Site management** and select a public page, pillar result, spending entry, business profile, or story. Editors and admins can save drafts, preview them, publish a specific version, and restore an earlier version as a new draft. Viewers can read the history and preview saved versions. Field accounts use the field application.
 
 ## Public pages
 
@@ -11,6 +11,7 @@ The 12 managed pages include the home page, About, Accountability, Our work, eac
 ## Results, businesses and stories
 
 - **Results** lets staff explain a pillar’s verified totals. Published commentary appears on the pillar page and its card under Our work. Counts and reporting dates still come from approved field reports.
+- **Spending** lists existing entries by year and category. Edit the amount in SBD and reporting date, save a draft, then publish it to update Accountability. Version history preserves the original amount and each publication. Year and category identify the entry. Publishing recalculates the public totals and percentages.
 - **Business profiles** have a public name and description. The business directory, cards and impact map use the published profile where they display those fields. Field staff continue to use the operational business record. Closed businesses are excluded from public listings.
 - **Stories** have an editable title and body. The publisher checks the linked report and consent again at publication. Public pillar pages show published stories with an approved report and active consent, including guardian consent for a child. Withdrawing consent in **Stories & consent** removes the story from public display. Restoring a version never restores consent.
 
@@ -18,6 +19,6 @@ The 12 managed pages include the home page, About, Accountability, Our work, eac
 
 The editor starts with the newest managed draft or publication. It keeps each saved version, its author, its publisher and any restoration source. The first publication captures the original copy for later restoration. Publishing archives the previous publication. **Restore as draft** puts the old content through the same review process. Legacy Markdown versions remain readable in history.
 
-All four content types use the existing `srca.page` and `srca.page_version` tables. Record-specific histories are keyed by the content type and existing record ID and start with the first saved draft. Publishing a story updates its public story row in the same transaction. Audit entries record saves, restores and publications.
+All content types use the existing `srca.page` and `srca.page_version` tables. Record-specific histories are keyed by the content type and existing record ID and start with the first saved draft. Publishing a story or spending entry updates its public row in the same transaction. Audit entries record saves, restores and publications.
 
 Environments with the earlier page editor already have the required database columns. For an older installation, apply `scripts/migrations/page_publishing_migration.sql`. Restart the application to load the updated routes and styles. Run `npm run test:admin` for the publishing and access-control integration checks.

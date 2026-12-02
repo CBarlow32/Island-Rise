@@ -1,6 +1,10 @@
 const pages = require("./page-content");
 
 const recordFields = {
+    spending: [
+        { key: "amount_sbd", label: "Amount (SBD)", type: "number", min: "0", max: "9999999999.99", step: "0.01", required: true },
+        { key: "as_of_date", label: "Figures current through", type: "date", required: true }
+    ],
     businesses: [
         { key: "name", label: "Public business name", max: 150, required: true },
         { key: "description", label: "Profile description", max: 10000, multiline: true }
@@ -23,6 +27,18 @@ function validate(item, input) {
     if (item.kind === "pages") {
         try { return pages.validate(item.slug, input); }
         catch (error) { throw fail(400, error.message); }
+    }
+    if (item.kind === "spending") {
+        const amount = input.amount_sbd;
+        const date = input.as_of_date;
+        if (typeof amount !== "string" || !/^\d{1,10}(\.\d{1,2})?$/.test(amount.trim())) {
+            throw fail(400, "Enter an amount from 0 to 9,999,999,999.99 SBD with up to two decimal places.");
+        }
+        if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+            throw fail(400, "Enter a valid reporting date.");
+        }
+        return { amount_sbd: amount.trim(), as_of_date: date };
     }
     const content = {};
     for (const field of item.fields) {
@@ -63,6 +79,18 @@ async function loadItem(db, kind, id, lock = false) {
             original = { heading: "", summary: "" };
             path = "/our-work/" + row.slug;
             note = `Approved field reports: ${row.approved_entries}. People reached: ${row.people_served}.`;
+        }
+    } else if (kind === "spending") {
+        const query = db("srca.spending").where({ spending_id: id });
+        row = await (lock ? query.forUpdate() : query).select("*")
+            .select(db.raw("to_char(as_of_date, 'YYYY-MM-DD') as report_date")).first();
+        if (row) {
+            const pillar = row.pillar_id && await db("srca.pillar").where({ pillar_id: row.pillar_id }).first("pillar_name");
+            const category = pillar?.pillar_name || (row.category === "operations" ? "Operations" : "Fundraising");
+            title = `${row.fiscal_year} · ${category}`;
+            original = { amount_sbd: String(row.amount_sbd), as_of_date: row.report_date };
+            path = "/accountability?year=" + row.fiscal_year;
+            note = "Edit this category’s spending in Solomon Islands dollars, then save a draft for review and publication.";
         }
     } else {
         const query = db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id")
