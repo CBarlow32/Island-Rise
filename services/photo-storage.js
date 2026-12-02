@@ -163,8 +163,36 @@ module.exports = {
     saveConflictPhoto,
     preparePhoto,
     readPhoto,
-    removePhoto
+    removePhoto,
+    staffPhotoSource,
+    staffPreviewPath
 };
+
+async function staffPhotoSource(storageKey) {
+    const upload = storageKey.startsWith("field-photos/");
+    let file;
+    if (upload) {
+        if (!/^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey)) return null;
+        file = photoPath(storageKey);
+    } else if (/^photos\/full\/photo-\d{2}\.webp$/.test(storageKey)) {
+        const directory = process.env.PHOTO_LIBRARY_DIR || path.join(__dirname, "..", "storage", "photos", "full");
+        file = path.resolve(directory, path.basename(storageKey));
+    }
+    if (file) {
+        try {
+            if ((await fs.stat(file)).isFile()) return { file };
+        } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+        }
+    }
+    const base = (process.env.MEDIA_BASE_URL || "").replace(/\/+$/, "");
+    if (!upload && base) return { url: base + "/" + storageKey.split("/").map(encodeURIComponent).join("/") };
+    return null;
+}
+
+async function staffPreviewPath(photo) {
+    return await staffPhotoSource(photo.storage_key) ? `/admin/photos/${photo.photo_id}/image` : null;
+}
 
 async function preparePhoto(buffer) {
     try {

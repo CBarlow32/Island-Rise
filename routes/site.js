@@ -2,6 +2,7 @@ const express = require("express");
 const pages = require("../services/page-content");
 const { loadItem, validate, fail, addVersion } = require("../services/site-content");
 const media = require("../services/media-management");
+const { staffPreviewPath } = require("../services/photo-storage");
 
 module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
     const router = express.Router();
@@ -21,7 +22,7 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
                 .select("s.story_id", "s.title", "s.status", "s.withdrawn_at", "c.withdrawn_at as consent_withdrawn_at").orderBy("s.title"),
             db("srca.spending as s").leftJoin("srca.pillar as p", "p.pillar_id", "s.pillar_id")
                 .select("s.*", "p.pillar_name").orderBy("s.fiscal_year", "desc").orderBy("s.spending_id"),
-            db("srca.photo").select("photo_id", "caption", "alt_text", "withdrawn_at", "is_published").orderBy("uploaded_at", "desc")
+            db("srca.photo").select("photo_id", "caption", "alt_text", "storage_key", "withdrawn_at", "is_published").orderBy("uploaded_at", "desc")
         ]);
         const tracked = new Map(versions.map(row => [row.slug, row]));
         function record(kind, id, title, description, original) {
@@ -40,14 +41,24 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
             { kind: "businesses", title: "Business profiles", rows: businesses.map(b => record("businesses", b.business_id, b.business_name, b.status, "Directory profile")) },
             { kind: "stories", title: "Stories", rows: stories.map(s => record("stories", s.story_id, s.title,
                 s.withdrawn_at ? "Item withdrawn" : s.consent_withdrawn_at ? "Consent withdrawn" : "Consent on file", s.status === "published" ? "Published story" : "Unpublished")) },
-            { kind: "photos", title: "Photos", rows: photos.map(p => record("photos", p.photo_id, p.caption || p.alt_text,
-                p.withdrawn_at ? "Item withdrawn" : "Photo library", p.is_published ? "Published photo" : "Unpublished")) }
+            { kind: "photos", title: "Photos", rows: await Promise.all(photos.map(async p => ({
+                ...record("photos", p.photo_id, p.caption || p.alt_text, p.withdrawn_at ? "Item withdrawn" : "Photo library",
+                    p.is_published ? "Published photo" : "Unpublished"),
+                preview: await staffPreviewPath(p), storageKey: p.storage_key
+            }))) }
         ];
         res.render("admin/site", { title: "Site management", groups });
     });
 
     router.param("id", (req, res, next, value) => validId(value) ? next() : res.sendStatus(404));
     router.param("version", (req, res, next, value) => validId(value) ? next() : res.sendStatus(404));
+
+    function draftPublicationProblem(kind, content) {
+        if (kind === "photos" && (content.people_count === "" || content.children_count === "")) {
+            return "Enter the total number of people and children shown before publishing.";
+        }
+        return media.publicationProblem(db, kind, content);
+    }
 
     async function editor(req, res, input, error) {
         const { kind, id } = req.params;
@@ -60,8 +71,13 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
                 "publisher.last_name as published_last", "source.version_number as restored_from_number").orderBy("v.version_number", "desc") : [];
         const selected = versions.find(v => v.status !== "archived" && v.content_json);
         const editing = { ...item.original, ...selected?.content_json, ...input };
+        const latestDraft = item.isMedia && selected?.status === "draft" ? selected : null;
+        const draftProblem = latestDraft && await draftPublicationProblem(kind, { ...item.original, ...latestDraft.content_json });
+        const publishedProblem = item.isMedia && item.published && await media.publicationProblem(db, kind, item.original);
         const notices = { saved: "Draft saved.", restored: "Restored as a new draft.", published: "Version published.", withdrawn: "Item withdrawn from the public site.", reinstated: "Item restored. Its publication and consent checks still apply." };
-        res.status(error?.status || 200).render("admin/page", { title: item.title, item, versions, editing, selected,
+        notices.consentLinked = "Consent linked to the saved photo draft. Review the people shown before publishing.";
+        notices.alreadyLinked = "This consent is already linked to the selected photo version.";
+        res.status(error?.status || 200).render("admin/page", { title: item.title, item, versions, editing, selected, latestDraft, draftProblem, publishedProblem,
             error: error?.message, notice: Object.hasOwn(notices, req.query.action) ? notices[req.query.action] : null,
             base: "/admin/site/" + kind + "/" + id });
     }
@@ -131,6 +147,7 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
     router.post("/:kind/:id/withdraw", writable, action(async (trx, item, req) => {
         if (!item.isMedia) throw fail(404, "Item not found.");
         if (item.withdrawnAt) return;
+        if (!item.published) throw fail(409, "This draft is already private.");
         const table = item.kind === "photos" ? "photo" : "story";
         await trx("srca." + table).where({ [table + "_id"]: item.id }).update({ withdrawn_at: trx.fn.now(), withdrawn_by: req.staff.staff_id });
         await audit(trx, req.staff, "update", table, Number(item.id), { item_withdrawn: true });
@@ -163,10 +180,13 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         const { kind, id } = req.params;
         const item = await loadItem(db, kind, id);
         const version = await getVersion(db, item, req.params.version);
-        const content = validate(item, version.content_json);
+        // Historical photos may only have flags for people and children.
+        // Staff can preview that snapshot and enter counts when editing it.
+        const content = item.isMedia ? { ...item.original, ...version.content_json } : validate(item, version.content_json);
         res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
         if (kind !== "pages") {
-            return res.render("admin/content-preview", { title: item.title, item, content, version });
+            const publishProblem = item.isMedia && version.status === "draft" && await draftPublicationProblem(kind, content);
+            return res.render("admin/content-preview", { title: item.title, item, content, version, publishProblem });
         }
         req.pagePreview = { slug: item.slug, content, pageId: item.pageId, version: version.version_number, status: version.status };
         return renderPublicLayout(req, res, next, item);

@@ -1,0 +1,11 @@
+<dialog class="consent-dialog" aria-labelledby="consent-dialog-title" data-consent-dialog>
+    <h2 id="consent-dialog-title">Record consent</h2>
+    <p>Saving creates a consent record and selects it for this draft.</p>
+    <form class="form-stack" method="post" action="/admin/consents/new">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <%- include('consent-fields', { editing: {} }) %>
+        <p class="notice error" role="alert" hidden></p>
+        <div class="actions"><button class="button" type="submit">Save and select</button><button class="button outline" type="button" data-cancel>Cancel</button></div>
+    </form>
+</dialog>
+<script src="/admin/media-editor.js?v=2" defer></script>

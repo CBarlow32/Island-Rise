@@ -13,6 +13,7 @@ const { eligibleStaff, findEligibleOwner, enqueueOwnerNotices } = require("../se
 const { smtpSettings } = require("../services/email-outbox");
 const siteRouter = require("./site");
 const mediaRouter = require("./media");
+const { staffPreviewPath } = require("../services/photo-storage");
 const multer = require("multer");
 const donorUpdates = require("../services/donor-update");
 const okr = require("../services/okr");
@@ -136,7 +137,7 @@ router.use(requireStaff(db, ["admin", "editor", "viewer"]));
 
 router.use((req, res, next) => {
     res.locals.date = date;
-    res.locals.currentPath = req.path.startsWith("/photos") || req.path.startsWith("/consents") ? "/stories" : req.path;
+    res.locals.currentPath = /^\/(?:photos|consents|site\/(?:photos|stories))\//.test(req.path) ? "/stories" : req.path;
     next();
 });
 const writable = (req, res, next) => ["admin", "editor"].includes(req.staff.role_name) ? next() : res.status(403).send("You do not have permission to make changes.");
@@ -410,12 +411,13 @@ router.get("/stories", wrap(async (req, res) => {
     const stories = await db("srca.story as s").join("srca.consent as c", "c.consent_id", "s.consent_id").select("s.*", "c.person_name", "c.given_at", "c.withdrawn_at as consent_withdrawn_at", "c.is_minor", "c.guardian_name").orderBy("s.story_id", "desc");
     const photos = await db("srca.photo as p").select("p.*").select(db.raw("EXISTS (SELECT 1 FROM srca.v_public_photos v WHERE v.photo_id = p.photo_id) as eligible")).orderBy("p.uploaded_at", "desc");
     const consents = await db("srca.consent").select("consent_id", "person_name", "is_minor", "guardian_name", "given_at", "withdrawn_at").orderBy("given_at", "desc");
-    res.render("admin/stories", { title: "Stories & consent", stories, photos, consents, mediaConfigured: !!process.env.MEDIA_BASE_URL });
+    const library = await Promise.all(photos.map(async p => ({ ...p, preview: await staffPreviewPath(p) })));
+    res.render("admin/stories", { title: "Stories & consent", stories, photos: library, consents });
 }));
 router.post("/consents/:id/withdraw", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const updated = await db.transaction(async trx => { const row = await trx("srca.consent").where({ consent_id: req.params.id }).whereNull("withdrawn_at").update({ withdrawn_at: trx.fn.now(), withdrawn_by: req.staff.staff_id }); if (row) await audit(trx, req.staff, "update", "consent", Number(req.params.id), { withdrawn: true }); return row; });
-    if (!updated) return res.status(404).send("Active consent not found."); res.redirect(303, "/admin/stories");
+    if (!updated) return res.status(404).send("Active consent not found."); res.redirect(303, "/admin/consents/" + req.params.id);
 }));
 // ---- AI donor updates ------------------------------------------------------
 // The app calculates every figure from approved entries; the AI writes the words.

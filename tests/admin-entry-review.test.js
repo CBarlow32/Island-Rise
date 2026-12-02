@@ -81,7 +81,7 @@ test("approving a field entry changes the public results; rejected entries never
             assert.match(dashboard.body, /2 field entries are waiting for review/, "dashboard flags the queue");
             const queue = await editor("/admin/entries");
             assert.equal(queue.status, 200);
-            assert.match(queue.body, /Waiting for review \(2\)/);
+            assert.match(queue.body, /Waiting for review <span>2<\/span>/);
             assert.match(queue.body, /Approving adds <strong>14<\/strong> to Clean water and shelter/);
             assert.doesNotMatch(queue.body, /Entry 1</, "approved entry is not in the pending list");
             const csrf = token(queue.body);

@@ -14,7 +14,8 @@
     <div class="table-wrap"><table>
         <thead><tr><th scope="col">Content</th><th scope="col">Publication</th><th scope="col">Drafts</th><th scope="col">Versions</th></tr></thead>
         <tbody><% for (const row of group.rows) { const url = '/admin/site/' + group.kind + '/' + row.id; %>
-            <tr><td><a class="name-link" href="<%= url %>"><%= row.title %></a><small class="subtext"><%= row.description %></small></td>
+            <tr><td><a class="name-link" href="<%= url %>"><% if (group.kind === 'photos' && row.preview) { %><img class="media-thumb" src="<%= row.preview %>" loading="lazy" alt=""><% } %><%= row.title %></a>
+                <% if (group.kind === 'photos' && !row.preview) { %><small class="subtext">Preview unavailable · <%= row.storageKey %></small><% } %><small class="subtext"><%= row.description %></small></td>
                 <td><%= row.live ? 'Published v' + row.live : row.original %></td><td><%= row.drafts %></td>
                 <td><a href="<%= url %>" aria-label="Open <%= row.title %> editor and history">Open →</a></td></tr>
         <% } %></tbody>

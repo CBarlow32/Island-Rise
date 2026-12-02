@@ -1,0 +1,9 @@
+        <label>Person’s name<input name="person_name" maxlength="100" value="<%= editing.person_name || '' %>" required></label>
+        <label class="checkbox-label"><input type="checkbox" name="is_minor" value="yes" <%= editing.is_minor === 'yes' ? 'checked' : '' %>>This person is a child</label>
+        <label>Guardian’s name <span class="muted">Required for a child</span><input name="guardian_name" maxlength="100" value="<%= editing.guardian_name || '' %>"></label>
+        <label>Consent date<input type="date" name="given_at" value="<%= editing.given_at || '' %>" required></label>
+        <label>Consent method<select name="consent_method" required><option value="">Choose a method</option>
+            <% for (const method of ['written','verbal','digital']) { %><option value="<%= method %>" <%= editing.consent_method === method ? 'selected' : '' %>><%= method[0].toUpperCase() + method.slice(1) %></option><% } %>
+        </select></label>
+        <label>Reference <span class="muted">Optional form number or record location</span><input name="consent_reference" maxlength="255" value="<%= editing.consent_reference || '' %>"></label>
+        <label>Staff note <span class="muted">Optional</span><textarea name="consent_note" maxlength="3000" rows="4"><%= editing.consent_note || '' %></textarea></label>
