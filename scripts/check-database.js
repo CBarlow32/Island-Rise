@@ -37,7 +37,7 @@ async function main() {
             if (max !== null && next <= BigInt(max)) result.sequences_at_risk.push(`${col.table_name}.${col.column_name}`);
         }
         const before = (await trx.raw("SELECT pg_get_viewdef('srca.v_public_photos'::regclass, true) AS definition")).rows[0].definition;
-        await trx.raw(fs.readFileSync(path.join(__dirname, "../database/admin_migration.sql"), "utf8"));
+        await trx.raw(fs.readFileSync(path.join(__dirname, "migrations/admin_migration.sql"), "utf8"));
         const after = (await trx.raw("SELECT pg_get_viewdef('srca.v_public_photos'::regclass, true) AS definition")).rows[0].definition;
         result.admin_migration_view_unchanged = before === after;
         await trx.rollback();

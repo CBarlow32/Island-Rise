@@ -2,8 +2,9 @@
 -- SRCA (Solomon Rise & Care Association) - INTEX Fall 2026
 -- PostgreSQL create + seed script (starter, 3NF, surrogate keys)
 --
--- Run:  psql -d srca -f srca_schema.sql
--- Re-runnable: drops and rebuilds everything in schema "srca".
+-- Full build: psql -d srca -f database/srca_schema.sql  (from the project root)
+-- WARNING: Drops the existing srca schema and ALL of its data before rebuilding.
+-- Includes sample records and placeholder staff passwords; not a live-data upgrade.
 --
 -- Design notes (for the IS 402 write-up):
 --  * Lookup tables (pillar, inquiry_type, ...) instead of free text keep
