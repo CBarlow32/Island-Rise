@@ -46,6 +46,7 @@
             <p class="stat"><span class="stat-num"><%= fmt(businessCount) %></span><span class="stat-label">SRCA-run local businesses</span></p>
             <p class="stat"><span class="stat-num"><%= fmt(employees) %></span><span class="stat-label">people employed in those businesses</span></p>
         </div>
+        <% if (siteAsOf) { %><p class="container stats-asof">Calculated from approved field reports, as of <%= siteAsOf %>.</p><% } %>
     </section>
 
     <%# 3. WHY JOBS: national context from the client brief (not SRCA results) %>

@@ -9,3 +9,4 @@
 .field-group { border-top:1px solid var(--line); padding:12px 0 }
 .field-group summary { color:var(--navy); font-weight:600; cursor:pointer }
 .field-group[open] summary { margin-bottom:14px }
+.metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 20px;margin:14px 0}.metrics div{min-width:0}.metrics dt{margin:0}.metrics dd{margin:2px 0 0;font-weight:600;color:var(--navy)}.review-actions{align-items:center;margin-top:12px}.review-actions details{flex:1;min-width:220px}.review-actions summary{padding:8px 0;cursor:pointer}
