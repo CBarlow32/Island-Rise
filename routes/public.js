@@ -270,13 +270,34 @@ const DOC_TYPE_LABELS = {
 };
 
 router.get("/accountability", page(async (req, res) => {
-    const docs = await safe(
-        db("srca.document")
-            .where({ is_published: true })
-            .select("document_id", "doc_type", "title", "doc_year", "storage_key", "size_bytes", "uploaded_at")
-            .orderBy([{ column: "doc_year", order: "desc" }, { column: "uploaded_at", order: "desc" }]),
-        []
-    );
+    const [docs, profile, leaders, spendRows] = await Promise.all([
+        safe(
+            db("srca.document")
+                .where({ is_published: true })
+                .select("document_id", "doc_type", "title", "doc_year", "storage_key", "size_bytes", "uploaded_at")
+                .orderBy([{ column: "doc_year", order: "desc" }, { column: "uploaded_at", order: "desc" }]),
+            []
+        ),
+        // Legal status, decision-making and financial oversight: staff keep these in org_profile
+        safe(db("srca.org_profile").first("legal_registration", "decision_making", "financial_oversight"), null),
+        // Board and leadership. A photo shows only if it passed the consent rules in v_public_photos.
+        safe(
+            db("srca.leader as l")
+                .leftJoin("srca.v_public_photos as ph", "ph.photo_id", "l.photo_id")
+                .select("l.leader_id", "l.full_name", "l.title", "l.bio", "ph.storage_key", "ph.alt_text")
+                .orderBy("l.sort_order"),
+            []
+        ),
+        // Published spending only (draft rows stay hidden)
+        safe(
+            db("srca.spending as s")
+                .leftJoin("srca.pillar as p", "p.pillar_id", "s.pillar_id")
+                .where("s.is_published", true)
+                .select("s.fiscal_year", "s.category", "p.pillar_name", "p.slug", "s.amount_sbd", "s.as_of_date")
+                .orderBy([{ column: "s.fiscal_year", order: "desc" }, { column: "s.amount_sbd", order: "desc" }]),
+            []
+        )
+    ]);
 
     await renderPage(req, res, "accountability", {
         title: "Accountability",
@@ -285,9 +306,47 @@ router.get("/accountability", page(async (req, res) => {
             typeLabel: DOC_TYPE_LABELS[d.doc_type] || "Other",
             url: mediaUrl(d.storage_key),
             sizeKb: d.size_bytes ? Math.round(d.size_bytes / 1024) : null
-        }))
+        })),
+        profile,
+        leaders: leaders.map((l) => ({ ...l, photoUrl: mediaUrl(l.storage_key) })),
+        spending: spendingSummary(spendRows, req.query.year)
     });
 }));
+
+// Turns published spending rows into what the "Where the money goes" section shows:
+// one year (the newest, or ?year= if it exists), its lines largest first, and each line's share.
+function spendingSummary(rows, requestedYear) {
+    const years = [...new Set(rows.map((r) => r.fiscal_year))].sort((a, b) => b - a);
+    if (!years.length) return null;
+
+    const asked = Number.parseInt(requestedYear, 10);
+    const year = years.includes(asked) ? asked : years[0];
+    const CATEGORY_LABELS = { operations: "Operations and administration", fundraising: "Fundraising" };
+
+    const lines = rows
+        .filter((r) => r.fiscal_year === year)
+        .map((r) => ({
+            label: r.category === "program" ? r.pillar_name : CATEGORY_LABELS[r.category] || r.category,
+            isProgram: r.category === "program",
+            amount: Number(r.amount_sbd) || 0,
+            asOf: r.as_of_date
+        }));
+    const total = lines.reduce((sum, l) => sum + l.amount, 0);
+    if (!total) return null;
+
+    lines.forEach((l) => { l.pct = Math.round((l.amount / total) * 1000) / 10; });
+    const programTotal = lines.filter((l) => l.isProgram).reduce((sum, l) => sum + l.amount, 0);
+
+    return {
+        year,
+        years,
+        lines,
+        total,
+        programPct: Math.round((programTotal / total) * 100),
+        // Latest as-of date among this year's lines
+        asOf: lines.map((l) => l.asOf).filter(Boolean).sort((a, b) => new Date(b) - new Date(a))[0] || null
+    };
+}
 
 // ---------------------------------------------------------------------
 // Our work (overview + one page per pillar)

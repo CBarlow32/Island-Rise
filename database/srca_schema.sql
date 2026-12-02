@@ -502,6 +502,27 @@ CREATE TABLE document (
 );
 
 -- ---------------------------------------------------------------------
+-- 8b2. Where the money goes: yearly spending totals for the Accountability page
+--   One row per year and category. "program" rows belong to a pillar;
+--   "operations" and "fundraising" rows have no pillar. Only published
+--   rows appear publicly, each year with its own as-of date.
+-- ---------------------------------------------------------------------
+CREATE TABLE spending (
+    spending_id   SERIAL PRIMARY KEY,
+    fiscal_year   SMALLINT      NOT NULL CHECK (fiscal_year BETWEEN 2025 AND 2100),
+    category      VARCHAR(20)   NOT NULL CHECK (category IN ('program','operations','fundraising')),
+    pillar_id     SMALLINT      REFERENCES pillar(pillar_id),
+    amount_sbd    NUMERIC(12,2) NOT NULL CHECK (amount_sbd >= 0),
+    as_of_date    DATE          NOT NULL,
+    is_published  BOOLEAN       NOT NULL DEFAULT FALSE,
+    entered_by    INT           NOT NULL REFERENCES staff_user(staff_id),
+    entered_at    TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    CHECK ((category = 'program') = (pillar_id IS NOT NULL))  -- program rows need a pillar; others must not have one
+);
+-- One row per year + category + pillar (COALESCE so the no-pillar rows are unique too)
+CREATE UNIQUE INDEX spending_year_category_pillar_uq ON spending (fiscal_year, category, COALESCE(pillar_id, 0));
+
+-- ---------------------------------------------------------------------
 -- 8c. AI donor updates: every figure links back to its source field entries
 -- ---------------------------------------------------------------------
 CREATE TABLE donor_update (
@@ -1142,8 +1163,20 @@ INSERT INTO audit_log (staff_id, action, table_name, record_id, details, created
 -- placeholders kept unpublished until SRCA provides the real files.
 INSERT INTO document (doc_type, title, doc_year, storage_key, size_bytes, is_published, uploaded_by, uploaded_at) VALUES
  ('governance','Company Profile',2026,'documents/srca-company-profile.pdf', 292574, TRUE, 1, '2026-12-01 10:00-07'),
- ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 850000, FALSE, 1, '2026-11-02 10:00-07'),
+ ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 850000, TRUE, 1, '2026-11-02 10:00-07'),
  ('financial','Budget summary',2026,'documents/2026-budget-summary.pdf', 140000, FALSE, 2, '2026-11-25 16:20-07');
+
+-- SAMPLE spending figures for the demo (SBD). Replace with SRCA's real totals before launch.
+INSERT INTO spending (fiscal_year, category, pillar_id, amount_sbd, as_of_date, is_published, entered_by, entered_at) VALUES
+ (2025,'program',     1, 182000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2025,'program',     2, 214000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2025,'program',     3,  96000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2025,'operations', NULL, 38000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
+ (2026,'program',     1, 241000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'program',     2, 263000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'program',     3, 158000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'operations', NULL, 44000.00, '2026-10-31', TRUE, 1, '2026-11-05 10:00-07'),
+ (2026,'fundraising',NULL,  6000.00, '2026-10-31', FALSE, 2, '2026-11-25 16:20-07');  -- draft: not shown publicly
 
 -- ---------- AI donor update draft; each figure points to its source entries ----------
 INSERT INTO donor_update (title, period_start, period_end, draft_body, model_name, status, created_by, created_at) VALUES
