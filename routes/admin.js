@@ -14,6 +14,8 @@ const { smtpSettings } = require("../services/email-outbox");
 const siteRouter = require("./site");
 const mediaRouter = require("./media");
 const multer = require("multer");
+const donorUpdates = require("../services/donor-update");
+const newsletter = require("../services/newsletter");
 
 function createAdminRouter(options = {}) {
 const db = options.db || require("../db");
@@ -189,7 +191,7 @@ router.get("/contacts/:id", wrap(async (req, res) => {
         db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"),
         db("srca.contact_relationship as cr").join("srca.contact as c", function () { this.on("c.contact_id", "=", db.raw("CASE WHEN cr.contact_id = ? THEN cr.related_contact_id ELSE cr.contact_id END", [contact.contact_id])); }).where(q => q.where("cr.contact_id", contact.contact_id).orWhere("cr.related_contact_id", contact.contact_id)).select("c.contact_id", "c.first_name", "c.last_name", "c.email", "cr.relationship").orderBy("c.first_name"),
         db("srca.organization").select("organization_id", "org_name").orderBy("org_name"),
-        db("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("i.contact_id", contact.contact_id).select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.last_error", "e.created_at").orderBy("e.created_at", "desc")
+        db("srca.email_outbox as e").leftJoin("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where(q => q.where("i.contact_id", contact.contact_id).orWhere("e.contact_id", contact.contact_id)).select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.last_error", "e.created_at").orderBy("e.created_at", "desc")
     ]);
     // AI triage review: dropdown options plus each inquiry's current staff decisions.
     const [types, pillars] = await Promise.all([db("srca.inquiry_type").orderBy("inquiry_type_id"), db("srca.pillar").orderBy("pillar_id")]);
@@ -252,7 +254,7 @@ router.post("/contacts/:id/related", writable, wrap(async (req, res) => {
 router.post("/email/:id/retry", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const job = await db.transaction(async trx => {
-        const row = await trx("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("e.email_id", req.params.id).first("e.email_id", "e.status", "i.contact_id");
+        const row = await trx("srca.email_outbox as e").leftJoin("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("e.email_id", req.params.id).first("e.email_id", "e.status", db.raw("COALESCE(e.contact_id, i.contact_id) AS contact_id"));
         if (!row || row.status !== "failed") return null;
         const updated = await trx("srca.email_outbox").where({ email_id: row.email_id, status: "failed" }).update({ status: "pending", attempts: 0, next_attempt_at: trx.fn.now(), last_error: null });
         if (!updated) return null;
@@ -261,7 +263,8 @@ router.post("/email/:id/retry", writable, wrap(async (req, res) => {
     if (!job) return res.status(404).send("Failed email not found."); res.redirect(303, `/admin/contacts/${job.contact_id}`);
 }));
 router.get("/emails", wrap(async (req, res) => {
-    const jobs = await db("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").join("srca.contact as c", "c.contact_id", "i.contact_id").select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.recipient_email", "e.last_error", "e.created_at", "c.contact_id", "c.first_name", "c.last_name").orderBy("e.created_at", "desc").limit(500);
+    // Newsletters have no inquiry: their contact is on the email row itself
+    const jobs = await db("srca.email_outbox as e").leftJoin("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").join("srca.contact as c", "c.contact_id", db.raw("COALESCE(e.contact_id, i.contact_id)")).leftJoin("srca.donor_update as d", "d.donor_update_id", "e.donor_update_id").select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.recipient_email", "e.last_error", "e.created_at", "e.donor_update_id", "d.title as update_title", "c.contact_id", "c.first_name", "c.last_name").orderBy("e.created_at", "desc").limit(500);
     res.render("admin/emails", { title: "Email activity", jobs, emailEnabled: emailReady() });
 }));
 router.post("/email/:id/cancel", writable, wrap(async (req, res) => {
@@ -341,7 +344,10 @@ router.use(mediaRouter({ db, writable, audit }));
 const REVIEW_STATUSES = ["pending", "approved", "rejected"];
 const DECISIONS = { approve: "approved", reject: "rejected" };
 router.get("/entries", wrap(async (req, res) => {
-    const status = REVIEW_STATUSES.includes(req.query.status) ? req.query.status : "pending";
+    // ?entry=N shows one entry (used by donor-update figure links), on whichever tab it belongs to
+    const entryId = validId(req.query.entry) ? Number(req.query.entry) : null;
+    const single = entryId ? await db("srca.field_entry").where({ entry_id: entryId }).first("review_status") : null;
+    const status = single ? single.review_status : (REVIEW_STATUSES.includes(req.query.status) ? req.query.status : "pending");
     const pillarId = validId(req.query.pillar) ? Number(req.query.pillar) : null;
     const query = db("srca.v_entry_pillar as e")
         .join("srca.pillar as pl", "pl.pillar_id", "e.pillar_id")
@@ -358,6 +364,7 @@ router.get("/entries", wrap(async (req, res) => {
         .select(db.raw("(SELECT count(*) FROM srca.photo ph WHERE ph.entry_id = e.entry_id) AS photo_count"))
         .limit(200);
     if (pillarId) query.where("e.pillar_id", pillarId);
+    if (entryId) query.where("e.entry_id", entryId);
     // Oldest first while waiting (fair queue); most recently reviewed first afterwards.
     if (status === "pending") query.orderBy([{ column: "e.synced_at", order: "asc" }, { column: "e.entry_id", order: "asc" }]);
     else query.orderBy([{ column: "e.reviewed_at", order: "desc", nulls: "last" }, { column: "e.entry_id", order: "desc" }]);
@@ -371,7 +378,7 @@ router.get("/entries", wrap(async (req, res) => {
     counts.forEach(c => { tally[c.review_status] = Number(c.n); });
     const flash = req.session.reviewFlash || null;
     delete req.session.reviewFlash;
-    res.render("admin/entries", { title: "Field entries", status, pillarId, entries, tally, pillars, results, flash });
+    res.render("admin/entries", { title: "Field entries", status, pillarId, entryId, entries, tally, pillars, results, flash });
 }));
 router.post("/entries/:id/review", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
@@ -405,6 +412,108 @@ router.post("/consents/:id/withdraw", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const updated = await db.transaction(async trx => { const row = await trx("srca.consent").where({ consent_id: req.params.id }).whereNull("withdrawn_at").update({ withdrawn_at: trx.fn.now(), withdrawn_by: req.staff.staff_id }); if (row) await audit(trx, req.staff, "update", "consent", Number(req.params.id), { withdrawn: true }); return row; });
     if (!updated) return res.status(404).send("Active consent not found."); res.redirect(303, "/admin/stories");
+}));
+// ---- AI donor updates ------------------------------------------------------
+// The app calculates every figure from approved entries; the AI writes the words.
+// Each figure links to the entries it came from. A person approves before use.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = s => ISO_DATE.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z")) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
+router.get("/donor-updates", wrap(async (req, res) => {
+    const updates = await db("srca.donor_update as d").join("srca.staff_user as s", "s.staff_id", "d.created_by")
+        .select("d.donor_update_id", "d.title", "d.period_start", "d.period_end", "d.status", "d.created_at", "d.model_name", "s.first_name", "s.last_name")
+        .select(db.raw("(SELECT count(*) FROM srca.donor_update_figure f WHERE f.donor_update_id = d.donor_update_id) AS figure_count"))
+        .orderBy("d.created_at", "desc");
+    const flash = req.session.donorFlash || null;
+    delete req.session.donorFlash;
+    res.render("admin/donor-updates", { title: "Donor updates", updates, flash, form: {} });
+}));
+router.post("/donor-updates", writable, wrap(async (req, res) => {
+    const form = { title: String(req.body.title || "").trim().slice(0, 150), period_start: String(req.body.period_start || ""), period_end: String(req.body.period_end || "") };
+    let error = null;
+    if (!form.title) error = "Give the update a title.";
+    else if (!validDate(form.period_start) || !validDate(form.period_end)) error = "Choose a start and end date.";
+    else if (form.period_end < form.period_start) error = "The end date must be on or after the start date.";
+    else if (await db("srca.donor_update").where({ title: form.title }).first("donor_update_id")) error = "An update with that title already exists. Choose another title.";
+    if (!error) {
+        try {
+            const { id, usedAI } = await donorUpdates.createDonorUpdate(db, { title: form.title, start: form.period_start, end: form.period_end, staffId: req.staff.staff_id }, { client: options.aiClient });
+            req.session.donorFlash = usedAI ? "Draft written. Check each figure against its entries, edit the wording, then approve." : "The AI service was unavailable, so a template draft was saved. The figures are still calculated and linked.";
+            return res.redirect(303, `/admin/donor-updates/${id}`);
+        } catch (e) {
+            if (e.status !== 400) throw e;
+            error = e.message;
+        }
+    }
+    const updates = await db("srca.donor_update").select("donor_update_id", "title", "period_start", "period_end", "status", "created_at", "model_name").orderBy("created_at", "desc");
+    res.status(400).render("admin/donor-updates", { title: "Donor updates", updates, flash: null, error, form });
+}));
+router.get("/donor-updates/:id", wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const data = await donorUpdates.loadDonorUpdate(db, req.params.id);
+    if (!data) return res.status(404).send("Donor update not found.");
+    const { update, figures } = data;
+    const [stats, subs] = await Promise.all([newsletter.deliveryStats(db, update.donor_update_id), newsletter.subscribers(db).count("* as n").first()]);
+    const flash = req.session.donorFlash || null;
+    delete req.session.donorFlash;
+    res.render("admin/donor-update", {
+        title: update.title, update, figures, flash,
+        html: donorUpdates.renderHtml(update.draft_body, figures, update.donor_update_id),
+        text: donorUpdates.renderText(update.draft_body, figures),
+        unlinked: donorUpdates.unlinkedNumbers(update.draft_body),
+        missing: donorUpdates.missingTokens(update.draft_body, figures),
+        unused: figures.filter(f => !update.draft_body.includes(`{{fig:${f.figure_id}}}`)),
+        stale: figures.filter(f => f.stale),
+        stats, subscriberCount: Number(subs.n), emailEnabled: emailReady(), baseUrlOk: Boolean(newsletter.publicBaseUrl())
+    });
+}));
+router.post("/donor-updates/:id/body", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const body = String(req.body.draft_body || "").replace(/\r\n/g, "\n").trim().slice(0, 8000);
+    if (!body) return res.status(400).send("The draft can't be empty.");
+    const count = await db.transaction(async trx => {
+        const n = await trx("srca.donor_update").where({ donor_update_id: req.params.id, status: "draft" }).update({ draft_body: body });
+        if (n) await audit(trx, req.staff, "update", "donor_update", Number(req.params.id), { edited: "draft_body" });
+        return n;
+    });
+    if (!count) return res.status(409).send("Only drafts can be edited. This update was already approved.");
+    req.session.donorFlash = "Draft saved.";
+    res.redirect(303, `/admin/donor-updates/${req.params.id}`);
+}));
+router.post("/donor-updates/:id/approve", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const data = await donorUpdates.loadDonorUpdate(db, req.params.id);
+    if (!data) return res.status(404).send("Donor update not found.");
+    // Never approve a figure whose source entry has since been rejected
+    if (data.figures.some(f => f.stale)) return res.status(409).send("A source entry was rejected after this draft was made, so some figures are out of date. Create a new draft for this period.");
+    if (donorUpdates.missingTokens(data.update.draft_body, data.figures).length) return res.status(409).send("The draft refers to a figure that no longer exists. Remove the [missing figure] text first.");
+    const count = await db.transaction(async trx => {
+        const n = await trx("srca.donor_update").where({ donor_update_id: req.params.id, status: "draft" }).update({ status: "approved", approved_by: req.staff.staff_id, approved_at: trx.fn.now() });
+        if (n) await audit(trx, req.staff, "approve", "donor_update", Number(req.params.id), {});
+        return n;
+    });
+    if (!count) return res.status(409).send("This update was already approved.");
+    req.session.donorFlash = "Approved. You can now send it to subscribers below.";
+    res.redirect(303, `/admin/donor-updates/${req.params.id}`);
+}));
+// One click queues the approved update for every subscriber; the email worker sends them.
+router.post("/donor-updates/:id/send", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const queued = await newsletter.queueNewsletter(db, Number(req.params.id), req.staff.staff_id);
+    req.session.donorFlash = emailReady()
+        ? `Queued for ${queued} subscriber${queued === 1 ? "" : "s"}. Emails go out in batches; track them below or in Email activity.`
+        : `Queued for ${queued} subscriber${queued === 1 ? "" : "s"}. Email delivery is turned off here, so they'll wait in Email activity until it's enabled.`;
+    res.redirect(303, `/admin/donor-updates/${req.params.id}`);
+}));
+router.post("/donor-updates/:id/delete", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const count = await db.transaction(async trx => {
+        const n = await trx("srca.donor_update").where({ donor_update_id: req.params.id, status: "draft" }).del();
+        if (n) await audit(trx, req.staff, "delete", "donor_update", Number(req.params.id), {});
+        return n;
+    });
+    if (!count) return res.status(409).send("Only drafts can be deleted.");
+    req.session.donorFlash = "Draft deleted.";
+    res.redirect(303, "/admin/donor-updates");
 }));
 router.use((req, res) => res.status(404).render("admin/error", { title: "Page not found", message: "This staff page could not be found. Use the navigation to continue." }));
 router.use((error, req, res, next) => {

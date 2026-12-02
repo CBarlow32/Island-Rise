@@ -1,0 +1,27 @@
+<%- include("partials/header") %>
+
+<main id="main">
+    <section class="hero">
+        <div class="container" style="max-width: 760px">
+            <p class="eyebrow">Email updates</p>
+            <% if (done) { %>
+            <h1>You're unsubscribed.</h1>
+            <p class="lead">You won't get any more updates from SRCA. If you change your mind, tick "Send me occasional updates" next time you contact us.</p>
+            <% } else if (notFound) { %>
+            <h1>We couldn't find that link.</h1>
+            <p class="lead">It may be incomplete. To stop our updates, email <a href="mailto:solomonriseandcare@gmail.com">solomonriseandcare@gmail.com</a> and we'll take you off the list.</p>
+            <% } else { %>
+            <h1>Stop getting SRCA updates?</h1>
+            <p class="lead">You'll stop receiving our donor update emails. We'll still reply to any message you send us.</p>
+            <form method="post" action="/unsubscribe/<%= encodeURIComponent(token) %>">
+                <button class="btn btn-navy" type="submit">Unsubscribe</button>
+            </form>
+            <% } %>
+            <div class="actions" style="margin-top: 24px">
+                <a class="btn btn-outline" href="/">Back to home</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+<%- include("partials/footer") %>

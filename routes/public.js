@@ -987,6 +987,22 @@ router.get("/university-projects/applied", page(async (req, res) => {
 }));
 
 // ---------------------------------------------------------------------
+// Newsletter unsubscribe. The link in every donor update email carries the
+// contact's secret token. GET only shows a button (email scanners open links,
+// and that must not unsubscribe anyone); POST does it. Mail apps' one-click
+// "Unsubscribe" (List-Unsubscribe-Post header) also POSTs here.
+const newsletter = require("../services/newsletter");
+router.get("/unsubscribe/:token", page(async (req, res) => {
+    res.set("X-Robots-Tag", "noindex");
+    await renderPage(req, res, "unsubscribe", { title: "Unsubscribe", token: req.params.token, done: false, notFound: false });
+}));
+router.post("/unsubscribe/:token", page(async (req, res) => {
+    res.set("X-Robots-Tag", "noindex");
+    const contactId = await newsletter.unsubscribe(db, req.params.token);
+    res.status(contactId ? 200 : 404);
+    await renderPage(req, res, "unsubscribe", { title: "Unsubscribe", token: req.params.token, done: Boolean(contactId), notFound: !contactId });
+}));
+
 // Privacy policy (static page; keep views/public/privacy.ejs in step with the forms)
 // ---------------------------------------------------------------------
 router.get("/privacy", page(async (req, res) => {

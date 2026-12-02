@@ -9,9 +9,25 @@ What the AI does, what data it sees, what it costs, and what happens when it isn
 | **Inquiry triage** | Built | For each new website inquiry, suggests the **inquiry type**, **main pillar**, **likely value** (low / medium / high), a **spam score** (0–1) and a one-sentence reason. |
 | **Draft replies** | Built (part of triage) | Writes a short first reply for staff to edit. **Nothing is ever sent automatically.** |
 | **Suggested owner** | Built (no AI) | A simple rule, not the AI: the active admin or editor with the fewest open contacts. |
-| **Donor updates from field data** | Not built yet | Planned: draft a newsletter from approved field entries, with every figure linked to its source entry (tables `donor_update`, `donor_update_figure`, `donor_update_source` are ready). |
+| **Donor update drafts** | Built | Staff pick a period in **Admin → Donor updates**. The app calculates the figures from approved entries; the AI writes the wording around them. Every figure links to the entries it came from. A person approves; nothing is sent automatically. |
 
 **A person approves everything.** Suggestions are saved in `srca.ai_triage`. Staff can accept or change them in the admin site, and every change is logged (`was_overridden`, `overridden_by`) so accuracy can be tracked over time.
+
+## Donor update drafts: how the figures stay honest
+
+Code: `services/donor-update.js`, routes under `/admin/donor-updates`, test `tests/donor-update.test.js`.
+
+1. **The app, not the AI, calculates every figure** from entries that are `approved` and dated in the chosen period, using the same rules as the public site: people served and units completed per program (e.g. *Children and youth kept in school*), the latest month's revenue and employees per business, and the number of approved reports. Pending and rejected entries never count.
+2. Each figure is saved in `donor_update_figure`, and every entry it was calculated from is saved in `donor_update_source`.
+3. The AI gets the figures as a numbered list and must write tokens such as `{{F1}}` instead of numbers. The app stores them as `{{fig:<figure_id>}}` and shows each as the real value, linked to its source entries. A token for a figure that doesn't exist is dropped.
+4. **Checks on the draft page:** numbers typed into the text (by the AI or by staff) are flagged as *not linked to an entry*; a figure whose source entry was later rejected is marked out of date, and **approval is blocked** until a new draft is made.
+5. An admin or editor approves the draft (`approved_by`, `approved_at`, audit log). Approved updates are locked. Staff then click **Send to subscribers** to email it to every contact who opted in (see `docs/SES_TEAM_HANDOFF.md`). Drafting, edits, approval and deletion are all in the audit log.
+
+**What the donor-update AI receives:** figure labels and values, project/business names, the period, and **titles** of published stories whose consent is still active. **Never:** entry notes, story text, people's names, GPS points or photos.
+
+**Cost:** about 600 input and 400 output tokens per draft, roughly **$0.0003 per draft** with Claude Haiku 5.5. A few drafts a month cost well under one cent.
+
+**If the AI is unavailable:** a template draft is saved instead, with every figure still calculated and linked. Staff edit the wording by hand.
 
 ## Service used
 
@@ -90,4 +106,3 @@ To re-run: `npm run ai:test` (costs about one cent).
 - The AI doesn't see the pillars the person ticked on the form or their earlier inquiries, which caused 2 of the 3 pillar misses. Adding the ticked pillars would likely fix them without sending any personal information.
 - "Likely value" is a judgment call; staff should treat it as a hint, not a ranking.
 - The admin screen for reviewing and overriding suggestions is part of the admin site build.
-- Donor update drafts are not built yet.

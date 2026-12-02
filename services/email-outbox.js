@@ -28,6 +28,7 @@ async function deliverOne(db, transport, settings, env = process.env) {
         return { ...next, attempts: next.attempts + 1 };
     });
     if (!job) return false;
+    if (job.kind === "newsletter") return deliverNewsletter(db, transport, settings, env, job, token);
     try {
         const inquiry = await db("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").where("i.inquiry_id", job.inquiry_id).first("i.contact_id", "i.first_response_at", "i.is_spam", "c.owner_staff_id");
         if (!inquiry) throw new Error("Inquiry no longer exists");
@@ -51,6 +52,26 @@ async function deliverOne(db, transport, settings, env = process.env) {
     }
     return true;
 }
+// Donor update newsletters (see services/newsletter.js). Built at send time, so
+// people who unsubscribed after the "Send" click are skipped.
+async function deliverNewsletter(db, transport, settings, env, job, token) {
+    const newsletter = require("./newsletter");
+    try {
+        const message = await newsletter.buildMessage(db, job, settings, env);
+        if (!message) {
+            await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: "cancelled", locked_until: null, claim_token: null });
+            return true;
+        }
+        await transport.sendMail(message);
+        await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: "sent", sent_at: db.fn.now(), locked_until: null, claim_token: null, last_error: null });
+    } catch (error) {
+        const failed = error.permanent || job.attempts >= 5;
+        const retrySeconds = Math.min(3600, 30 * (2 ** Math.min(job.attempts - 1, 7)));
+        await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: failed ? "failed" : "pending", locked_until: null, claim_token: null, last_error: error.permanent ? error.message.slice(0, 200) : "Email delivery failed", next_attempt_at: db.raw("now() + (? * interval '1 second')", [retrySeconds]) });
+        console.error(`Newsletter email ${job.email_id} could not be delivered; ${failed ? "staff review required" : "will retry"}.`);
+    }
+    return true;
+}
 function startEmailWorker(db, env = process.env) {
     let settings;
     try { settings = smtpSettings(env); } catch (error) { console.error(error.message); return null; }
@@ -60,7 +81,10 @@ function startEmailWorker(db, env = process.env) {
     const tick = async () => {
         if (running) return;
         running = true;
-        try { for (let i = 0; i < 20; i++) if (!await deliverOne(db, transport, settings, env)) break; }
+        // EMAIL_BATCH_SIZE emails every 30 seconds (default 20 = 40 a minute). Keep it under the
+        // provider's sending rate; raise it for big newsletter lists once SES allows more.
+        const batch = Math.max(1, Math.min(500, Number(env.EMAIL_BATCH_SIZE) || 20));
+        try { for (let i = 0; i < batch; i++) if (!await deliverOne(db, transport, settings, env)) break; }
         catch (error) { console.error("Email worker failed; it will retry."); }
         finally { running = false; }
     };
