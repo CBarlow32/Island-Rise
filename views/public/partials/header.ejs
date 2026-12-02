@@ -11,9 +11,11 @@
     <link rel="icon" href="/site/img/brand/favicon.ico" sizes="any">
     <link rel="icon" href="/site/img/brand/srca-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/site/img/brand/apple-touch-icon.png">
-    <link rel="preload" href="/site/fonts/source-serif-4-bold.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/site/fonts/inter-regular.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/site/site.css">
+    <%# No font preloads on purpose: on slow 3G they compete with site.css for
+        bandwidth and delay the first readable text. The @font-face rules use
+        font-display: swap, so text shows at once in a system font. %>
+    <%# site.css is inlined for speed on slow connections (see index.js) %>
+    <style><%- siteCss %></style>
     <% if (currentPath === "/impact") { %>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <% } %>
