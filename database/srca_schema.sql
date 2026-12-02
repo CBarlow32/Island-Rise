@@ -1163,8 +1163,8 @@ INSERT INTO audit_log (staff_id, action, table_name, record_id, details, created
 -- placeholders kept unpublished until SRCA provides the real files.
 INSERT INTO document (doc_type, title, doc_year, storage_key, size_bytes, is_published, uploaded_by, uploaded_at) VALUES
  ('governance','Company Profile',2026,'documents/srca-company-profile.pdf', 292574, TRUE, 1, '2026-12-01 10:00-07'),
- ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 850000, TRUE, 1, '2026-11-02 10:00-07'),
- ('financial','Budget summary',2026,'documents/2026-budget-summary.pdf', 140000, FALSE, 2, '2026-11-25 16:20-07');
+ ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 77027, TRUE, 1, '2026-11-02 10:00-07'),       -- SAMPLE PDF (invented figures)
+ ('financial','Budget summary',2026,'documents/2026-budget-summary.pdf', 76683, TRUE, 2, '2026-11-25 16:20-07');           -- SAMPLE PDF (invented figures)
 
 -- SAMPLE spending figures for the demo (SBD). Replace with SRCA's real totals before launch.
 INSERT INTO spending (fiscal_year, category, pillar_id, amount_sbd, as_of_date, is_published, entered_by, entered_at) VALUES

@@ -28,6 +28,17 @@ const SHOW_DEMO_NOTICE = process.env.PUBLIC_DEMO_NOTICE !== "false";
 // When it is empty, the site hides photo and PDF links instead of breaking.
 const MEDIA_BASE_URL = (process.env.MEDIA_BASE_URL || "").replace(/\/+$/, "");
 
+// Accountability PDFs: use S3/CloudFront when MEDIA_BASE_URL is set; otherwise serve
+// the copies kept in public/site/documents/ (storage key "documents/x.pdf" -> "/site/documents/x.pdf").
+// These documents are public by design, so serving them from the app is fine.
+function documentUrl(storageKey) {
+    const fromS3 = mediaUrl(storageKey);
+    if (fromS3) return fromS3;
+    const key = String(storageKey || "");
+    if (/^documents\/[a-z0-9][a-z0-9._-]*\.pdf$/i.test(key)) return "/site/" + key;
+    return null;
+}
+
 function mediaUrl(storageKey) {
     if (!MEDIA_BASE_URL || !storageKey) return null;
     return MEDIA_BASE_URL + "/" + String(storageKey).split("/").map(encodeURIComponent).join("/");
@@ -304,7 +315,7 @@ router.get("/accountability", page(async (req, res) => {
         documents: docs.map((d) => ({
             ...d,
             typeLabel: DOC_TYPE_LABELS[d.doc_type] || "Other",
-            url: mediaUrl(d.storage_key),
+            url: documentUrl(d.storage_key),
             sizeKb: d.size_bytes ? Math.round(d.size_bytes / 1024) : null
         })),
         profile,
