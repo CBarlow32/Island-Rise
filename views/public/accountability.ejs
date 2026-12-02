@@ -1,4 +1,5 @@
 <%- include("partials/header") %>
+<link rel="stylesheet" href="/site/accountability.css">
 
 <main id="main">
 
@@ -10,8 +11,7 @@
                 <p class="lead"><%= pageCopy.intro %></p>
             </div>
             <dl class="side facts">
-                <div><dt>Registration</dt><dd>CT 134 of 2026</dd></div>
-                <div><dt>Under</dt><dd>Charitable Trust Act</dd></div>
+                <div><dt>Registration</dt><dd><%= (profile && profile.legal_registration) || "CT 134 of 2026, Charitable Trust Act" %></dd></div>
                 <div><dt>Status</dt><dd>Non-profit</dd></div>
                 <div><dt>Accounting</dt><dd>Cash-based</dd></div>
                 <div><dt>Reporting</dt><dd>Monthly</dd></div>
@@ -20,6 +20,47 @@
     </section>
 
     <%- include("partials/managed-content") %>
+
+    <%# WHERE THE MONEY GOES: from srca.spending (published rows only), one year at a time %>
+    <% if (spending) { const sbd = (n) => "SI$" + Math.round(n).toLocaleString("en-US"); %>
+    <section class="section" id="money" aria-labelledby="money-title">
+        <div class="container split">
+            <div class="side">
+                <p class="eyebrow">Where the money goes</p>
+                <h2 id="money-title"><%= spending.programPct %>% went straight to programs in <%= spending.year %>.</h2>
+                <p class="muted">Total spending of <strong><%= sbd(spending.total) %></strong><% if (spending.asOf) { %>, as of <%= formatDate(spending.asOf) %><% } %>. Figures are in Solomon Islands dollars, from our cash-based accounts.</p>
+                <% if (spending.years.length > 1) { %>
+                <nav class="year-switch" aria-label="Choose a year">
+                    <% spending.years.forEach((y) => { %>
+                    <a href="/accountability?year=<%= y %>#money"<% if (y === spending.year) { %> aria-current="true"<% } %>><%= y %></a>
+                    <% }) %>
+                </nav>
+                <% } %>
+                <% if (showDemoNotice) { %><p class="muted small">Sample figures for the demo, not SRCA's real accounts.</p><% } %>
+            </div>
+            <div class="grow">
+                <table class="money-table">
+                    <caption class="sr-only">Spending by area in <%= spending.year %></caption>
+                    <thead><tr><th scope="col">Area</th><th scope="col">Amount</th><th scope="col">Share</th></tr></thead>
+                    <tbody>
+                        <% spending.lines.forEach((l) => { %>
+                        <tr>
+                            <th scope="row">
+                                <%= l.label %>
+                                <span class="money-bar<%= l.isProgram ? '' : ' is-overhead' %>" style="width: <%= l.pct %>%" aria-hidden="true"></span>
+                            </th>
+                            <td><%= sbd(l.amount) %></td>
+                            <td><%= l.pct %>%</td>
+                        </tr>
+                        <% }) %>
+                    </tbody>
+                    <tfoot><tr><th scope="row">Total</th><td><%= sbd(spending.total) %></td><td>100%</td></tr></tfoot>
+                </table>
+            </div>
+        </div>
+    </section>
+    <% } %>
+
     <section class="section tint">
         <div class="container">
             <h2>How a dollar moves</h2>
@@ -46,6 +87,9 @@
                     <li><span>Church P-13 funds (tuition)</span><span class="tag">Authorized provider</span></li>
                     <li><span>Church grants</span><span class="tag">Potential</span></li>
                 </ul>
+                <% if (profile && profile.financial_oversight) { %>
+                <p class="muted" style="margin-top: 20px"><%= profile.financial_oversight %></p>
+                <% } %>
             </div>
             <div class="grow">
                 <h2>Reports and documents</h2>
@@ -77,6 +121,35 @@
             </div>
         </div>
     </section>
+
+    <%# GOVERNANCE: board and leadership from srca.leader, decision-making from srca.org_profile %>
+    <% if (leaders.length || (profile && profile.decision_making)) { %>
+    <section class="section" id="governance" aria-labelledby="governance-title">
+        <div class="container">
+            <p class="eyebrow">Governance</p>
+            <h2 id="governance-title">Who leads SRCA, and how decisions are made</h2>
+            <% if (profile && profile.decision_making) { %>
+            <p class="lead governance-lead"><%= profile.decision_making %></p>
+            <% } %>
+            <% if (leaders.length) { %>
+            <div class="cards leader-cards">
+                <% leaders.forEach((l) => { %>
+                <article class="card leader">
+                    <% if (l.photoUrl) { %>
+                    <img class="leader-photo" src="<%= l.photoUrl %>" alt="<%= l.alt_text || ('Photo of ' + l.full_name) %>" width="96" height="96" loading="lazy" decoding="async">
+                    <% } %>
+                    <div>
+                        <h3><%= l.full_name %></h3>
+                        <p class="eyebrow leader-title"><%= l.title %></p>
+                        <% if (l.bio) { %><p class="muted"><%= l.bio %></p><% } %>
+                    </div>
+                </article>
+                <% }) %>
+            </div>
+            <% } %>
+        </div>
+    </section>
+    <% } %>
 
     <section class="section tint">
         <div class="container">
