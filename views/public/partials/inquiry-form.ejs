@@ -8,9 +8,13 @@
     const err = errors || {};
     const checked = (list, id) => (list || []).map(Number).includes(Number(id));
     const errorKeys = Object.keys(err);
+    // aria attributes for a field that has an error
+    const invalid = (key) => err[key] ? ` aria-invalid="true" aria-describedby="e-${key}"` : "";
     const fieldLabels = {
         inquiry_type: "I am", first_name: "First name", last_name: "Last name", email: "Email",
-        phone: "Phone", country: "Country", message: "Message", consent_to_contact: "Permission to contact you"
+        phone: "Phone", organization: "Organization", country: "Country", state_us: "State",
+        university_program: "University and program", pillars: "Areas of our work", supports: "How you'd like to help",
+        message: "Message", consent_to_contact: "Permission to contact you"
     };
 %>
 <form class="inquiry-form" method="post" action="<%= action %>" novalidate>
@@ -74,8 +78,11 @@
 
     <div class="field-row">
         <div class="field">
-            <label for="f-organization">Organization <span class="optional">(optional)</span></label>
-            <input id="f-organization" name="organization" type="text" maxlength="150" autocomplete="organization" value="<%= v.organization || '' %>">
+            <%# Required for funders, universities and businesses (checked on the server too).
+                inquiry-form.js swaps the hint to match the "I am" choice. %>
+            <label for="f-organization">Organization <span class="optional" data-org-hint>(not needed for individuals)</span></label>
+            <input id="f-organization" name="organization" type="text" maxlength="150" autocomplete="organization" value="<%= v.organization || '' %>"<%- invalid("organization") %>>
+            <% if (err.organization) { %><p class="field-error" id="e-organization"><%= err.organization %></p><% } %>
         </div>
         <div class="field">
             <label for="f-org_role">Your role <span class="optional">(optional)</span></label>
@@ -86,12 +93,36 @@
     <div class="field-row">
         <div class="field">
             <label for="f-country">Country</label>
-            <input id="f-country" name="country" type="text" maxlength="60" autocomplete="country-name" required value="<%= v.country || '' %>"<% if (err.country) { %> aria-invalid="true" aria-describedby="e-country"<% } %>>
+            <select id="f-country" name="country" autocomplete="country-name" required<%- invalid("country") %>>
+                <option value="">Choose a country</option>
+                <optgroup label="Most common">
+                    <% options.countries.common.forEach((c) => { %>
+                    <option<% if (v.country === c) { %> selected<% } %>><%= c %></option>
+                    <% }) %>
+                </optgroup>
+                <optgroup label="All other countries">
+                    <% options.countries.other.forEach((c) => { %>
+                    <option<% if (v.country === c) { %> selected<% } %>><%= c %></option>
+                    <% }) %>
+                </optgroup>
+            </select>
             <% if (err.country) { %><p class="field-error" id="e-country"><%= err.country %></p><% } %>
         </div>
-        <div class="field">
+        <%# US visitors pick a state from a list; everyone else types a region.
+            Without JavaScript both show; inquiry-form.js shows only the one that fits. %>
+        <div class="field" data-country-us>
+            <label for="f-state_us">State <span class="optional">(United States)</span></label>
+            <select id="f-state_us" name="state_us" autocomplete="address-level1"<%- invalid("state_us") %>>
+                <option value="">Choose a state</option>
+                <% options.usStates.forEach((st) => { %>
+                <option<% if (v.state_us === st) { %> selected<% } %>><%= st %></option>
+                <% }) %>
+            </select>
+            <% if (err.state_us) { %><p class="field-error" id="e-state_us"><%= err.state_us %></p><% } %>
+        </div>
+        <div class="field" data-country-other>
             <label for="f-state_region">State or region <span class="optional">(optional)</span></label>
-            <input id="f-state_region" name="state_region" type="text" maxlength="60" autocomplete="address-level1" value="<%= v.state_region || '' %>">
+            <input id="f-state_region" name="state_region" type="text" maxlength="60" autocomplete="address-level1" value="<%= v.country === "United States" ? '' : (v.state_region || '') %>">
         </div>
     </div>
 
@@ -106,26 +137,29 @@
     </div>
 
     <div class="field" data-show-for="university">
-        <label for="f-university_program">University and program <span class="optional">(universities, optional)</span></label>
-        <input id="f-university_program" name="university_program" type="text" maxlength="150" value="<%= v.university_program || '' %>">
+        <label for="f-university_program">University and program <span class="optional">(universities)</span></label>
+        <input id="f-university_program" name="university_program" type="text" maxlength="150" placeholder="e.g. BYU, Information Systems" value="<%= v.university_program || '' %>"<%- invalid("university_program") %>>
+        <% if (err.university_program) { %><p class="field-error" id="e-university_program"><%= err.university_program %></p><% } %>
     </div>
 
-    <fieldset class="field">
-        <legend>Which work interests you? <span class="optional">(optional)</span></legend>
+    <fieldset class="field" id="f-pillars"<%- invalid("pillars") %>>
+        <legend>Which work interests you? <span class="optional">(choose one or more)</span></legend>
         <div class="choice-list">
             <% options.pillars.forEach((p) => { %>
             <label class="choice"><input type="checkbox" name="pillars" value="<%= p.pillar_id %>"<% if (checked(v.pillars, p.pillar_id)) { %> checked<% } %>> <%= p.pillar_name %></label>
             <% }) %>
         </div>
+        <% if (err.pillars) { %><p class="field-error" id="e-pillars"><%= err.pillars %></p><% } %>
     </fieldset>
 
-    <fieldset class="field">
-        <legend>How would you like to help? <span class="optional">(optional)</span></legend>
+    <fieldset class="field" id="f-supports"<%- invalid("supports") %>>
+        <legend>How would you like to help? <span class="optional">(choose one or more)</span></legend>
         <div class="choice-list">
             <% options.supports.forEach((s) => { %>
             <label class="choice"><input type="checkbox" name="supports" value="<%= s.support_type_id %>"<% if (checked(v.supports, s.support_type_id)) { %> checked<% } %>> <%= s.support_name.charAt(0).toUpperCase() + s.support_name.slice(1) %></label>
             <% }) %>
         </div>
+        <% if (err.supports) { %><p class="field-error" id="e-supports"><%= err.supports %></p><% } %>
     </fieldset>
 
     <div class="field">
@@ -141,6 +175,6 @@
     </div>
 
     <button class="btn btn-navy" type="submit">Send inquiry</button>
-    <p class="muted small form-note">A real person replies within 5 business days. We only use your details to answer you.</p>
+    <p class="muted small form-note">A real person replies within 5 business days. We only use your details to answer you. <a href="/privacy">Privacy policy</a></p>
     <% if (typeof previewMeta !== 'undefined' && previewMeta) { %></fieldset><% } %>
 </form>

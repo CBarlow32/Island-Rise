@@ -124,7 +124,6 @@ async function suggestTriage(inq, options = {}) {
         const response = await ai.messages.create({
             model: MODEL,
             max_tokens: 600,
-            temperature: 0, // same input -> same answer, so results are repeatable
             system: SYSTEM_PROMPT,
             tools: [TRIAGE_TOOL],
             tool_choice: { type: "tool", name: TRIAGE_TOOL.name },
