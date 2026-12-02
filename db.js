@@ -3,6 +3,8 @@
 require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 
 const knex = require("knex");
+const fs = require("fs");
+const path = require("path");
 
 // Shared PostgreSQL connection for the SRCA application
 const db = knex({
@@ -14,7 +16,18 @@ const db = knex({
         user: process.env.DB_USER,
         password: process.env.DB_PASSWORD,
         ssl: process.env.DB_SSL === "true"
-            ? { rejectUnauthorized: true }
+            ? {
+                rejectUnauthorized: true,
+                ca: fs.readFileSync(
+                    path.join(
+                        __dirname,
+                        "database",
+                        "certs",
+                        "global-bundle.pem"
+                    ),
+                    "utf8"
+                )
+            }
             : false
     },
     pool: {
