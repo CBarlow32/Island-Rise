@@ -15,6 +15,7 @@ const siteRouter = require("./site");
 const mediaRouter = require("./media");
 const multer = require("multer");
 const donorUpdates = require("../services/donor-update");
+const okr = require("../services/okr");
 const newsletter = require("../services/newsletter");
 
 function createAdminRouter(options = {}) {
@@ -151,7 +152,8 @@ router.get("/", wrap(async (req, res) => {
         db("srca.field_entry").where({ review_status: "pending" }).count("* as n").first()
     ]);
     const recent = await db("srca.v_overdue_inquiries as o").join("srca.inquiry as i", "i.inquiry_id", "o.inquiry_id").select("o.*", "i.contact_id").orderBy("o.submitted_at", "asc").limit(5);
-    res.render("admin/dashboard", { title: "Overview", contacts: contacts.n, overdue: overdue.n, drafts: drafts.n, stories: stories.n, recent, failedEmails: failedEmails.n, unassigned: unassigned.n, pendingEntries: pendingEntries.n, emailEnabled: emailReady() });
+    const kr2 = await okr.inquiryKr(db); // OKR Key Result 2: donor & partner inquiries (services/okr.js)
+    res.render("admin/dashboard", { title: "Overview", kr2, contacts: contacts.n, overdue: overdue.n, drafts: drafts.n, stories: stories.n, recent, failedEmails: failedEmails.n, unassigned: unassigned.n, pendingEntries: pendingEntries.n, emailEnabled: emailReady() });
 }));
 router.get("/contacts", wrap(async (req, res) => {
     const [statuses, owners, types, pillars] = await Promise.all([db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"), db("srca.inquiry_type").orderBy("type_name"), db("srca.pillar").orderBy("pillar_name")]);
