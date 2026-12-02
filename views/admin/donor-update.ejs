@@ -16,7 +16,7 @@ const isDraft = update.status === 'draft';
 <section class="detail-layout">
   <div>
     <div class="panel">
-      <p class="eyebrow">PREVIEW</p><h2>Draft</h2>
+      <p class="eyebrow">PREVIEW</p><h2><%= isDraft ? 'Draft' : 'Update' %></h2>
       <p class="small">Every highlighted number links to the approved field entries it was calculated from.</p>
       <div class="draft-preview"><%- html %></div>
     </div>
@@ -43,8 +43,29 @@ const isDraft = update.status === 'draft';
     <% } %>
 
     <% if (!isDraft) { %>
+    <div class="panel" id="send">
+      <p class="eyebrow">SUBSCRIBERS</p><h2>Send to subscribers</h2>
+      <% if (update.status === 'approved') { %>
+        <p>Emails this update to everyone who ticked <em>“Send me occasional updates”</em> on the website: <strong><%= subscriberCount %> subscriber<%= subscriberCount === 1 ? '' : 's' %></strong> right now. Each person gets it once, with their name, an unsubscribe link and SRCA’s mailing address.</p>
+        <% if (!emailEnabled) { %><p class="small">Email delivery is turned off on this server, so the emails will wait in Email activity until it’s enabled.</p><% } %>
+        <% if (!baseUrlOk) { %><div class="notice">PUBLIC_BASE_URL isn’t set, so unsubscribe links can’t be made. Emails will be queued but won’t go out until it’s set.</div><% } %>
+        <% if (canWrite && subscriberCount) { %>
+        <form method="post" action="/admin/donor-updates/<%= update.donor_update_id %>/send"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button" type="submit">Send to <%= subscriberCount %> subscriber<%= subscriberCount === 1 ? '' : 's' %></button></form>
+        <% } else if (!subscriberCount) { %><p class="small">No one has signed up yet.</p><% } %>
+      <% } else { %>
+        <p>Sent by <%= update.sender_first %> <%= update.sender_last %> on <%= date(update.sent_at) %>.</p>
+        <dl class="metrics">
+          <div><dt>Queued</dt><dd><%= num(stats.total) %></dd></div>
+          <div><dt>Sent</dt><dd><%= num(stats.sent) %></dd></div>
+          <div><dt>Waiting</dt><dd><%= num(stats.pending + stats.processing) %></dd></div>
+          <div><dt>Failed</dt><dd><%= num(stats.failed) %></dd></div>
+          <div><dt>Cancelled (unsubscribed)</dt><dd><%= num(stats.cancelled) %></dd></div>
+        </dl>
+        <p class="small">“Sent” means the email provider accepted it, not that it reached the inbox. <a href="/admin/emails">See every email</a></p>
+      <% } %>
+    </div>
     <div class="panel">
-      <p class="eyebrow">COPY</p><h2>Text for the newsletter</h2>
+      <p class="eyebrow">COPY</p><h2>Text of the update</h2>
       <label for="final_text">Plain text with figures filled in</label>
       <textarea id="final_text" rows="12" readonly><%= text %></textarea>
     </div>

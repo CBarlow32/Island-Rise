@@ -15,6 +15,7 @@ const siteRouter = require("./site");
 const mediaRouter = require("./media");
 const multer = require("multer");
 const donorUpdates = require("../services/donor-update");
+const newsletter = require("../services/newsletter");
 
 function createAdminRouter(options = {}) {
 const db = options.db || require("../db");
@@ -190,7 +191,7 @@ router.get("/contacts/:id", wrap(async (req, res) => {
         db("srca.crm_status").orderBy("sort_order"), eligibleStaff(db("srca.staff_user as s").join("srca.role as r", "r.role_id", "s.role_id")).select("s.staff_id", "s.first_name", "s.last_name").orderBy("s.first_name"),
         db("srca.contact_relationship as cr").join("srca.contact as c", function () { this.on("c.contact_id", "=", db.raw("CASE WHEN cr.contact_id = ? THEN cr.related_contact_id ELSE cr.contact_id END", [contact.contact_id])); }).where(q => q.where("cr.contact_id", contact.contact_id).orWhere("cr.related_contact_id", contact.contact_id)).select("c.contact_id", "c.first_name", "c.last_name", "c.email", "cr.relationship").orderBy("c.first_name"),
         db("srca.organization").select("organization_id", "org_name").orderBy("org_name"),
-        db("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("i.contact_id", contact.contact_id).select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.last_error", "e.created_at").orderBy("e.created_at", "desc")
+        db("srca.email_outbox as e").leftJoin("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where(q => q.where("i.contact_id", contact.contact_id).orWhere("e.contact_id", contact.contact_id)).select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.last_error", "e.created_at").orderBy("e.created_at", "desc")
     ]);
     // AI triage review: dropdown options plus each inquiry's current staff decisions.
     const [types, pillars] = await Promise.all([db("srca.inquiry_type").orderBy("inquiry_type_id"), db("srca.pillar").orderBy("pillar_id")]);
@@ -253,7 +254,7 @@ router.post("/contacts/:id/related", writable, wrap(async (req, res) => {
 router.post("/email/:id/retry", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const job = await db.transaction(async trx => {
-        const row = await trx("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("e.email_id", req.params.id).first("e.email_id", "e.status", "i.contact_id");
+        const row = await trx("srca.email_outbox as e").leftJoin("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").where("e.email_id", req.params.id).first("e.email_id", "e.status", db.raw("COALESCE(e.contact_id, i.contact_id) AS contact_id"));
         if (!row || row.status !== "failed") return null;
         const updated = await trx("srca.email_outbox").where({ email_id: row.email_id, status: "failed" }).update({ status: "pending", attempts: 0, next_attempt_at: trx.fn.now(), last_error: null });
         if (!updated) return null;
@@ -262,7 +263,8 @@ router.post("/email/:id/retry", writable, wrap(async (req, res) => {
     if (!job) return res.status(404).send("Failed email not found."); res.redirect(303, `/admin/contacts/${job.contact_id}`);
 }));
 router.get("/emails", wrap(async (req, res) => {
-    const jobs = await db("srca.email_outbox as e").join("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").join("srca.contact as c", "c.contact_id", "i.contact_id").select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.recipient_email", "e.last_error", "e.created_at", "c.contact_id", "c.first_name", "c.last_name").orderBy("e.created_at", "desc").limit(500);
+    // Newsletters have no inquiry: their contact is on the email row itself
+    const jobs = await db("srca.email_outbox as e").leftJoin("srca.inquiry as i", "i.inquiry_id", "e.inquiry_id").join("srca.contact as c", "c.contact_id", db.raw("COALESCE(e.contact_id, i.contact_id)")).leftJoin("srca.donor_update as d", "d.donor_update_id", "e.donor_update_id").select("e.email_id", "e.inquiry_id", "e.kind", "e.status", "e.recipient_email", "e.last_error", "e.created_at", "e.donor_update_id", "d.title as update_title", "c.contact_id", "c.first_name", "c.last_name").orderBy("e.created_at", "desc").limit(500);
     res.render("admin/emails", { title: "Email activity", jobs, emailEnabled: emailReady() });
 }));
 router.post("/email/:id/cancel", writable, wrap(async (req, res) => {
@@ -450,6 +452,7 @@ router.get("/donor-updates/:id", wrap(async (req, res) => {
     const data = await donorUpdates.loadDonorUpdate(db, req.params.id);
     if (!data) return res.status(404).send("Donor update not found.");
     const { update, figures } = data;
+    const [stats, subs] = await Promise.all([newsletter.deliveryStats(db, update.donor_update_id), newsletter.subscribers(db).count("* as n").first()]);
     const flash = req.session.donorFlash || null;
     delete req.session.donorFlash;
     res.render("admin/donor-update", {
@@ -459,7 +462,8 @@ router.get("/donor-updates/:id", wrap(async (req, res) => {
         unlinked: donorUpdates.unlinkedNumbers(update.draft_body),
         missing: donorUpdates.missingTokens(update.draft_body, figures),
         unused: figures.filter(f => !update.draft_body.includes(`{{fig:${f.figure_id}}}`)),
-        stale: figures.filter(f => f.stale)
+        stale: figures.filter(f => f.stale),
+        stats, subscriberCount: Number(subs.n), emailEnabled: emailReady(), baseUrlOk: Boolean(newsletter.publicBaseUrl())
     });
 }));
 router.post("/donor-updates/:id/body", writable, wrap(async (req, res) => {
@@ -488,7 +492,16 @@ router.post("/donor-updates/:id/approve", writable, wrap(async (req, res) => {
         return n;
     });
     if (!count) return res.status(409).send("This update was already approved.");
-    req.session.donorFlash = "Approved. Copy the text below into the newsletter.";
+    req.session.donorFlash = "Approved. You can now send it to subscribers below.";
+    res.redirect(303, `/admin/donor-updates/${req.params.id}`);
+}));
+// One click queues the approved update for every subscriber; the email worker sends them.
+router.post("/donor-updates/:id/send", writable, wrap(async (req, res) => {
+    if (!validId(req.params.id)) return res.sendStatus(400);
+    const queued = await newsletter.queueNewsletter(db, Number(req.params.id), req.staff.staff_id);
+    req.session.donorFlash = emailReady()
+        ? `Queued for ${queued} subscriber${queued === 1 ? "" : "s"}. Emails go out in batches; track them below or in Email activity.`
+        : `Queued for ${queued} subscriber${queued === 1 ? "" : "s"}. Email delivery is turned off here, so they'll wait in Email activity until it's enabled.`;
     res.redirect(303, `/admin/donor-updates/${req.params.id}`);
 }));
 router.post("/donor-updates/:id/delete", writable, wrap(async (req, res) => {

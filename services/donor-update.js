@@ -194,8 +194,9 @@ async function loadDonorUpdate(db, id) {
     const update = await db("srca.donor_update as d")
         .join("srca.staff_user as c", "c.staff_id", "d.created_by")
         .leftJoin("srca.staff_user as a", "a.staff_id", "d.approved_by")
+        .leftJoin("srca.staff_user as sn", "sn.staff_id", "d.sent_by")
         .where("d.donor_update_id", id)
-        .first("d.*", "c.first_name as creator_first", "c.last_name as creator_last", "a.first_name as approver_first", "a.last_name as approver_last");
+        .first("d.*", "c.first_name as creator_first", "c.last_name as creator_last", "a.first_name as approver_first", "a.last_name as approver_last", "sn.first_name as sender_first", "sn.last_name as sender_last");
     if (!update) return null;
     const figures = await db("srca.donor_update_figure").where({ donor_update_id: id }).orderBy("figure_id");
     const sources = await db("srca.donor_update_source as s")

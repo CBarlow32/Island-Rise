@@ -126,6 +126,7 @@ CREATE TABLE contact (
     country            VARCHAR(60)  NOT NULL,
     state_region       VARCHAR(60),
     newsletter_opt_in  BOOLEAN      NOT NULL DEFAULT FALSE,
+    unsubscribe_token  UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(),  -- secret for the unsubscribe link
     status_id          SMALLINT     NOT NULL REFERENCES crm_status(status_id),
     owner_staff_id     INT          REFERENCES staff_user(staff_id),
     created_at         TIMESTAMPTZ  NOT NULL DEFAULT now()
@@ -187,8 +188,9 @@ CREATE TABLE contact_relationship (
 
 CREATE TABLE email_outbox (
     email_id BIGSERIAL PRIMARY KEY,
-    inquiry_id INT NOT NULL REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,
-    kind VARCHAR(20) NOT NULL CHECK (kind IN ('acknowledgment', 'owner_notice')),
+    inquiry_id INT REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,       -- NULL for newsletters
+    contact_id INT REFERENCES contact(contact_id) ON DELETE CASCADE,       -- newsletters: the subscriber
+    kind VARCHAR(20) NOT NULL CONSTRAINT email_outbox_kind_check CHECK (kind IN ('acknowledgment', 'owner_notice', 'newsletter')),
     recipient_email VARCHAR(255) NOT NULL,
     owner_staff_id INT REFERENCES staff_user(staff_id),
     status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'sent', 'failed', 'cancelled')),
@@ -199,7 +201,10 @@ CREATE TABLE email_outbox (
     last_error VARCHAR(200),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     sent_at TIMESTAMPTZ,
-    CHECK ((kind = 'acknowledgment' AND owner_staff_id IS NULL) OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL))
+    CONSTRAINT email_outbox_check CHECK (
+        (kind = 'acknowledgment' AND owner_staff_id IS NULL AND inquiry_id IS NOT NULL)
+     OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL AND inquiry_id IS NOT NULL)
+     OR (kind = 'newsletter' AND owner_staff_id IS NULL AND inquiry_id IS NULL AND contact_id IS NOT NULL))
 );
 CREATE UNIQUE INDEX ux_email_ack_per_inquiry ON email_outbox(inquiry_id) WHERE kind = 'acknowledgment';
 CREATE INDEX idx_email_outbox_delivery ON email_outbox(status, next_attempt_at);
@@ -548,7 +553,10 @@ CREATE TABLE donor_update (
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
     approved_by     INT          REFERENCES staff_user(staff_id),
     approved_at     TIMESTAMPTZ,
+    sent_by         INT          REFERENCES staff_user(staff_id),  -- who queued it for subscribers
+    sent_at         TIMESTAMPTZ,
     CHECK (period_end >= period_start),
+    CHECK (status <> 'sent' OR sent_at IS NOT NULL),
     CHECK (status = 'draft' OR approved_by IS NOT NULL)       -- a person approves before it goes out
 );
 
@@ -559,6 +567,11 @@ CREATE TABLE donor_update_figure (
     figure_value    NUMERIC(12,2) NOT NULL,
     UNIQUE (donor_update_id, figure_label)
 );
+
+-- Newsletter emails point at the donor update they deliver (one per subscriber, never twice)
+ALTER TABLE email_outbox ADD COLUMN donor_update_id INT REFERENCES donor_update(donor_update_id) ON DELETE CASCADE;
+ALTER TABLE email_outbox ADD CONSTRAINT email_outbox_newsletter_check CHECK ((kind = 'newsletter') = (donor_update_id IS NOT NULL));
+CREATE UNIQUE INDEX ux_email_newsletter_once ON email_outbox(donor_update_id, contact_id) WHERE kind = 'newsletter';
 
 -- Which approved field entries each figure was calculated from
 CREATE TABLE donor_update_source (
