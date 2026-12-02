@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Set up your account | SRCA</title><link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/admin/admin.css') : '/admin/admin.css' %>"></head>
+<body class="login-body"><main class="login-card setup-card">
+<img class="login-logo" src="/site/img/brand/srca-icon.svg" alt="">
+<p class="eyebrow">SRCA STAFF PORTAL</p>
+<% if (!invite) { %>
+    <h1>This link doesn’t work.</h1>
+    <p class="muted">It may have expired, already been used, or been replaced by a newer link. Ask your SRCA administrator to send you a new one.</p>
+    <a href="/admin/login">← Go to staff sign in</a>
+<% } else if (done) { %>
+    <h1>You’re all set, <%= invite.first_name %>.</h1>
+    <p class="muted">Your account is ready. Sign in with your email, your new password, and the code from your authenticator app.</p>
+    <a class="button" href="/admin/login">Go to sign in →</a>
+<% } else { %>
+    <h1><%= invite.staff_id ? 'Reset your sign-in' : 'Welcome, ' + invite.first_name + '.' %></h1>
+    <p class="muted">Setting up <strong><%= invite.email %></strong> as <strong><%= invite.role_name %></strong>. This takes about two minutes.</p>
+    <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+    <form method="post" class="form-stack">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="email" name="email" value="<%= invite.email %>" autocomplete="username" hidden readonly>
+        <h2 class="setup-step">1. Choose a password</h2>
+        <label>New password<input type="password" name="password" autocomplete="new-password" minlength="14" maxlength="72" required aria-describedby="pw-help"></label>
+        <p class="small" id="pw-help">At least 14 characters. A short sentence works well.</p>
+        <label>Type it again<input type="password" name="confirm" autocomplete="new-password" minlength="14" maxlength="72" required></label>
+        <h2 class="setup-step">2. Connect your authenticator app</h2>
+        <p class="small">In Google Authenticator, Microsoft Authenticator, or a similar app, add an account and choose <strong>Enter a setup key</strong>. Use “SRCA Staff” as the name and this key (time-based):</p>
+        <p class="setup-key" aria-label="Setup key"><%= secret %></p>
+        <p class="small">On this phone? <a href="<%= uri %>">Open in your authenticator app</a> instead.</p>
+        <label>6-digit code from the app<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button class="button" type="submit">Finish setup →</button>
+    </form>
+    <p class="login-help">Didn’t expect this? You can ignore it — nothing happens until the form is finished.</p>
+<% } %>
+</main></body></html>

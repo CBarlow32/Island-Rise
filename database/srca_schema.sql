@@ -103,6 +103,25 @@ CREATE TABLE audit_log (
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+-- One-time setup links for staff accounts (new invites and access resets).
+-- Only a SHA-256 hash of the link token is stored; the link itself is shown once.
+CREATE TABLE staff_invite (
+    invite_id    SERIAL PRIMARY KEY,
+    token_hash   CHAR(64)     NOT NULL UNIQUE,
+    staff_id     INT          REFERENCES staff_user(staff_id) ON DELETE CASCADE,  -- set for access resets
+    email        VARCHAR(255) NOT NULL,
+    first_name   VARCHAR(50)  NOT NULL,
+    last_name    VARCHAR(50)  NOT NULL,
+    role_id      SMALLINT     NOT NULL REFERENCES role(role_id),
+    mfa_secret   VARCHAR(255),                       -- pending authenticator key (encrypted)
+    invited_by   INT          REFERENCES staff_user(staff_id),
+    expires_at   TIMESTAMPTZ  NOT NULL,
+    used_at      TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_staff_invite_email ON staff_invite(lower(email));
+
 -- ---------------------------------------------------------------------
 -- 3. Lite CRM
 -- ---------------------------------------------------------------------
