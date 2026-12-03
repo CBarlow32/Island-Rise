@@ -1,5 +1,6 @@
 -- Additive only. Apply to an existing srca schema after backup and review.
 -- Does not send emails or enqueue messages for historical inquiries.
+-- Additional contacts linked to a contact (spouse, colleague, ...).
 CREATE TABLE IF NOT EXISTS srca.contact_relationship (
     contact_id INT NOT NULL REFERENCES srca.contact(contact_id) ON DELETE CASCADE,
     related_contact_id INT NOT NULL REFERENCES srca.contact(contact_id) ON DELETE CASCADE,
@@ -10,6 +11,7 @@ CREATE TABLE IF NOT EXISTS srca.contact_relationship (
     CHECK (contact_id < related_contact_id)
 );
 
+-- The email queue used for auto-replies and staff notifications.
 CREATE TABLE IF NOT EXISTS srca.email_outbox (
     email_id BIGSERIAL PRIMARY KEY,
     inquiry_id INT NOT NULL REFERENCES srca.inquiry(inquiry_id) ON DELETE CASCADE,
@@ -26,5 +28,7 @@ CREATE TABLE IF NOT EXISTS srca.email_outbox (
     sent_at TIMESTAMPTZ,
     CHECK ((kind = 'acknowledgment' AND owner_staff_id IS NULL) OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL))
 );
+-- At most one auto-reply per inquiry; and an index so the email worker finds
+-- due emails quickly.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_email_ack_per_inquiry ON srca.email_outbox(inquiry_id) WHERE kind = 'acknowledgment';
 CREATE INDEX IF NOT EXISTS idx_email_outbox_delivery ON srca.email_outbox(status, next_attempt_at);

@@ -1,3 +1,8 @@
+/* ===================================================================== */
+/* Field app styles, designed for low-cost Android phones first: one narrow */
+/* column, large touch-friendly buttons, system fonts (no font downloads to */
+/* save mobile data) and a fixed bottom navigation bar. */
+/* ===================================================================== */
 /* Basic mobile-first styling */
 * {
     box-sizing: border-box;

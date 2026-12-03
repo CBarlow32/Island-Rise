@@ -1,3 +1,18 @@
+// =====================================================================
+// routes/field.js: the field app's sync API, mounted at /api/field.
+// Field officers record entries on their phones with no signal; the phone
+// keeps them and sends them here when a connection returns (see
+// public/field/field.js). The brief's acceptance test is "10 entries with
+// photos in airplane mode, reconnect, and see all of them in the admin site
+// with nothing lost or duplicated", so every rule below is about that:
+//   * each entry carries a client_uuid made on the phone, so a retried sync
+//     is recognised instead of saved twice;
+//   * an identical retry is answered "already saved" (200);
+//   * a different version of the same entry is never overwritten: both
+//     versions are kept as a conflict for staff to choose between;
+//   * entries arrive as "pending" and only count publicly once approved.
+// index.js checks sign-in and role before any route here runs.
+// =====================================================================
 const express = require("express");
 const multer = require("multer");
 const db = require("../db");
@@ -8,6 +23,7 @@ const {
     saveConflictPhoto
 } = require("../services/photo-storage");
 
+// Every route below attaches to this router; index.js mounts it.
 const router = express.Router();
 
 // ---- OKR KR1: log every sync attempt (srca.sync_event) --------------------
@@ -19,6 +35,7 @@ const router = express.Router();
 // failure here (for example the table not migrated yet) is only logged.
 // Attempts that never reach the server (no signal) can't be counted here.
 const SYNC_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Turns the response status into the outcome stored in sync_event.
 function syncOutcome(status, body) {
     if (status === 201) return "accepted";
     if (status === 200) return "duplicate";
@@ -26,6 +43,8 @@ function syncOutcome(status, body) {
     if (status >= 500) return "error";
     return "invalid";
 }
+// Reads the entry's client_uuid from either kind of request (plain JSON, or
+// the multipart photo upload where the entry is a JSON text field).
 function syncClientUuid(req) {
     let entry = req.body;
     if (entry && typeof entry.entry === "string") {
@@ -34,6 +53,7 @@ function syncClientUuid(req) {
     const uuid = entry && entry.client_uuid;
     return typeof uuid === "string" && SYNC_UUID.test(uuid) ? uuid.toLowerCase() : null;
 }
+// Wraps res.json so the outcome logger can see the body that was sent.
 router.use("/entries", (req, res, next) => {
     if (req.method !== "POST" || !["/", "/with-photos"].includes(req.path)) return next();
     let body = null;
@@ -55,6 +75,9 @@ router.use("/entries", (req, res, next) => {
 });
 
 // Configure compressed photo uploads.
+// Photos are compressed on the phone before upload (WebP, max 800 px), so
+// each file must be small: at most 300 KB, 10 photos per entry, plus one
+// field holding the entry's JSON. Anything bigger is refused early.
 const upload = multer({
     storage: multer.memoryStorage(),
 
@@ -94,6 +117,8 @@ router.use((req, res, next) => {
 });
 
 // Verify the authenticated field API connection.
+// The phone calls this to check it is signed in and to get the CSRF token
+// it must send with every sync request.
 router.get("/status", (req, res) => {
     res.json({
         status: "ready",
@@ -104,6 +129,8 @@ router.get("/status", (req, res) => {
 });
 
 // Validate basic field entry data before synchronization.
+// Returns an error message, or null when the entry is valid. The server
+// re-checks everything the phone sends, because a phone could be modified.
 function validateEntry(entry) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
         return "Invalid entry data.";
@@ -238,6 +265,7 @@ function validateEntry(entry) {
 }
 
 // Synchronize a locally saved field entry.
+// Entries without photos or consent records arrive here as plain JSON.
 router.post("/entries", async (req, res) => {
     const entry = req.body;
 
@@ -271,6 +299,8 @@ router.post("/entries", async (req, res) => {
     }
 
     try {
+        // Everything happens in one transaction: either the entry is fully saved or
+        // nothing is.
         const result = await db.transaction(async trx => {
 
         // Only insert approved fields from the request.
@@ -295,6 +325,7 @@ router.post("/entries", async (req, res) => {
                 };
             }
 
+// No row was inserted, so this client_uuid already exists.
 // Check whether the entry was previously synchronized.
 const existing = await trx("srca.field_entry")
     .where({
@@ -358,6 +389,8 @@ return {
 };
         });
 
+        // Send the outcome back to the phone, which marks the entry as synced or
+        // shows the conflict.
         if (result.error) {
             return res.status(result.status).json({
                 error: result.error,
@@ -372,6 +405,7 @@ return {
     } catch (error) {
         console.error("Field synchronization failed:", error.code);
 
+        // 23503 = foreign key error: the project or business was removed.
         if (error.code === "23503") {
             return res.status(400).json({
                 error: "The selected project or business no longer exists."
@@ -774,6 +808,8 @@ function formStartedAt(entry) {
 }
 
 // Synchronize a field entry with photos and consent records.
+// Entries with photos arrive as a multipart upload: the entry JSON plus the
+// photo files. multer reads the files into memory for checking.
 router.post("/entries/with-photos", (req, res) => {
 
     upload.array("photos", 10)(req, res, async uploadError => {
@@ -853,6 +889,7 @@ router.post("/entries/with-photos", (req, res) => {
         }
 
         try {
+            // One transaction for the entry, photos, consent records and story.
             const result = await db.transaction(async trx => {
 
                 // Insert the field entry first.
@@ -1027,6 +1064,8 @@ router.post("/entries/with-photos", (req, res) => {
 });
 
 // Determine whether an incoming entry matches a saved entry.
+// Numbers are compared at their stored precision (for example revenue to two
+// decimals), so 12.5 and 12.50 count as the same value.
 function entriesMatch(existing, data) {
 
     const sameNumber = (a, b, decimals = 0) => {
@@ -1299,6 +1338,8 @@ async function recordEntryConflict(
 }
 
 // Retrieve both versions of an entry for conflict review.
+// A field officer opens a conflict to see the saved version and their own
+// version side by side before choosing.
 router.get("/conflicts/:id", async (req, res) => {
 
     const conflictId = Number(req.params.id);
@@ -1421,6 +1462,8 @@ router.get("/conflicts/:id", async (req, res) => {
 });
 
 // Resolve a conflict by retaining the existing server version.
+// The field officer chooses which version to keep. Either way both versions
+// stay in entry_conflict, so nothing is lost silently (brief requirement).
 router.post("/conflicts/:id/resolve", async (req, res) => {
 
     const conflictId = Number(req.params.id);
@@ -1583,7 +1626,9 @@ if (!conflict.resolved && choice === "use_incoming") {
 });
 
 // Exposed for tests (OKR KR1 helpers)
+// (Tests call these directly to check the OKR timing and outcome rules.)
 router.formStartedAt = formStartedAt;
 router.syncOutcome = syncOutcome;
 
+// Export the router for index.js.
 module.exports = router;

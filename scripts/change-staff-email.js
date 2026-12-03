@@ -1,5 +1,8 @@
+// Usage: node scripts/change-staff-email.js old@example.org new@example.org
 // Change a login identifier without resetting its password or authenticator.
 const db = require("../db");
+// Checks both addresses, locks them so nothing else can change them at the
+// same moment, then updates the email and writes an audit-log row.
 async function main() {
     const [oldAddress, newAddress] = process.argv.slice(2);
     const oldEmail = String(oldAddress || "").trim().toLowerCase();

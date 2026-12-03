@@ -17,6 +17,8 @@ const impactReport = require("../services/impact-report");
 const pageContent = require("../services/page-content");
 const { rateLimit } = require("express-rate-limit");
 
+// The router is built by a function so tests can pass in a test database and
+// fake services (AI triage, exchange rate). index.js calls it with no options.
 function createPublicRouter(options = {}) {
 const db = options.db || require("../db");
 const router = express.Router();
@@ -53,6 +55,9 @@ function hasLocalLibraryPhoto(storageKey) {
     return LIBRARY_KEY.test(storageKey) && fs.existsSync(path.join(PHOTO_LIBRARY_DIR, path.basename(storageKey)));
 }
 
+// Works out the address for a photo: field photos and (until S3 is set up)
+// library photos go through our consent-checked /media/photos route; other
+// photos use the S3/CloudFront address; with neither, return null (hidden).
 function mediaUrl(storageKey, photoId) {
     if (storageKey?.startsWith("field-photos/")) return photoId ? "/media/photos/" + photoId : null;
     // No S3 yet: serve the local library copy through the consent-checked route below.
@@ -63,6 +68,9 @@ function mediaUrl(storageKey, photoId) {
 
 // ---------------------------------------------------------------------
 // Pillar identity, imagery, and labels for the verified metrics.
+// Fixed text and the lead photo for each of the three pillars. These photos
+// are SRCA's own landscape and project shots stored in the repo, so every
+// pillar page has a picture even before S3 is set up.
 const PILLAR_COPY = {
     "education": {
         title: "Education",
@@ -142,6 +150,7 @@ async function latestAsOf() {
 // so the public "Updated" date reflects the decision immediately.
 router.clearResultsCache = () => { asOfCache = { value: null, at: 0 }; };
 
+// Dates shown to visitors, for example "November 25, 2026".
 function formatDate(value) {
     if (!value) return null;
     const d = new Date(value);
@@ -149,6 +158,7 @@ function formatDate(value) {
     return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 }
 
+// Short month and year, for example "Nov 2026".
 function formatMonthYear(value) {
     if (!value) return null;
     const d = new Date(value);
@@ -157,6 +167,8 @@ function formatMonthYear(value) {
 }
 
 // Render a public page with the shared values every layout needs.
+// Staff can edit a page's headline and intro in Site management; renderPage
+// uses the published copy (or the staff draft when previewing).
 async function renderPage(req, res, view, data = {}) {
     const path = req.path.length > 1 ? req.path.replace(/\/+$/, "").toLowerCase() : "/";
     const slug = pageContent.byPath[path];
@@ -236,10 +248,15 @@ async function businessProgress() {
     }));
 }
 
+// The three pillars, used for the pillar cards and links.
 async function pillars() {
     return safe(db("srca.pillar").select("pillar_id", "pillar_name", "slug").orderBy("pillar_id"), []);
 }
 
+// Serves one public photo. It reads from v_public_photos, the database view
+// that only lists photos with valid consent (and guardian consent for
+// children), so a withdrawn photo stops loading straight away. no-store makes
+// sure browsers don't keep a copy after consent is withdrawn.
 router.get("/media/photos/:id", async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (!/^[1-9]\d*$/.test(req.params.id) || Number(req.params.id) > 2147483647) return res.sendStatus(404);
@@ -257,9 +274,13 @@ router.get("/media/photos/:id", async (req, res) => {
 // ---------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------
+// Headline results, three business cards and the pillar cards. Every number
+// comes from approved field entries (resultsBySlug / businessProgress).
 router.get("/", page(async (req, res) => {
     const [results, businesses, pillarRows] = await Promise.all([resultsBySlug(), businessProgress(), pillars()]);
 
+    // "People employed" on the home page is the sum of the latest approved
+    // employee counts of every open business.
     const employees = businesses.reduce((sum, b) => sum + (b.employees || 0), 0);
 
     await renderPage(req, res, "home", {
@@ -276,6 +297,8 @@ router.get("/", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // About
 // ---------------------------------------------------------------------
+// History, founders, vision and the list of current partners
+// (organizations marked as partners in the CRM).
 router.get("/about", page(async (req, res) => {
     const [partners, businesses] = await Promise.all([
         safe(db("srca.organization").where({ is_partner: true }).select("org_name", "website").orderBy("org_name"), []),
@@ -289,6 +312,7 @@ router.get("/about", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // Accountability
 // ---------------------------------------------------------------------
+// Readable names for each kind of published document.
 const DOC_TYPE_LABELS = {
     annual_report: "Annual report",
     governance: "Governance",
@@ -296,6 +320,8 @@ const DOC_TYPE_LABELS = {
     other: "Other"
 };
 
+// Loads published documents, the legal and governance profile, leaders,
+// published spending and the years with impact reports, all in parallel.
 router.get("/accountability", page(async (req, res) => {
     const [docs, profile, leaders, spendRows, reportYears] = await Promise.all([
         safe(
@@ -328,6 +354,7 @@ router.get("/accountability", page(async (req, res) => {
         safe(impactReport.availableYears(db), [])
     ]);
 
+    // Build the download links and file sizes for each document.
     await renderPage(req, res, "accountability", {
         title: "Accountability",
         documents: docs.map((d) => ({
@@ -347,6 +374,7 @@ router.get("/accountability", page(async (req, res) => {
 // Annual impact report (PDF), built on request from approved data.
 // /impact-report/2026.pdf - only years that have approved field entries exist.
 // ---------------------------------------------------------------------
+// Only names like 2026.pdf are accepted, and only for years that have data.
 router.get("/impact-report/:file", page(async (req, res) => {
     const match = /^(\d{4})\.pdf$/.exec(req.params.file);
     const year = match ? Number(match[1]) : null;
@@ -355,6 +383,7 @@ router.get("/impact-report/:file", page(async (req, res) => {
         res.status(404);
         return renderPage(req, res, "404", { title: "Page not found" });
     }
+    // Gather the year's approved figures and draw the PDF (services/impact-report.js).
     const data = await impactReport.gatherReport(db, year);
     const pdf = await impactReport.renderReport(data, { demo: SHOW_DEMO_NOTICE });
     res.set({
@@ -368,6 +397,7 @@ router.get("/impact-report/:file", page(async (req, res) => {
 
 // Turns published spending rows into what the "Where the money goes" section shows:
 // one year (the newest, or ?year= if it exists), its lines largest first, and each line's share.
+// (Used by the Accountability route above.)
 function spendingSummary(rows, requestedYear) {
     const years = [...new Set(rows.map((r) => r.fiscal_year))].sort((a, b) => b - a);
     if (!years.length) return null;
@@ -387,7 +417,9 @@ function spendingSummary(rows, requestedYear) {
     const total = lines.reduce((sum, l) => sum + l.amount, 0);
     if (!total) return null;
 
+    // Each line's share of the total, rounded to one decimal place.
     lines.forEach((l) => { l.pct = Math.round((l.amount / total) * 1000) / 10; });
+    // The headline "N% went straight to programs" figure.
     const programTotal = lines.filter((l) => l.isProgram).reduce((sum, l) => sum + l.amount, 0);
 
     return {
@@ -404,6 +436,7 @@ function spendingSummary(rows, requestedYear) {
 // ---------------------------------------------------------------------
 // Our work (overview + one page per pillar)
 // ---------------------------------------------------------------------
+// The Our work overview: one card per pillar with its approved results.
 router.get("/our-work", page(async (req, res) => {
     const [results, pillarRows] = await Promise.all([resultsBySlug(), pillars()]);
     await renderPage(req, res, "our-work", {
@@ -413,6 +446,8 @@ router.get("/our-work", page(async (req, res) => {
     });
 }));
 
+// One page per pillar (brief: goals, projects, photos, success stories,
+// results). Unknown pillar names show the 404 page.
 router.get("/our-work/:slug", page(async (req, res) => {
     const slug = String(req.params.slug);
     const pillar = await db("srca.pillar").where({ slug }).first();
@@ -444,6 +479,8 @@ router.get("/our-work/:slug", page(async (req, res) => {
                 .limit(6),
             []
         ),
+        // Consented public photos for this pillar, from field entries or placed
+        // directly on a project or business.
         safe(
             db("srca.v_public_photos as ph")
                 .leftJoin("srca.v_entry_pillar as e", "e.entry_id", "ph.entry_id")
@@ -454,6 +491,7 @@ router.get("/our-work/:slug", page(async (req, res) => {
                 .orderBy("ph.uploaded_at", "desc").limit(24),
             []
         ),
+        // The job-creation page also lists the businesses and their progress.
         slug === "job-creation" ? businessProgress() : []
     ]);
 
@@ -471,6 +509,7 @@ router.get("/our-work/:slug", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // Our businesses
 // ---------------------------------------------------------------------
+// All business profiles with their latest approved progress.
 router.get("/businesses", page(async (req, res) => {
     const businesses = await businessProgress();
     await renderPage(req, res, "businesses", { title: "Our businesses", businesses });
@@ -483,6 +522,7 @@ router.get("/businesses", page(async (req, res) => {
 // "Self-sustaining" here means a month's revenue covers the business's monthly
 // cost (business.monthly_cost_sbd).
 // ---------------------------------------------------------------------
+// The four stages a business moves through, shown as a progress tracker.
 const BUSINESS_STAGES = [
     { key: "proposed", label: "Proposed", text: "Being planned and costed" },
     { key: "pilot", label: "Pilot", text: "Trial run with a small team" },
@@ -490,6 +530,7 @@ const BUSINESS_STAGES = [
     { key: "self-sustaining", label: "Self-sustaining", text: "Revenue covers its costs" }
 ];
 
+// Only plain whole-number ids are accepted ("1", not "1abc" or "01").
 router.get("/businesses/:id", page(async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     const business = Number.isInteger(id) && id > 0 && String(id) === req.params.id
@@ -530,6 +571,7 @@ router.get("/businesses/:id", page(async (req, res) => {
             pct: revenue != null && cost ? Math.round((revenue / cost) * 100) : null
         };
     });
+    // Compare the latest approved month with the one before it.
     const latest = months.length ? months[months.length - 1] : null;
     const previous = months.length > 1 ? months[months.length - 2] : null;
     const stageIndex = Math.max(0, BUSINESS_STAGES.findIndex((s) => s.key === business.status));
@@ -603,6 +645,7 @@ router.get("/impact", page(async (req, res) => {
         { rows: [] }
     );
 
+    // (Hidden when there are no consented photos yet.)
     // One consented, public photo per project/business (only when S3 is configured)
     const photoRows = await safe(
             db("srca.v_public_photos as ph")
@@ -615,6 +658,7 @@ router.get("/impact", page(async (req, res) => {
                 .orderBy("ph.uploaded_at", "desc"),
             []
         );
+    // Keep only the newest photo for each project or business.
     const photoFor = {};
     photoRows.forEach((ph) => {
         const key = ph.project_id ? "project:" + ph.project_id : ph.business_id ? "business:" + ph.business_id : null;
@@ -650,6 +694,7 @@ router.get("/impact", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // University project board
 // ---------------------------------------------------------------------
+// Open problems for university student teams, with their funding.
 router.get("/university-projects", page(async (req, res) => {
     const problems = await safe(
         db("srca.university_problem as u")
@@ -667,6 +712,7 @@ router.get("/university-projects", page(async (req, res) => {
 // ---------------------------------------------------------------------
 
 // Currency converter on Get involved: USD -> Solomon dollars (external API)
+// options.getUsdToSbd lets tests use a fake rate instead of calling the API.
 const getUsdToSbd = options.getUsdToSbd || require("../services/exchange-rate").getUsdToSbd;
 const { COMMON_COUNTRIES, OTHER_COUNTRIES, ALL_COUNTRIES, US_STATES } = require("../data/places");
 
@@ -688,6 +734,8 @@ async function converterData(usdInput) {
     };
 }
 
+// Choices for the inquiry form's dropdowns and checkboxes, from the lookup
+// tables, so SRCA can add a pillar or support type without code changes.
 async function formOptions() {
     const [types, ranges, pillarRows, supports] = await Promise.all([
         db("srca.inquiry_type").select("inquiry_type_id", "type_name").orderBy("inquiry_type_id"),
@@ -705,11 +753,13 @@ async function formOptions() {
     };
 }
 
+// Checkboxes send one value or a list; always work with a list.
 function asArray(value) {
     if (value == null) return [];
     return Array.isArray(value) ? value : [value];
 }
 
+// Trim text and cut it to the database column's length.
 function clean(value, max) {
     return String(value == null ? "" : value).trim().slice(0, max);
 }
@@ -776,6 +826,7 @@ function validateInquiry(body, options) {
     // Giving range only for donors and funders; program only for universities
     const range = options.ranges.find((r) => String(r.giving_range_id) === values.giving_range_id);
     values.giving_range_id = isGiver && range ? range.giving_range_id : null;
+    // (A program name is only kept for university inquiries.)
     if (!isUniversity) values.university_program = "";
 
     // Only keep same-site paths as the source page
@@ -785,6 +836,7 @@ function validateInquiry(body, options) {
 }
 
 // Pre-fill the form from the link the visitor came from (?type=donor&problem=2)
+// (Only known inquiry types are accepted from the address bar.)
 async function initialFormValues(req) {
     const allowed = ["donor", "funder", "university", "business", "volunteer/mentor", "other"];
     const type = allowed.includes(req.query.type) ? req.query.type : "";
@@ -794,9 +846,13 @@ async function initialFormValues(req) {
         const problem = await safe(db("srca.university_problem").where({ problem_id: problemId, is_open: true }).first("title"), null);
         if (problem) message = "Our team is interested in the project: " + problem.title;
     }
+    // source_page records which page the visitor came from (brief: "Source page
+    // (captured automatically)"), so staff know what prompted the inquiry.
     return { inquiry_type: type, pillars: [], supports: [], message, source_page: req.originalUrl.slice(0, 200) };
 }
 
+// Get involved: the three paths (donor, university, business), the inquiry
+// form and the USD to Solomon dollar converter.
 router.get("/get-involved", page(async (req, res) => {
     const [options, values, converter] = await Promise.all([formOptions(), initialFormValues(req), converterData(req.query.usd)]);
     await renderPage(req, res, "get-involved", {
@@ -810,6 +866,7 @@ router.get("/get-involved", page(async (req, res) => {
     });
 }));
 
+// Contact page: contact details and the same inquiry form.
 router.get("/contact", page(async (req, res) => {
     const options = await formOptions();
     const values = { inquiry_type: "", pillars: [], supports: [], message: "", source_page: "/contact" };
@@ -838,6 +895,7 @@ const inquiryLimiter = rateLimit({
     skipFailedRequests: true,   // validation errors (400) don't use up the limit
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    // Friendly "please wait" page instead of a bare error.
     handler: (req, res) => {
         const resetAt = req.rateLimit && req.rateLimit.resetTime;
         const retryMinutes = resetAt ? Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 60000)) : null;
@@ -857,6 +915,8 @@ async function inquiriesTodayFor(email) {
     return Number(row ? row.n : 0);
 }
 
+// Handles a submitted inquiry form (from Get involved or Contact):
+// spam trap -> validation -> per-email limit -> save -> AI triage -> thank you.
 async function handleInquiry(req, res, view) {
     const options = await formOptions();
 
@@ -867,6 +927,7 @@ async function handleInquiry(req, res, view) {
     }
 
     const { values, errors, type } = validateInquiry(req.body, options);
+    // Show the form again with the visitor's answers kept and the errors listed.
     if (Object.keys(errors).length) {
         res.status(400);
         return renderPage(req, res, view, {
@@ -880,11 +941,14 @@ async function handleInquiry(req, res, view) {
         });
     }
 
+    // Too many inquiries from this email address today.
     if (await inquiriesTodayFor(values.email) >= FORM_LIMIT_PER_EMAIL) {
         res.status(429);
         return renderPage(req, res, "too-many", { title: "Please wait a moment", retryMinutes: null });
     }
 
+    // Saves the contact (matched by email), the inquiry, its pillars and support
+    // types, and queues the auto-reply email (services/inquiries.js).
     const inquiryId = await saveInquiry(db, values, type);
     // AI triage runs after the visitor is redirected, so a slow or unavailable
     // AI service never delays or breaks the form (see services/ai-triage.js)
@@ -893,6 +957,7 @@ async function handleInquiry(req, res, view) {
     res.redirect(303, "/get-involved/thank-you");
 }
 
+// Both forms post to their own page, protected by the per-visitor rate limit.
 router.post("/get-involved", inquiryLimiter, page((req, res) => handleInquiry(req, res, "get-involved")));
 router.post("/contact", inquiryLimiter, page((req, res) => handleInquiry(req, res, "contact")));
 
@@ -905,6 +970,7 @@ router.post("/contact", inquiryLimiter, page((req, res) => handleInquiry(req, re
 //      against the rubric in the admin site
 // The same spam trap, rate limits and validation as the inquiry form apply.
 // ---------------------------------------------------------------------
+// Looks up an open problem by a plain whole-number id; anything else is null.
 async function openProblem(idParam) {
     const id = Number.parseInt(idParam, 10);
     if (!Number.isInteger(id) || id <= 0 || String(id) !== String(idParam)) return null;
@@ -914,6 +980,8 @@ async function openProblem(idParam) {
         .first("u.problem_id", "u.pillar_id", "u.title", "u.description", "u.budget_usd", "p.pillar_name");
 }
 
+// Everything the application page shows: the form choices and the scoring
+// rubric, so teams see how they will be judged before they apply.
 async function applyPageData(problem) {
     const [options, rubric] = await Promise.all([
         formOptions(),
@@ -928,6 +996,8 @@ async function applyPageData(problem) {
     };
 }
 
+// Validates a team application. Returns the inquiry values, the errors, and
+// the team details reviewers will read.
 function validateApplication(body, problem, options) {
     const team = {
         team_name: clean(body.team_name, 100),
@@ -982,6 +1052,7 @@ function validateApplication(body, problem, options) {
     return { values, errors: ordered, type, team: { ...team, proposal }, form: { ...values, ...team, university: clean(body.university, 150), state_us: values.state_us } };
 }
 
+// Show the application form for one open project.
 router.get("/university-projects/:id/apply", page(async (req, res) => {
     const problem = await openProblem(req.params.id);
     if (!problem) {
@@ -991,6 +1062,7 @@ router.get("/university-projects/:id/apply", page(async (req, res) => {
     await renderPage(req, res, "university-apply", { ...(await applyPageData(problem)), values: {}, errors: {} });
 }));
 
+// Save a team application (see the comment block above).
 router.post("/university-projects/:id/apply", inquiryLimiter, page(async (req, res) => {
     const problem = await openProblem(req.params.id);
     if (!problem) {
@@ -1029,6 +1101,7 @@ router.post("/university-projects/:id/apply", inquiryLimiter, page(async (req, r
     res.redirect(303, "/university-projects/applied");
 }));
 
+// Confirmation page after applying.
 router.get("/university-projects/applied", page(async (req, res) => {
     await renderPage(req, res, "university-applied", { title: "Application received" });
 }));
@@ -1056,10 +1129,12 @@ router.get("/privacy", page(async (req, res) => {
     await renderPage(req, res, "privacy", { title: "Privacy policy" });
 }));
 
+// Thank-you page after an inquiry (the form redirects here).
 router.get("/get-involved/thank-you", page(async (req, res) => {
     await renderPage(req, res, "thank-you", { title: "Thank you" });
 }));
 
+// Give index.js the finished router.
 return router;
 }
 module.exports = createPublicRouter;

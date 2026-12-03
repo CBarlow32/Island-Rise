@@ -1,20 +1,36 @@
+// =====================================================================
+// routes/university-review.js: the reviewer side of the University project
+// board (/admin/university). Brief: "Teams apply, reviewers score
+// applications against a rubric in the admin site, and approved teams
+// receive funding released at milestones, with progress reports at each one."
+// Flow: submitted -> scoring -> approved or declined. Approved teams get
+// milestones; each milestone needs an approved progress report before its
+// funding release can be recorded.
+// =====================================================================
 const express = require("express");
 const { createHash } = require("node:crypto");
 
+// An application is "open" (can still be scored) until a decision is made.
 const statuses = ["submitted", "scoring", "approved", "declined"];
 const open = status => status === "submitted" || status === "scoring";
+// A fingerprint (hash) of what the reviewer saw when the page loaded. If the
+// data changed before they saved, the fingerprints differ and the save is
+// refused, so nobody overwrites scores they never saw.
 const fingerprint = rows => createHash("sha256").update(JSON.stringify(rows)).digest("hex");
 
+// Throws an error with an HTTP status; the admin error handler shows the message.
 function fail(status, message) {
     throw Object.assign(new Error(message), { status });
 }
 
+// Required text with a length limit, trimmed.
 function requiredText(value, max, label) {
     const result = typeof value === "string" ? value.trim() : "";
     if (!result || result.length > max) fail(400, "Enter " + label + " (up to " + max + " characters).");
     return result;
 }
 
+// A real calendar date written YYYY-MM-DD (rejects things like 2026-02-31).
 function calendarDate(value) {
     if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) fail(400, "Enter a valid date.");
     const date = new Date(value + "T00:00:00Z");
@@ -22,10 +38,13 @@ function calendarDate(value) {
     return value;
 }
 
+// The scoring rubric comes from the database, so SRCA can change criteria
+// and point values without a developer.
 function rubric(db) {
     return db("srca.rubric_criterion").orderBy("criterion_id");
 }
 
+// Every reviewer's points for one application.
 function scores(db, applicationId) {
     return db("srca.application_score as s")
         .join("srca.staff_user as r", "r.staff_id", "s.reviewer_id")
@@ -34,6 +53,7 @@ function scores(db, applicationId) {
         .select("s.reviewer_id", "s.criterion_id", "s.points", "r.first_name", "r.last_name");
 }
 
+// Applications with their project and team lead's name.
 function applications(db) {
     return db("srca.team_application as a")
         .join("srca.university_problem as p", "p.problem_id", "a.problem_id")
@@ -41,6 +61,8 @@ function applications(db) {
         .select("a.*", "p.title as project", "p.budget_usd", "c.first_name", "c.last_name");
 }
 
+// Groups scores by reviewer, totals them, and marks whether each reviewer
+// filled in every criterion with a valid number.
 function reviewersFor(criteria, rows) {
     const reviewers = new Map();
     for (const row of rows) {
@@ -60,8 +82,11 @@ function reviewersFor(criteria, rows) {
     return [...reviewers.values()];
 }
 
+// routes/admin.js passes in the database, the writable role check and the
+// audit-log helper.
 module.exports = function createUniversityRouter({ db, writable, audit }) {
     const router = express.Router();
+    // Ids in the address must be positive whole numbers.
     for (const key of ["id", "mid"]) {
         router.param(key, (req, res, next, value) => {
             if (!/^[1-9]\d*$/.test(value) || Number(value) > 2147483647) return res.sendStatus(404);
@@ -69,6 +94,7 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         });
     }
 
+    // List of applications, optionally filtered by status.
     router.get("/", async (req, res) => {
         const status = req.query.status || "all";
         if (status !== "all" && !statuses.includes(status)) fail(400, "Choose an application status.");
@@ -77,10 +103,14 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         res.render("admin/university", { title: "University applications", applications: await query, statuses, status });
     });
 
+    // One application: the proposal, its linked CRM inquiry, the rubric, every
+    // reviewer's scores, and its milestones.
     router.get("/:id", async (req, res) => {
         const id = Number(req.params.id);
         const application = await applications(db).where("a.application_id", id).first();
         if (!application) fail(404, "Application not found.");
+        // Inquiries from the same team lead that aren't linked to an application yet,
+        // offered for linking older applications that came in before the link existed.
         const candidates = db("srca.inquiry as i")
             .leftJoin("srca.team_application as linked", "linked.inquiry_id", "i.inquiry_id")
             .where("i.contact_id", application.contact_id).whereNull("linked.application_id")
@@ -96,6 +126,7 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
                 .select("m.*", "r.first_name as reviewerFirst", "r.last_name as reviewerLast",
                     "f.first_name as recorderFirst", "f.last_name as recorderLast")
         ]);
+        // The signed-in reviewer's own scores fill the scorecard form.
         const own = rows.filter(row => row.reviewer_id === req.staff.staff_id);
         const flash = req.session.universityFlash;
         delete req.session.universityFlash;
@@ -109,6 +140,8 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
     });
 
     // All changes to one application serialize on its row, including changes to child records.
+    // Each action locks the application row (forUpdate) for the whole
+    // transaction, then shows a short message after redirecting back.
     function action(path, change) {
         router.post("/:id/" + path, writable, async (req, res) => {
             const id = Number(req.params.id);
@@ -122,6 +155,7 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         });
     }
 
+    // Link an older application to the CRM inquiry it came from.
     action("link-inquiry", async (trx, app, req) => {
         if (app.inquiry_id) fail(409, "This application already has a linked inquiry.");
         const id = Number(req.body.inquiry_id);
@@ -135,6 +169,8 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         return "CRM inquiry linked.";
     });
 
+    // Save the signed-in reviewer's scorecard. Each reviewer has their own row per
+    // criterion; saving again updates their points (onConflict ... merge).
     action("scores", async (trx, app, req) => {
         if (!open(app.status)) fail(409, "Scoring closed when the team decision was recorded.");
         const criteria = await rubric(trx);
@@ -155,6 +191,7 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         return "Your scorecard was saved.";
     });
 
+    // Approve or decline the team. Approval needs at least one complete scorecard.
     action("decision", async (trx, app, req) => {
         const status = req.body.decision;
         if (!["approved", "declined"].includes(status)) fail(400, "Choose a team decision.");
@@ -169,6 +206,7 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         return status === "approved" ? "Team approved. You can now manage its milestones." : "Team declined.";
     });
 
+    // Add a milestone with a due date and the funding (USD) released when it's met.
     action("milestones", async (trx, app, req) => {
         if (app.status !== "approved") fail(409, "Approve the team before adding milestones.");
         const data = req.body;
@@ -177,12 +215,17 @@ module.exports = function createUniversityRouter({ db, writable, audit }) {
         if (typeof data.amount !== "string" || !/^\d{1,8}(\.\d{1,2})?$/.test(data.amount))
             fail(400, "Enter a nonnegative USD amount with up to two decimal places.");
         const { n } = await trx("srca.milestone").where({ application_id: app.application_id }).count("* as n").first();
+        // count must match how many milestones the page showed, so two staff adding
+        // milestones at once see each other's work first.
         if (data.count !== String(n)) fail(409, "The milestone list changed. Check the list before adding another.");
         const [row] = await trx("srca.milestone").insert({ application_id: app.application_id, title, due_date: due, funding_usd: data.amount }).returning("milestone_id");
         await audit(trx, req.staff, "create", "milestone", row.milestone_id, { application_id: app.application_id, due, amount: data.amount });
         return "Milestone added.";
     });
 
+    // Milestone steps: save the team's progress report, approve it or ask for
+    // changes, then record the funding release. revision blocks stale edits, and
+    // a released milestone can't be changed.
     action("milestones/:mid", async (trx, app, req) => {
         if (app.status !== "approved") fail(409, "Approve the team before updating its milestones.");
         const query = trx("srca.milestone").where({ application_id: app.application_id, milestone_id: Number(req.params.mid) });

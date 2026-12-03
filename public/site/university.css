@@ -2,6 +2,7 @@
 .apply-subhead { font-size: 1.15rem; margin: 0 0 4px; }
 .inquiry-form fieldset.field > legend { margin-bottom: 8px; }
 .field-narrow { flex: 0 1 140px !important; }
+/* Scoring rubric table on the application page. */
 .rubric-table { width: 100%; border-collapse: collapse; margin-top: 12px; background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; }
 .rubric-table th, .rubric-table td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; }
 .rubric-table td { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--navy); }

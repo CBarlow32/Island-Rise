@@ -1,8 +1,14 @@
+-- Migration 004: links each university application to the CRM inquiry it came
+-- from (team_application.inquiry_id). Run this on the AWS database; the
+-- admin contact and university pages need the new column.
 -- Earlier public submissions created both records in the same transaction.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
+-- The pair (inquiry_id, contact_id) must be unique so the foreign key below can
+-- check an application points at an inquiry from the same team lead.
 CREATE UNIQUE INDEX IF NOT EXISTS inquiry_id_contact_uq ON srca.inquiry (inquiry_id, contact_id);
 ALTER TABLE srca.team_application ADD COLUMN IF NOT EXISTS inquiry_id INT UNIQUE;
+-- Add the foreign key only if it isn't there yet (safe to run twice).
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM pg_constraint

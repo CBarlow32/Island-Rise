@@ -1,4 +1,6 @@
 -- Keep existing reports, releases and scores intact. Legacy releases stay recorded.
+-- Adds who reviewed each milestone report, who recorded the funding release,
+-- the reviewer's feedback, and a revision number that blocks stale edits.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE srca.milestone

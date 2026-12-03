@@ -1,7 +1,13 @@
+// =====================================================================
+// services/staff-auth.js: staff sign-in sessions and access checks, shared
+// by the admin site (/admin) and the field app (/field, /api/field).
+// =====================================================================
 const session = require("express-session");
 const PgStore = require("connect-pg-simple")(session);
 const crypto = require("crypto");
 
+// Both secrets must be set (and long enough); otherwise staff areas stay
+// closed instead of running insecurely.
 // Check that the required authentication secrets are configured.
 function authConfigured() {
     return (
@@ -11,6 +17,9 @@ function authConfigured() {
 }
 
 // Shared PostgreSQL-backed staff session.
+// Cookie settings: httpOnly (JavaScript can't read it), sameSite=lax (helps
+// block cross-site requests), secure in production (sent over HTTPS only),
+// and an 8-hour lifetime, about one working day.
 function createStaffSession(db, sessionStore) {
     return session({
         store: sessionStore || new PgStore({
@@ -34,6 +43,9 @@ function createStaffSession(db, sessionStore) {
 }
 
 // Invalidate sessions when passwords or MFA settings change.
+// A fingerprint of the password hash and MFA settings, stored in the
+// session at sign-in. If an admin resets someone's access, the fingerprint
+// changes and every old session for that person stops working.
 function credentialVersion(staff) {
     return crypto
         .createHmac("sha256", process.env.ADMIN_SESSION_SECRET)
@@ -47,6 +59,10 @@ function credentialVersion(staff) {
 }
 
 // Verify the authenticated staff member.
+// Express middleware: lets the request through only for a signed-in, active
+// staff member with MFA whose role is in allowedRoles. The database is checked
+// on every request, so deactivating someone takes effect immediately.
+// api=true answers with JSON (for the field app) instead of a redirect.
 function requireStaff(db, allowedRoles, api = false) {
     return async (req, res, next) => {
         res.set("Cache-Control", "no-store");
@@ -95,6 +111,7 @@ function requireStaff(db, allowedRoles, api = false) {
                 return res.status(403).send("Access denied.");
             }
 
+            // Never keep password or MFA data on the request object.
             delete staff.password_hash;
             delete staff.mfa_secret;
 

@@ -1,7 +1,16 @@
+// =====================================================================
+// services/site-content.js: the shared engine behind Site management.
+// Every editable thing (public page text, results commentary, spending
+// figures, business profiles, stories, photos) is loaded as an "item" with
+// the same shape, so one set of routes (routes/site.js) can save drafts,
+// publish, restore and preview all of them with version history.
+// =====================================================================
 const pages = require("./page-content");
 const media = require("./media-management");
 const { staffPreviewPath } = require("./photo-storage");
 
+// The editable fields for each kind of item (pages get theirs from
+// services/page-content.js).
 const recordFields = {
     photos: [],
     spending: [
@@ -22,10 +31,12 @@ const recordFields = {
     ]
 };
 
+// An error with an HTTP status, shown to staff by the routes.
 function fail(status, message) {
     return Object.assign(new Error(message), { status });
 }
 
+// Checks submitted values for an item and returns clean values or throws.
 function validate(item, input) {
     if (item.kind === "photos" || item.kind === "stories") return media.validate(item.kind, input, item.original);
     if (item.kind === "pages") {
@@ -56,6 +67,9 @@ function validate(item, input) {
     return content;
 }
 
+// Loads one item. lock = true locks its rows for the current transaction so
+// two people can't change it at the same moment. Every item gets a row in
+// srca.page (slug "kind:id") that its versions hang off.
 async function loadItem(db, kind, id, lock = false) {
     let row, title, original, path, note, publishBlock;
     if (kind === "pages") {
@@ -140,6 +154,8 @@ async function loadItem(db, kind, id, lock = false) {
         storageKey: kind === "photos" ? row.storage_key : null };
 }
 
+// The published versions of several records at once (e.g. every business
+// profile), as a Map from id to content. Used by the public site.
 async function liveRecords(db, kind, ids) {
     if (!ids.length) return new Map();
     const rows = await db("srca.page as p").join("srca.page_version as v", "v.page_id", "p.page_id")
@@ -147,6 +163,8 @@ async function liveRecords(db, kind, ids) {
     return new Map(rows.map(row => [Number(row.slug.split(":")[1]), row.content_json]));
 }
 
+// Adds a new numbered version (draft, published or archived) and writes it to
+// the audit log. Versions are only ever added, never edited.
 async function addVersion(trx, item, staff, content, status, source, details = {}) {
     const last = await trx("srca.page_version").where({ page_id: item.pageId }).max("version_number as n").first();
     const [row] = await trx("srca.page_version").insert({ page_id: item.pageId, version_number: Number(last.n || 0) + 1,
@@ -155,4 +173,5 @@ async function addVersion(trx, item, staff, content, status, source, details = {
     await trx("srca.audit_log").insert({ staff_id: staff.staff_id, action: "create", table_name: "page_version", record_id: row.page_version_id, details: JSON.stringify(details) });
 }
 
+// Shared with routes/site.js, routes/media.js and routes/public.js.
 module.exports = { loadItem, liveRecords, validate, fail, addVersion };

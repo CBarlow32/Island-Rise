@@ -13,7 +13,12 @@ const createAdminRouter = require("../routes/admin");
 const createPublicRouter = require("../routes/public");
 const pageDefinitions = require("../services/page-content").definitions;
 
+// Stories and photos: create drafts, record a child's consent with a
+// guardian, publish, withdraw (item disappears from the public site) and
+// restore.
 test("staff create media, record guardian consent, publish, withdraw and restore individual items", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_media_test_" + crypto.randomBytes(6).toString("hex");
     const originalKey = process.env.MFA_ENCRYPTION_KEY;
     const originalSession = process.env.ADMIN_SESSION_SECRET;
@@ -32,7 +37,11 @@ test("staff create media, record guardian consent, publish, withdraw and restore
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            // Point the app's "srca.table" queries at the test schema, so the
+            // routes and services run unchanged.
             const mapDb = connection => {
                 const mapped = table => connection(table);
                 mapped.raw = (sql, ...bindings) => connection.raw(sql.replaceAll("srca.", schema + "."), ...bindings);
@@ -56,6 +65,8 @@ test("staff create media, record guardian consent, publish, withdraw and restore
                 await local("srca.staff_user").insert({ staff_id: index + 1, role_id: index + 1, first_name: "Test", last_name: role, email: accounts[role].email, password_hash: passwordHash, mfa_secret: encryptSecret(secret), mfa_enabled: true });
             }
             await local("srca.page_version").insert({ page_id: 1, version_number: 1, body_markdown: "Old sample copy", status: "published", created_by: 1 });
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.locals.siteCss = fs.readFileSync(
                 path.join(__dirname, "../public/site/site.css"),
@@ -70,6 +81,7 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             app.use(publicRouter);
             server = await new Promise((resolve, reject) => { const s = app.listen(0, "127.0.0.1", err => err ? reject(err) : resolve(s)); });
             const origin = `http://127.0.0.1:${server.address().port}`;
+            // A tiny browser: keeps the session cookie between requests.
             function client() {
                 let cookie = "";
                 return async (url, options = {}) => {
@@ -81,6 +93,7 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             }
             const token = html => { const match = html.match(/name="_csrf" value="([a-f0-9]+)"/); assert.ok(match, "CSRF token is present"); return match[1]; };
             const post = (c, url, body) => c(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+            // Signs in through the real login form (password + authenticator code).
             async function signIn(role, changes = {}) {
                 const c = client(), page = await c("/admin/login"), csrf = token(page.body);
                 let response = await post(c, "/admin/login", { _csrf: csrf, email: accounts[role].email, password, code: otp.generateSync({ secret: accounts[role].secret }), ...changes });
@@ -276,8 +289,11 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             assert.equal((await newestVersion("photos", legacy.photo_id)).content_json.people_count, "");
             await require("../services/photo-storage").removePhoto(photo.storage_key);
             assert.equal((await admin.c("/admin/stories")).status, 200);
+            // Roll back so nothing from this test is kept.
             await trx.rollback();
         });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (originalLibrary === undefined) delete process.env.PHOTO_LIBRARY_DIR; else process.env.PHOTO_LIBRARY_DIR = originalLibrary;
         if (originalMediaUrl === undefined) delete process.env.MEDIA_BASE_URL; else process.env.MEDIA_BASE_URL = originalMediaUrl;

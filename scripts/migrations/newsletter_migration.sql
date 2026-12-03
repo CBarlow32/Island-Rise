@@ -21,6 +21,7 @@ ALTER TABLE srca.email_outbox ADD COLUMN IF NOT EXISTS donor_update_id INT REFER
 ALTER TABLE srca.email_outbox DROP CONSTRAINT IF EXISTS email_outbox_kind_check;
 ALTER TABLE srca.email_outbox ADD CONSTRAINT email_outbox_kind_check CHECK (kind IN ('acknowledgment', 'owner_notice', 'newsletter'));
 ALTER TABLE srca.email_outbox DROP CONSTRAINT IF EXISTS email_outbox_check;
+-- Each email row is either about an inquiry or a newsletter, never neither.
 ALTER TABLE srca.email_outbox ADD CONSTRAINT email_outbox_check CHECK (
         (kind = 'acknowledgment' AND owner_staff_id IS NULL AND inquiry_id IS NOT NULL)
      OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL AND inquiry_id IS NOT NULL)

@@ -1,3 +1,5 @@
+<%_ /* One consent record: what depends on it (stories, photos, drafts), the */ _%>
+<%_ /* withdraw button, and a form to link it to another photo. */ _%>
 <%- include('partials/head') %>
 <a class="back" href="/admin/stories">← Stories & consent</a>
 <section class="page-heading"><div><h1><%= consent.person_name %></h1><p>Consent record #<%= consent.consent_id %> · <%= consent.withdrawn_at ? 'Withdrawn' : 'Active' %></p></div></section>

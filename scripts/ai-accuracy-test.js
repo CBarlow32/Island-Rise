@@ -20,6 +20,7 @@ const PARALLEL = 3;         // a few at a time, to stay well under API rate limi
 
 const pct = (n, d) => (d ? `${Math.round((100 * n) / d)}%` : "n/a");
 
+// The expected answers for each test inquiry, stored apart from the AI's data.
 async function loadAnswerKey() {
     return db("srca.ai_eval_label as k")
         .join("srca.inquiry_type as t", "t.inquiry_type_id", "k.expected_type_id")
@@ -29,6 +30,8 @@ async function loadAnswerKey() {
             "k.expected_value as value", "k.expected_is_spam as is_spam");
 }
 
+// Runs the AI on every test inquiry (3 at a time), then scores and writes
+// the report. options.client lets a test pass in a fake AI.
 async function run(options = {}) {
     const key = await loadAnswerKey();
     if (!key.length) throw new Error("No answer key found. Run database/srca_schema.sql first.");
@@ -118,6 +121,7 @@ async function run(options = {}) {
     }
     md.push("", "Value (low/medium/high) is a judgment call, so value misses are listed in the table above but not here.");
 
+    // The same results as a CSV file for Excel, with quotes escaped.
     const csv = [["inquiry_id", "expected_type", "expected_pillar", "expected_value", "expected_spam",
         "ai_type", "ai_pillar", "ai_value", "ai_spam_score", "ai_flagged_spam", "type_ok", "pillar_ok", "value_ok", "ai_reason"]];
     for (const d of detail) {
@@ -129,6 +133,7 @@ async function run(options = {}) {
     }
     const csvText = csv.map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
 
+    // Write both reports into docs/ (or a folder the caller chooses).
     const outDir = options.outDir || path.join(__dirname, "..", "docs");
     fs.mkdirSync(outDir, { recursive: true });
     fs.writeFileSync(path.join(outDir, "ai-accuracy-results.md"), md.join("\n") + "\n");
@@ -140,8 +145,10 @@ async function run(options = {}) {
     return s;
 }
 
+// Exported so a test can run it with a fake AI client.
 module.exports = { run };
 
+// Run directly with `npm run ai:test`.
 if (require.main === module) {
     if (!process.env.ANTHROPIC_API_KEY) {
         console.error("Set ANTHROPIC_API_KEY in .env before running the accuracy test.");

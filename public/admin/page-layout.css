@@ -1,3 +1,5 @@
+/* Styles for the staff "edit in place" view of a public page: the toolbar, */
+/* dashed outlines around editable text, and the edit dialog. */
 .layout-toolbar { position: sticky; top: 0; z-index: 1000; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #15294b; color: white; padding: 12px max(16px, 4vw); box-shadow: 0 3px 12px #15294b33; }
 .layout-toolbar strong, .layout-toolbar span { display: block; }
 .layout-toolbar span { font-size: .85rem; }
@@ -13,5 +15,6 @@
 #layout-extra[hidden] { display: none; }
 #layout-extra .managed-paragraph { white-space: pre-line; }
 
+/* Touch targets at least 44 px tall (WCAG 2.2 AA target size). */
 .layout-toolbar a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 6px }
 .layout-toolbar select { min-height: 44px }

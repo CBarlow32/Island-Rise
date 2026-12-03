@@ -1,3 +1,15 @@
+// =====================================================================
+// index.js: the starting point of the SRCA web application.
+// One Express server runs all three parts of the project:
+//   * the public website for donors and partners  (routes/public.js)
+//   * the staff admin site at /admin              (routes/admin.js)
+//   * the offline-first field app at /field, with its sync API at /api/field
+// Run it with `npm start` (AWS Elastic Beanstalk runs the same command).
+// Settings such as database details and secrets come from environment
+// variables (a local .env file, or Beanstalk environment properties on AWS).
+// =====================================================================
+//
+// Load the libraries and our own modules the server needs.
 const express = require("express");
 const path = require("path");
 const db = require("./db");
@@ -8,9 +20,13 @@ const {
     requireStaff
 } = require("./services/staff-auth");
 
+// Create the Express app. Beanstalk tells us which port to use through PORT;
+// locally we fall back to 3000.
 const app = express();
 const port = process.env.PORT || 3000;
 
+// Pages are EJS templates in the views/ folder, rendered on the server so
+// they work on low-cost phones even with JavaScript turned off.
 app.set("view engine", "ejs");
 
 // The public site's stylesheet is placed directly inside every page (see
@@ -44,8 +60,11 @@ app.use(require("compression")());
 // Cache static files (CSS, JS, images, fonts) in the browser for a day, so
 // visitors on costly data don't download them again on every page.
 app.use(express.static(path.join(__dirname, "public"), { maxAge: "1d" }));
+// Read submitted HTML forms (application/x-www-form-urlencoded) into req.body.
 app.use(express.urlencoded({ extended: true }));
 
+// Build the public router once and share it with the admin site, which
+// reuses the real public pages to preview staff drafts before publishing.
 const publicRouter = require("./routes/public")();
 // The staff area is isolated from the public and field applications.
 app.use("/admin", require("./routes/admin")({ publicRouter }));
@@ -54,6 +73,10 @@ app.use("/admin", require("./routes/admin")({ publicRouter }));
 app.use(publicRouter);
 
 // FIELD APPLICATION ROUTES
+// Every /field page is staff-only and must never be cached by the browser
+// or a shared proxy, because it shows signed-in information. If the login
+// secrets are missing we show a friendly "unavailable" page instead of
+// running without security.
 // Require configured authentication for field staff.
 app.use("/field", (req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -91,6 +114,8 @@ app.get("/field/", (req, res) => {
 
 // Form for recording new field entries
 // Retrieve projects and businesses for the field entry form
+// Projects and businesses are sent with the page so the phone can save them
+// and fill the form even when there is no signal later (offline first).
 app.get("/field/new-entry", async (req, res) => {
     try {
     const projects = await db("srca.project as p")
@@ -139,6 +164,8 @@ app.get("/field/history", (req, res) => {
 });
 
 // Sign out of the field application.
+// The field app signs out with a fetch() call, so the CSRF token travels in a
+// request header instead of a hidden form field.
 app.post("/field/logout", (req, res) => {
     const expected = req.session.csrf;
 
@@ -168,6 +195,9 @@ app.post("/field/logout", (req, res) => {
 
 // END FIELD APPLICATION ROUTES
 
+// The field app's sync API (routes/field.js). The phone sends entries here
+// when a connection returns. Same checks as the /field pages, but errors are
+// returned as JSON because the caller is JavaScript, not a person.
 // Protected field synchronization API.
 app.use("/api/field", (req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -189,12 +219,16 @@ app.use("/api/field", requireStaff(db, [
     "field"
 ], true));
 
+// Accept JSON bodies up to 100 KB: one batch of field entries. Photos are
+// uploaded separately, so a large body here means something is wrong.
 app.use(
     "/api/field",
     express.json({ limit: "100kb" }),
     fieldRoutes
 );
 
+// Health check for the AWS load balancer: answers quickly without touching
+// the database, so a slow database never makes Beanstalk replace a server.
 app.get("/health", (req, res) => {
     res.status(200).json({ status: "healthy" });
 });
@@ -228,6 +262,8 @@ app.use((req, res) => {
     });
 });
 
+// Start listening. "0.0.0.0" accepts connections from the load balancer,
+// not only from this machine.
 app.listen(port, "0.0.0.0", (error) => {
     if (error) {
         if (error.code === "EADDRINUSE") {
@@ -239,6 +275,8 @@ app.listen(port, "0.0.0.0", (error) => {
         return;
     }
     console.log(`Server running at http://localhost:${port}`);
+    // Background job that sends queued emails (auto-replies, staff notices).
+    // Emails wait in the database, so nothing is lost if email is down.
     require("./services/email-outbox").startEmailWorker(db);
     // Fill in AI suggestions for any inquiries missing one (sample data, or ones
     // that arrived while the AI was down). Background, capped, never blocks startup.

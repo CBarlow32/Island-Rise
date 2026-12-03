@@ -12,7 +12,11 @@ const baseDb = require("../db");
 const { encryptSecret, bcrypt, otp } = require("../services/admin-security");
 const createAdminRouter = require("../routes/admin");
 
+// Signs in as each role and checks that only admins can open /admin/audit,
+// that filters work, and that the page has no way to change log rows.
 test("admins can read and filter the audit log; other roles cannot", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_audit_test_" + crypto.randomBytes(6).toString("hex");
     const originalKey = process.env.MFA_ENCRYPTION_KEY;
     const originalSession = process.env.ADMIN_SESSION_SECRET;
@@ -25,7 +29,11 @@ test("admins can read and filter the audit log; other roles cannot", async () =>
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            // Point the app's "srca.table" queries at the test schema, so the
+            // routes and services run unchanged.
             const mapDb = connection => {
                 const mapped = table => connection(table);
                 mapped.raw = (sql, ...bindings) => connection.raw(sql.replaceAll("srca.", schema + "."), ...bindings);
@@ -52,6 +60,8 @@ test("admins can read and filter the audit log; other roles cannot", async () =>
             ]);
             for (let i = 0; i < 55; i++) await local("srca.audit_log").insert({ staff_id: 2, action: "publish", table_name: "page_version", record_id: i + 1, details: JSON.stringify({}), created_at: "2026-11-01T00:00:00Z" });
 
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
@@ -63,6 +73,7 @@ test("admins can read and filter the audit log; other roles cannot", async () =>
             const token = html => html.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
             const post = (c, url, body) => c(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
             // A one-time code can roll over to the next 30-second window mid-login; retry once with a fresh code.
+            // Signs in through the real login form (password + authenticator code).
             async function signIn(role) {
                 for (let attempt = 0; attempt < 2; attempt++) {
                     const c = client(), page = await c("/admin/login");
@@ -116,6 +127,8 @@ test("admins can read and filter the audit log; other roles cannot", async () =>
             }
             throw new Error("rollback");
         }).catch(error => { if (error.message !== "rollback") throw error; });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]);

@@ -4,10 +4,15 @@
 // without a developer. It is read-only: there is no way to edit or delete audit rows here.
 const express = require("express");
 
+// Show 50 log rows per page so the page stays fast as the log grows.
 const PAGE_SIZE = 50;
+// Same safety helpers as routes/admin.js: pass async errors to the error
+// handler, and only accept whole-number ids and YYYY-MM-DD dates.
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const validId = value => /^\d+$/.test(String(value)) && Number(value) > 0 && Number(value) <= 2147483647;
 const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) && !Number.isNaN(Date.parse(value));
+// Filter values for action and area must look like table/action names
+// (lowercase letters and underscores), so nothing odd reaches the query.
 const ACTION_PATTERN = /^[a-z_]{1,30}$/;
 const AREA_PATTERN = /^[a-z_]{1,60}$/;
 
@@ -50,6 +55,7 @@ function describe(value) {
     if (typeof value === "boolean") return value ? "yes" : "no";
     return String(value);
 }
+// Build the "key: value" lines shown under each log row.
 function detailLines(details) {
     if (!details || typeof details !== "object") return [];
     const d = { ...details };
@@ -60,11 +66,14 @@ function detailLines(details) {
     return lines;
 }
 
+// Show times in UTC so every admin sees the same time for the same row.
 const when = value => new Date(value).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC" }) + " UTC";
 
+// Builds the /admin/audit router. routes/admin.js mounts it behind adminOnly.
 module.exports = function createAuditRouter({ db }) {
     const router = express.Router();
 
+    // The audit log page: filters for person, action, area and date range.
     router.get("/", wrap(async (req, res) => {
         const filters = {
             staff: validId(req.query.staff) ? Number(req.query.staff) : null,
@@ -75,6 +84,7 @@ module.exports = function createAuditRouter({ db }) {
         };
         const page = validId(req.query.page) ? Number(req.query.page) : 1;
 
+        // One base query with the filters applied, cloned for the rows and the count.
         const base = db("srca.audit_log as a");
         if (filters.staff) base.where("a.staff_id", filters.staff);
         if (filters.action) base.where("a.action", filters.action);
@@ -83,6 +93,8 @@ module.exports = function createAuditRouter({ db }) {
         if (filters.from) base.where("a.created_at", ">=", db.raw("?::date", [filters.from]));
         if (filters.to) base.where("a.created_at", "<", db.raw("?::date + 1", [filters.to]));
 
+        // Run the page's queries in parallel: this page of rows, the total count, and
+        // the choices for the filter dropdowns (only people/actions/areas that appear).
         const [rows, total, people, actions, areas] = await Promise.all([
             base.clone()
                 .leftJoin("srca.staff_user as s", "s.staff_id", "a.staff_id")
@@ -98,6 +110,8 @@ module.exports = function createAuditRouter({ db }) {
             db("srca.audit_log").distinct("table_name").orderBy("table_name")
         ]);
 
+        // Work out how many pages there are, and a helper that builds page links
+        // that keep the current filters.
         const count = Number(total.n);
         const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
         const query = extra => {

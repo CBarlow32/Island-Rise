@@ -1,5 +1,13 @@
+// =====================================================================
+// public/field/service-worker.js: makes the field app work offline (PWA).
+// The browser runs this in the background. It keeps a copy of the app's
+// files on the phone so the app opens with no signal.
+// Change CACHE_NAME whenever these files change, so phones download the new
+// version and delete the old copy.
+// =====================================================================
 const CACHE_NAME = "srca-field-v14";
 
+// The app's own files, downloaded once when the service worker installs.
 const STATIC_FILES = [
     "/field/field.css",
     "/field/field.js",
@@ -9,6 +17,7 @@ const STATIC_FILES = [
     "/field/icons/icon-512.png"
 ];
 
+// The signed-in app pages.
 const FIELD_PAGES = [
     "/field/",
     "/field/new-entry",
@@ -16,6 +25,7 @@ const FIELD_PAGES = [
 ];
 
 // Cache essential static assets.
+// skipWaiting() makes a new version take over straight away.
 self.addEventListener("install", event => {
     event.waitUntil((async () => {
         const cache = await caches.open(CACHE_NAME);
@@ -49,6 +59,8 @@ self.addEventListener("activate", event => {
 });
 
 // Handle field application requests.
+// Only same-site GET requests without a query string are handled; sync
+// requests (POST) always go straight to the server.
 self.addEventListener("fetch", event => {
     const url = new URL(event.request.url);
 
@@ -77,6 +89,8 @@ self.addEventListener("fetch", event => {
     }
 
     // Use the server when online and cached pages when offline.
+    // Pages: try the network first; with no signal, use the saved copy, but only
+    // if it was saved for a signed-in staff member.
     event.respondWith((async () => {
         const cache = await caches.open(CACHE_NAME);
         let response;

@@ -17,6 +17,7 @@ let cached = null;        // { rate, updatedAt, fetchedAt }
 let lastFailureAt = 0;
 let inFlight = null;      // share one request when many visitors arrive at once
 
+// Calls the API once and checks the answer looks sane.
 async function fetchRate() {
     const response = await fetch(RATE_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) throw new Error("HTTP " + response.status);
@@ -60,4 +61,5 @@ async function getUsdToSbd() {
     return inFlight;
 }
 
+// Used by the Get involved page (routes/public.js).
 module.exports = { getUsdToSbd };

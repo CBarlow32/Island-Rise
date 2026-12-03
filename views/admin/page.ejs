@@ -1,4 +1,8 @@
+<%_ /* Editor for one Site management item: publication status (stories and */ _%>
+<%_ /* photos), the draft form, and the full version history with preview, */ _%>
+<%_ /* publish and restore buttons. Viewers can look but not change anything. */ _%>
 <%- include('partials/head') %>
+<%_ /* Group the form fields into sections (e.g. "Page introduction"). */ _%>
 <% const writable = ['editor','admin'].includes(staff.role_name);
    const groups = new Map();
    for (const field of item.fields) {
@@ -14,6 +18,8 @@
 </section>
 <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
 <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
+<%_ /* Stories and photos: whether they are public, withdraw/restore buttons, and */ _%>
+<%_ /* the latest draft's publish button (hidden while a consent check fails). */ _%>
 <% if (item.isMedia) { %>
 <section class="panel">
     <h2>Publication status</h2>
@@ -34,6 +40,7 @@
     <% } %>
 </section>
 <% } %>
+<%_ /* The draft form. base_version blocks saving over someone else's newer draft. */ _%>
 <% if (writable) { %>
 <section class="panel">
     <div class="panel-head"><div><h2>Edit draft</h2><p><%= selected ? 'Starting from version ' + selected.version_number + ' (' + selected.status + ').' : 'Starting from the original content.' %></p></div>
@@ -53,6 +60,8 @@
     </form>
 </section>
 <% } %>
+<%_ /* Version history, newest first. Each version can be previewed, and drafts can */ _%>
+<%_ /* be published; any version can be restored as a new draft. */ _%>
 <section class="panel"><div class="panel-head"><h2>Version history</h2>
     <% if (writable && item.kind === 'pages') { %><form method="post" action="<%= base %>/original">
         <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="text-button">Restore original copy as draft</button>

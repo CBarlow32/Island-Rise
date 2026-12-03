@@ -1,3 +1,5 @@
+<%_ /* Staff preview of a story, photo, business, result or spending version before */ _%>
+<%_ /* it is published. */ _%>
 <%- include('partials/head') %>
 <a class="back" href="/admin/site/<%= item.kind %>/<%= item.id %>">← Return to editor</a>
 <section class="page-heading"><div><p class="eyebrow">STAFF PREVIEW</p><h1><%= item.title %></h1><p>Version <%= version.version_number %> · <%= version.status %></p></div></section>

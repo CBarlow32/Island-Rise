@@ -1,6 +1,15 @@
+// =====================================================================
+// services/photo-storage.js: where photo files are kept.
+// Photos are PRIVATE: they are never served straight from storage. The app
+// checks consent first (routes/public.js and routes/admin.js), then reads
+// the file. On AWS the files live in a private S3 bucket (PHOTO_BUCKET);
+// locally they go to the storage/ folder. Every photo is a WebP image of at
+// most 300 KB, small enough for slow connections in the Solomon Islands.
+// =====================================================================
 const fs = require("fs/promises");
 const path = require("path");
 const crypto = require("crypto");
+// sharp resizes and compresses images on the server.
 const sharp = require("sharp");
 
 const {
@@ -10,6 +19,8 @@ const {
     DeleteObjectCommand
 } = require("@aws-sdk/client-s3");
 
+// On AWS, PHOTO_BUCKET names the S3 bucket. Without it, photos are saved on
+// the local disk (development only: a Beanstalk server's disk is temporary).
 const PHOTO_BUCKET = process.env.PHOTO_BUCKET || "";
 
 const s3 = PHOTO_BUCKET
@@ -26,8 +37,11 @@ const STORAGE_ROOT = process.env.PHOTO_STORAGE_DIR ? path.resolve(process.env.PH
     "field-photos"
 );
 
+// 300 KB per photo (brief: images are compressed and resized automatically).
 const MAX_PHOTO_SIZE = 300000;
 // Retrieve a private object from S3.
+// Not-found errors are turned into ENOENT, the same error a missing local
+// file gives, so the rest of the code handles both storage types the same way.
 async function readS3Photo(key) {
     try {
         const result = await s3.send(
@@ -54,8 +68,11 @@ async function readS3Photo(key) {
 }
 
 // Upload without overwriting an existing object.
+// IfNoneMatch "*" makes S3 refuse to overwrite an existing photo. If the same
+// photo is uploaded again (a sync retry), we check the bytes are identical.
 async function saveS3Photo(key, buffer) {
 
+    // Try up to 3 times when S3 reports a temporary conflict (409).
     for (let attempt = 0; attempt < 3; attempt++) {
         try {
             await s3.send(
@@ -205,6 +222,8 @@ async function photoMatches(photoUuid, buffer) {
     }
 }
 
+// A conflicting version of a photo is named by a hash of its contents, so
+// saving the same file twice stores it only once.
 // Store conflicting photos separately from original photos.
 async function saveConflictPhoto(buffer) {
 
@@ -252,6 +271,7 @@ async function saveConflictPhoto(buffer) {
     };
 }
 
+// Functions used by the field sync API, the photo forms and the public site.
 module.exports = {
     savePhoto,
     validatePhotoBuffer,
@@ -264,6 +284,8 @@ module.exports = {
     staffPreviewPath
 };
 
+// Where staff can view a photo: a local file (checked to exist) or, for
+// library photos, the S3/CloudFront address. Returns null if there is none.
 async function staffPhotoSource(storageKey) {
     const upload = storageKey.startsWith("field-photos/");
     let file;
@@ -286,10 +308,14 @@ async function staffPhotoSource(storageKey) {
     return null;
 }
 
+// The admin preview address for a photo, or null if its file isn't available.
 async function staffPreviewPath(photo) {
     return await staffPhotoSource(photo.storage_key) ? `/admin/photos/${photo.photo_id}/image` : null;
 }
 
+// Prepares a staff upload: accepts JPG, PNG or WebP, turns it upright, fits it
+// inside 800 x 800 pixels and saves it as WebP, lowering the quality step by
+// step until it is under 300 KB. Very large or odd files are refused.
 async function preparePhoto(buffer) {
     try {
         const image = sharp(buffer, { limitInputPixels: 40000000, failOn: "warning" });
@@ -306,10 +332,13 @@ async function preparePhoto(buffer) {
     }
 }
 
+// Builds the local file path from a storage key, only for well-formed keys,
+// so a crafted key can't reach other files on the server.
 function photoPath(storageKey) {
     if (!/^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey)) throw Object.assign(new Error("Photo file not found."), { status: 404 });
     return path.join(STORAGE_ROOT, path.basename(storageKey));
 }
+// Reads a stored field photo (S3 on AWS, local disk otherwise).
 async function readPhoto(storageKey) {
     const filePath = photoPath(storageKey);
 
@@ -319,6 +348,7 @@ async function readPhoto(storageKey) {
 
     return fs.readFile(filePath);
 }
+// Deletes a stored field photo (used when saving its database row failed).
 async function removePhoto(storageKey) {
     const filePath = photoPath(storageKey);
 

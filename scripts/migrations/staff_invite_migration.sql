@@ -3,6 +3,7 @@
 -- Safe to re-run. Adds no sample data.
 BEGIN;
 
+-- One-time setup links for new staff and access resets (hashed tokens only).
 CREATE TABLE IF NOT EXISTS srca.staff_invite (
     invite_id    SERIAL PRIMARY KEY,
     token_hash   CHAR(64)     NOT NULL UNIQUE,

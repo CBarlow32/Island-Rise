@@ -1,3 +1,6 @@
+<%_ /* Field app form for recording a new entry: project or business, entry type, */ _%>
+<%_ /* date, numbers, GPS location, photos with consent, an optional story, and a */ _%>
+<%_ /* note. It works with no signal: field.js saves the entry on the phone. */ _%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,10 +26,15 @@
             Checking connection...
         </p>
 
+        <%_ /* field.js handles submit: it checks the values, compresses photos and saves */ _%>
+        <%_ /* everything on the phone until it can sync. */ _%>
         <form id="entry-form">
 
             <label for="project">Project or Business</label>
 
+            <%_ /* Projects and businesses come from the server when the page loads and are */ _%>
+            <%_ /* kept by the app, so the list still works offline. data- attributes carry */ _%>
+            <%_ /* each place's pillar, number labels and saved coordinates. */ _%>
             <select id="project" name="project" required>
                 <option value="">Select project or business</option>
 
@@ -60,6 +68,7 @@
                 </optgroup>
             </select>
 
+            <%_ /* The pillar is filled in automatically from the chosen project or business. */ _%>
             <label for="pillar">Pillar</label>
             <input type="text" id="pillar" readonly
                 placeholder="Automatically assigned">
@@ -76,6 +85,7 @@
             <label for="entry-date">Date</label>
             <input type="date" id="entry-date" name="entry_date" required>
 
+            <%_ /* Which number fields show depends on the entry type (field.js shows/hides them). */ _%>
             <label for="people-served">People Served</label>
             <input type="number" id="people-served"
                    name="people_served" min="0">
@@ -102,6 +112,8 @@
             <input type="number" id="revenue"
                    name="monthly_revenue" min="0" step="0.01">
 
+            <%_ /* GPS is captured on the phone. If there is no GPS fix, staff can use the */ _%>
+            <%_ /* project's saved location instead (recorded as "project_fallback"). */ _%>
             <label>GPS Location</label>
 
             <button type="button" id="gps-button" class="btn primary">
@@ -125,6 +137,7 @@
                 name="location_source"
             >
 
+           <%_ /* Photos are resized and compressed on the phone before upload, to save data. */ _%>
            <label for="photos">Photos</label>
             <input type="file" id="photos" name="photos"
                 accept="image/*" multiple>
@@ -139,6 +152,8 @@
 
             <div id="photo-details"></div>
 
+            <%_ /* Consent section: appears when photos are added or the entry is a story. */ _%>
+            <%_ /* Every person shown needs consent; a child needs a guardian. */ _%>
             <div id="consent-section" hidden>
 
                 <h3>Consent Information</h3>
@@ -159,6 +174,7 @@
                 </button>
 
             </div>
+            <%_ /* Story fields, only for "Story" entries. */ _%>
             <div id="story-section" hidden>
 
                 <h3>Story Information</h3>

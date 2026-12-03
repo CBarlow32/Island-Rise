@@ -1,13 +1,17 @@
 <%# Shared top of every public page. Pass "title" (null = home page). %>
+<%_ /* The page's language, title and description help screen readers and search */ _%>
+<%_ /* engines. The viewport line makes the layout fit phone screens. */ _%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <%_ /* Staff previews of unpublished drafts must never be indexed by search engines. */ _%>
     <% if (typeof previewMeta !== 'undefined' && previewMeta) { %><meta name="robots" content="noindex, nofollow"><% } %>
     <title><%= title ? title + " | Solomon Rise & Care Association" : "Solomon Rise & Care Association" %></title>
     <meta name="description" content="Solomon Rise &amp; Care Association: education, clean water and shelter, and local jobs in the Solomon Islands.">
     <meta name="theme-color" content="#15294B">
+    <%_ /* Favicons in several sizes, from the SRCA brand kit. */ _%>
     <link rel="icon" href="/site/img/brand/favicon.ico" sizes="any">
     <link rel="icon" href="/site/img/brand/srca-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/site/img/brand/apple-touch-icon.png">
@@ -16,25 +20,32 @@
         font-display: swap, so text shows at once in a system font. %>
     <%# site.css is inlined for speed on slow connections (see index.js) %>
     <style><%- siteCss %></style>
+    <%_ /* The map library's stylesheet is only loaded on the Impact map page. */ _%>
     <% if (currentPath === "/impact") { %>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <% } %>
+    <%_ /* Extra files for the staff "edit in place" view (admin only). */ _%>
     <% if (typeof previewMeta !== 'undefined' && previewMeta?.layout) { %>
     <link rel="stylesheet" href="/admin/page-layout.css?v=2"><script defer src="/admin/page-layout.js"></script>
     <% } %>
 </head>
 <body>
+<%_ /* Lets keyboard and screen-reader users jump straight past the menu. */ _%>
 <a class="skip-link" href="#main">Skip to content</a>
 <% if (typeof previewMeta !== 'undefined' && previewMeta?.layout) { %>
 <%- include('layout-editor') %>
 <% } else if (typeof previewMeta !== 'undefined' && previewMeta) { %><p class="preview-banner"><strong>Staff preview:</strong> version <%= previewMeta.version %> (<%= previewMeta.status %>). Forms are disabled. <a href="/admin/site/pages/<%= previewMeta.pageId %>">Return to page editor</a></p><% } %>
 
+<%_ /* Red notice while the site runs on sample data (PUBLIC_DEMO_NOTICE=false hides it). */ _%>
 <% if (showDemoNotice) { %>
 <p class="topbar topbar-demo">Demo site for BYU INTEX: the numbers shown are sample data, not real SRCA results.</p>
 <% } %>
+<%_ /* Reminds visitors that results come from approved field data, with the date. */ _%>
 <p class="topbar">Every number on this site comes from approved field reports<% if (siteAsOf) { %> · Updated <%= siteAsOf %><% } %></p>
 
 <%
+    // Main menu links. aria-current marks the page you're on, for screen readers
+    // and for the underline style.
     const navItems = [
         { href: "/our-work", label: "Our work" },
         { href: "/impact", label: "Impact map" },
@@ -44,6 +55,8 @@
     ];
     const isCurrent = (href) => currentPath === href || currentPath.startsWith(href + "/");
 %>
+<%_ /* Site header: logo (links home) and the main menu, with Get involved as */ _%>
+<%_ /* the stand-out button. */ _%>
 <header class="site-header">
     <div class="container header-inner">
         <a class="brand" href="/">

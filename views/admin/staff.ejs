@@ -1,3 +1,5 @@
+<%_ /* Staff accounts (admins only): invite people, see open setup links, change */ _%>
+<%_ /* roles, reset access and deactivate accounts. */ _%>
 <%- include('partials/head') %>
 <section class="page-heading">
     <div>
@@ -9,6 +11,7 @@
 <% if (notice) { %><p class="notice" role="status"><%= notice %></p><% } %>
 <% if (error) { %><p class="notice error" role="alert"><%= error %></p><% } %>
 
+<%_ /* Invite form: creates a one-time setup link (no password is ever emailed). */ _%>
 <section class="panel">
     <div class="panel-head"><div><h2>Invite a staff member</h2><p>They get a one-time setup link (good for 72 hours) to choose a password and connect an authenticator app. You’ll copy the link and send it to them.</p></div></div>
     <form method="post" action="/admin/staff/invite" class="form-stack">
@@ -27,6 +30,7 @@
     </form>
 </section>
 
+<%_ /* Setup links that haven't been used yet, with a cancel button. */ _%>
 <% if (invites.length) { %>
 <section class="panel">
     <div class="panel-head"><div><h2>Waiting for setup</h2><p>Links that haven’t been used yet. Cancel one if it was sent to the wrong person.</p></div></div>
@@ -47,6 +51,8 @@
 </section>
 <% } %>
 
+<%_ /* Everyone with an account. Nobody can change their own role or deactivate */ _%>
+<%_ /* themselves, so an admin can't lock themselves out by mistake. */ _%>
 <section class="panel">
     <div class="panel-head"><div><h2>Everyone with an account</h2><p>Deactivating someone signs them out right away. Nothing they entered is deleted.</p></div></div>
     <div class="table-wrap"><table>

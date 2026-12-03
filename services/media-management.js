@@ -1,16 +1,28 @@
+// =====================================================================
+// services/media-management.js: rules for stories and photos, used by the
+// upload forms (routes/media.js) and site management (routes/site.js).
+// The key rule (brief): every person shown must have consent on record, a
+// child needs a guardian's consent, and withdrawn consent hides the item.
+// =====================================================================
+// A validation error that the routes show to staff as a 400 message.
 const fail = message => Object.assign(new Error(message), { status: 400 });
 
+// All consent records for the dropdowns, alphabetical.
 async function listConsents(db) {
     const rows = await db("srca.consent").select("consent_id", "person_name", "is_minor", "guardian_name", "withdrawn_at", "given_at").orderBy("person_name").orderBy("given_at", "desc");
     return rows.map(consentOption);
 }
 
+// How a consent record appears in a dropdown: name, guardian (for a child),
+// date, record number and whether it was withdrawn.
 function consentOption(c) {
     const day = new Date(c.given_at).toISOString().slice(0, 10);
     return { value: String(c.consent_id), withdrawn: Boolean(c.withdrawn_at),
         label: `${c.person_name}${c.is_minor ? " · guardian " + c.guardian_name : ""} · ${day} · #${c.consent_id}${c.withdrawn_at ? " · withdrawn" : ""}` };
 }
 
+// The fields on the "create a story" / "upload a photo" forms, with their
+// choices loaded from the database.
 async function fields(db, kind) {
     const [entries, consents, projects, businesses] = await Promise.all([
         db("srca.field_entry as e").leftJoin("srca.project as p", "p.project_id", "e.project_id")
@@ -40,6 +52,8 @@ async function fields(db, kind) {
     ];
 }
 
+// Checks a story or photo form and returns clean values, or throws a
+// message for staff. Ids must be positive whole numbers.
 function validate(kind, input, original = {}) {
     const values = { ...original, ...input };
     const text = (key, max, required = false) => {
@@ -53,6 +67,8 @@ function validate(kind, input, original = {}) {
         return value;
     };
     if (kind === "stories") return { title: text("title", 150, true), body: text("body", 30000, true), entry_id: id("entry_id"), consent_id: id("consent_id") };
+    // Photos record how many people and children they show, so the consent
+    // check can make sure there is one consent record per person.
     const count = key => {
         const value = String(values[key] ?? "");
         if (!/^\d{1,4}$/.test(value) || Number(value) > 1000) throw fail("Enter the number of people and children shown, from 0 to 1,000.");
@@ -68,6 +84,7 @@ function validate(kind, input, original = {}) {
     return { caption: text("caption", 200), alt_text: text("alt_text", 250, true), placement, people_count, children_count, consent_ids };
 }
 
+// Turns a saved photo row into the values the edit form starts with.
 function photoContent(row, consents) {
     const placement = row.entry_id ? "entry:" + row.entry_id : row.project_id ? "project:" + row.project_id : row.business_id ? "business:" + row.business_id : "";
     return { caption: row.caption || "", alt_text: row.alt_text, placement,
@@ -75,6 +92,10 @@ function photoContent(row, consents) {
         consent_ids: consents.map(c => String(c.consent_id)) };
 }
 
+// Returns the reason an item can't be published yet, or null if it can.
+// Checked again at the moment of publishing (lock = true) so nothing changes
+// in between: the linked report must be approved, every linked consent must
+// be active (with a guardian for a child), and the counts must match.
 async function publicationProblem(db, kind, content, lock = false) {
     let entryId = kind === "stories" ? content.entry_id : null;
     if (kind === "photos" && content.placement) {
@@ -109,6 +130,8 @@ async function publicationProblem(db, kind, content, lock = false) {
     return null;
 }
 
+// Copies the approved draft's details onto the photo row and replaces its
+// consent links, which makes it public.
 async function publishPhoto(db, id, content) {
     const [type, value] = content.placement.split(":");
     await db("srca.photo").where({ photo_id: id }).update({ caption: content.caption, alt_text: content.alt_text,
@@ -120,4 +143,5 @@ async function publishPhoto(db, id, content) {
     if (content.consent_ids.length) await db("srca.photo_consent").insert(content.consent_ids.map(consent_id => ({ photo_id: id, consent_id })));
 }
 
+// Shared with routes/media.js, routes/site.js and services/site-content.js.
 module.exports = { fields, validate, photoContent, publicationProblem, publishPhoto, listConsents, consentOption };

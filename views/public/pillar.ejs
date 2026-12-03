@@ -1,7 +1,12 @@
+<%_ /* One page per pillar: /our-work/education, /basic-needs, /job-creation */ _%>
+<%_ /* (brief: goals, projects, photos, success stories and results). */ _%>
+<%_ /* Every section only appears when it has content. */ _%>
 <%- include("partials/header") %>
+<%_ /* Formats numbers with thousands separators, e.g. 1,250. */ _%>
 <% const fmt = (n) => Number(n || 0).toLocaleString("en-US"); %>
 
 <main id="main">
+    <%_ /* Hero: pillar name, intro and its lead photo. */ _%>
     <section class="hero">
         <div class="container split center">
             <div class="grow">
@@ -31,6 +36,7 @@
         </div>
     </section>
 
+    <%_ /* Goals are stored as one text block (one goal per line) that staff edit. */ _%>
     <% if (pageCopy.goals) { %>
     <section class="section tint" aria-labelledby="goals-heading">
         <div class="container">
@@ -44,6 +50,7 @@
     </section>
     <% } %>
 
+    <%_ /* Public projects for this pillar, with their province (never exact sites). */ _%>
     <% if (projects.length) { %>
     <section class="section">
         <div class="container">
@@ -60,6 +67,7 @@
     </section>
     <% } %>
 
+    <%_ /* On Job creation: the SRCA businesses and their progress. */ _%>
     <% if (businesses.length) { %>
     <section class="section<%= projects.length ? ' tint' : '' %>">
         <div class="container">
@@ -76,6 +84,7 @@
     </section>
     <% } %>
 
+    <%_ /* Consented photos only (filtered in routes/public.js). */ _%>
     <% if (photos.length) { %>
     <section class="section">
         <div class="container">
@@ -89,6 +98,7 @@
     </section>
     <% } %>
 
+    <%_ /* Success stories with active consent. */ _%>
     <% if (stories.length) { %>
     <section class="section tint">
         <div class="container">
@@ -107,6 +117,7 @@
     </section>
     <% } %>
 
+    <%_ /* Call to action for donors. */ _%>
     <section class="section-sm dark">
         <div class="container split center">
             <div class="grow">

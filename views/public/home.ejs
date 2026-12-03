@@ -1,5 +1,9 @@
+<%_ /* Home page (brief: mission, pillars of focus, headline results, leading */ _%>
+<%_ /* photos). Data comes from routes/public.js: results, businesses, pillars, paths. */ _%>
+<%_ /* Text marked data-copy-field can be edited by staff in Site management. */ _%>
 <%- include("partials/header") %>
 <%
+    // Number formatting and this page's two headline results.
     const fmt = (n) => Number(n || 0).toLocaleString("en-US");
     const edu = results["education"] || { people_served: 0 };
     const needs = results["basic-needs"] || { people_served: 0 };
@@ -22,6 +26,8 @@
 
             <div class="side panel" id="involved">
                 <h2 data-copy-field="how_would_you_like_to"><%= pageCopy.how_would_you_like_to %></h2>
+                <%_ /* Donor / University / Business tabs. Without JavaScript the "Give" path */ _%>
+                <%_ /* still shows, so the page works on any phone; home.js switches the tabs. */ _%>
                 <div class="tabs" role="tablist" aria-label="Ways to get involved">
                     <button type="button" role="tab" aria-selected="true" data-path="donor">Give</button>
                     <button type="button" role="tab" aria-selected="false" data-path="university">University</button>
@@ -74,6 +80,7 @@
             <div class="cards">
                 <% pillars.forEach((p) => { %>
                 <article class="card has-img">
+                    <%_ /* Pillar photos are lazy-loaded, so they only download when scrolled to. */ _%>
                     <img class="card-img" src="<%= p.photo %>" alt="<%= p.photoAlt %>" width="720" height="480" loading="lazy" decoding="async">
                     <div class="card-body">
                         <h3><%= p.title %></h3>

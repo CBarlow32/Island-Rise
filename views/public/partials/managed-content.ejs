@@ -1,3 +1,5 @@
+<%_ /* An optional extra section staff can add to a page in Site management. */ _%>
+<%_ /* In the edit-in-place view it is always present (empty) so staff can fill it. */ _%>
 <% if (typeof previewMeta !== 'undefined' && previewMeta?.layout) { %>
 <section class="section-sm" id="layout-extra" <%= pageCopy.extra_body || pageCopy.extra_heading ? '' : 'hidden' %>>
     <div class="container managed-content">
@@ -5,9 +7,12 @@
         <p class="managed-paragraph" data-copy-field="extra_body"><%= pageCopy.extra_body %></p>
     </div>
 </section>
+<%_ /* On the live site it only shows when staff have published text for it. */ _%>
 <% } else if (pageCopy && pageCopy.extra_body) { %>
 <section class="section-sm"><div class="container managed-content">
     <% if (pageCopy.extra_heading) { %><h2 data-copy-field="extra_heading"><%= pageCopy.extra_heading %></h2><% } %>
+    <%_ /* Blank lines in the text become separate paragraphs. Text is escaped, so */ _%>
+    <%_ /* staff can't accidentally add HTML. */ _%>
     <% pageCopy.extra_body.split(/\n\s*\n/).forEach(paragraph => { %><p class="managed-paragraph"><%= paragraph.trim() %></p><% }) %>
 </div></section>
 <% } %>

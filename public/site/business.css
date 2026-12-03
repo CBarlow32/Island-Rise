@@ -29,6 +29,7 @@
 .month-table tbody tr:last-child th, .month-table tbody tr:last-child td { border-bottom: 0; }
 .month-bar { display: block; height: 6px; margin: 6px 0 0 auto; min-width: 3px; border-radius: 3px; background: var(--green); }
 
+/* Phones: tighter table cells so all five columns fit. */
 @media (max-width: 560px) {
     .month-table th, .month-table td { padding: 10px 5px; font-size: 0.8rem; }
     .month-table thead th { font-size: 0.68rem; letter-spacing: 0.02em; }

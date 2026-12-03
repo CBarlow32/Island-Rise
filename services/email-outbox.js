@@ -1,7 +1,18 @@
+// =====================================================================
+// services/email-outbox.js: sends the emails waiting in srca.email_outbox
+// (auto-replies to people who sent an inquiry, notices to the assigned
+// staff member, and donor update newsletters).
+// Pages never send email directly: they add a row to email_outbox and this
+// background worker sends it. A slow or broken email service therefore never
+// slows down or breaks a page, and failed emails are retried automatically.
+// =====================================================================
 const crypto = require("crypto");
 const nodemailer = require("nodemailer");
 const { findEligibleOwner } = require("./inquiries");
 
+// Reads the SMTP settings (Amazon SES on AWS). Returns null when email is
+// turned off (EMAIL_ENABLED is not "true"); throws if settings are incomplete.
+// Port 465 uses TLS from the start; other ports must upgrade to TLS.
 function smtpSettings(env = process.env) {
     if (env.EMAIL_ENABLED !== "true") return null;
     const port = Number(env.SMTP_PORT || 587);
@@ -11,6 +22,9 @@ function smtpSettings(env = process.env) {
     if (replyTo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(replyTo)) throw new Error("EMAIL_REPLY_TO is invalid.");
     return { from, replyTo: replyTo || undefined, transport: { host: env.SMTP_HOST, port, secure: port === 465, requireTLS: port !== 465, auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD }, connectionTimeout: 30000, greetingTimeout: 30000, socketTimeout: 60000 } };
 }
+// Builds the email for one queued job: a plain-text thank-you for the person
+// who sent the inquiry, or a notice to the staff owner with a link to the
+// contact (only included when the site has an HTTPS address).
 function messageFor(job, settings, env = process.env) {
     if (job.kind === "acknowledgment") return { from: settings.from, replyTo: settings.replyTo, to: job.recipient_email, subject: "Thank you for contacting SRCA", text: "Thank you for contacting Solomon Rise & Care Association. We have received your inquiry and a staff member will follow up.\n\nWarm regards,\nThe SRCA team" };
     let link = "";
@@ -19,6 +33,10 @@ function messageFor(job, settings, env = process.env) {
     }
     return { from: settings.from, to: job.recipient_email, subject: "An SRCA inquiry needs your attention", text: `A new or reassigned inquiry is waiting for you in the SRCA staff portal (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to review it.` };
 }
+// Sends at most one email. A transaction "claims" the next due email
+// (FOR UPDATE SKIP LOCKED), so when AWS runs several servers each email is
+// picked up by only one of them. The random claim token makes sure only the
+// server that claimed the email can mark it sent or failed.
 async function deliverOne(db, transport, settings, env = process.env) {
     const token = crypto.randomUUID();
     const job = await db.transaction(async trx => {
@@ -32,6 +50,8 @@ async function deliverOne(db, transport, settings, env = process.env) {
     try {
         const inquiry = await db("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").where("i.inquiry_id", job.inquiry_id).first("i.contact_id", "i.first_response_at", "i.is_spam", "c.owner_staff_id");
         if (!inquiry) throw new Error("Inquiry no longer exists");
+        // Don't remind an owner about an inquiry that has been answered, marked as
+        // spam, or given to someone else since the email was queued.
         if (job.kind === "owner_notice") {
             if (inquiry.first_response_at || inquiry.is_spam || Number(inquiry.owner_staff_id) !== Number(job.owner_staff_id)) {
                 await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: "cancelled", locked_until: null, claim_token: null });
@@ -46,6 +66,8 @@ async function deliverOne(db, transport, settings, env = process.env) {
         // Delivery can be uncertain if the connection fails after the provider accepted a message.
         // A retry may result in a duplicate; never log credentials or message content.
         const failed = job.attempts >= 5 || error.message === "Assigned staff account is unavailable";
+        // Wait longer after each failure (30 s, 60 s, 2 min ... up to 1 hour), and
+        // mark the email "failed" for staff review after 5 attempts.
         const retrySeconds = Math.min(3600, 30 * (2 ** Math.min(job.attempts - 1, 7)));
         await db("srca.email_outbox").where({ email_id: job.email_id, claim_token: token }).update({ status: failed ? "failed" : "pending", locked_until: null, claim_token: null, last_error: error.message === "Assigned staff account is unavailable" ? error.message : "Email delivery failed", next_attempt_at: db.raw("now() + (? * interval '1 second')", [retrySeconds]) });
         console.error(`Inquiry email ${job.email_id} could not be delivered; ${failed ? "staff review required" : "will retry"}.`);
@@ -72,6 +94,9 @@ async function deliverNewsletter(db, transport, settings, env, job, token) {
     }
     return true;
 }
+// Starts the background worker (called once from index.js). Every 30
+// seconds it sends up to EMAIL_BATCH_SIZE emails. It does nothing at all when
+// email isn't configured, so the site still runs without email.
 function startEmailWorker(db, env = process.env) {
     let settings;
     try { settings = smtpSettings(env); } catch (error) { console.error(error.message); return null; }
@@ -88,8 +113,10 @@ function startEmailWorker(db, env = process.env) {
         catch (error) { console.error("Email worker failed; it will retry."); }
         finally { running = false; }
     };
+    // unref() lets the app shut down cleanly even though the timer keeps running.
     const timer = setInterval(tick, 30000); timer.unref();
     setImmediate(tick);
     return { stop() { clearInterval(timer); transport.close(); } };
 }
+// Used by index.js (worker), routes/admin.js (settings check) and tests.
 module.exports = { smtpSettings, messageFor, deliverOne, startEmailWorker };

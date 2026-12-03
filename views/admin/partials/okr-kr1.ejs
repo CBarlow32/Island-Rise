@@ -1,3 +1,5 @@
+<%_ /* OKR Key Result 1 panel (field app sync success and time to record a visit), */ _%>
+<%_ /* from services/okr.js. Shows a setup note if the database table is missing. */ _%>
 <% if (!kr1) { %>
 <section class="panel okr" id="okr-kr1"><p class="eyebrow">OKR · KEY RESULT 1</p><h2>Field app: sync and time to record</h2>
   <div class="notice">This panel needs a database update. Run <code>scripts/migrations/okr_kr1_migration.sql</code> (see the README), then reload.</div></section>

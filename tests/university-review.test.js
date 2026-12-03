@@ -1,3 +1,7 @@
+// Integration test for the University project board, from the public
+// application form through rubric scoring, the team decision, milestone
+// reports and a single audited funding release.
+// Runs in a throwaway database schema that is rolled back at the end.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -10,7 +14,11 @@ const baseDb = require("../db");
 const { bcrypt, otp, encryptSecret } = require("../services/admin-security");
 const createAdminRouter = require("../routes/admin");
 
+// Full reviewer workflow, including the rules that stop double releases and
+// decisions made on scores the reviewer never saw.
 test("university grant review from rubric scoring through a single audited release", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "university_test_" + crypto.randomBytes(8).toString("hex");
     const db = knex({ client: "pg", connection: baseDb.client.config.connection,
         wrapIdentifier(value, original) { return original(value === "srca" ? schema : value); } });
@@ -23,6 +31,8 @@ test("university grant review from rubric scoring through a single audited relea
         await db.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
             const roles = ["admin", "editor", "viewer"];
             const secret = otp.generateSecret();
@@ -40,6 +50,8 @@ test("university grant review from rubric scoring through a single audited relea
             await trx("srca.inquiry_type").insert({ type_name: "university" });
             await trx("srca.support_type").insert({ support_name: "Student projects" });
             await trx("srca.rubric_criterion").insert([{ criterion_name: "Fit", max_points: 10 }, { criterion_name: "Impact", max_points: 5 }]);
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
@@ -54,6 +66,7 @@ test("university grant review from rubric scoring through a single audited relea
             const form = { first_name: "Lead", last_name: "Student", email: "LEAD@unit.invalid", country: "Canada",
                 university_program: "Information Systems", university: "Test University", consent_to_contact: "yes",
                 team_size: "3", approach: "We will build and pilot an offline library with the partner schools." };
+            // Sends a public form the way a browser would.
             async function submit(path, body) {
                 const response = await fetch(origin + path, { method: "POST", redirect: "manual", body: new URLSearchParams(body) });
                 assert.equal(response.status, 303, await response.text());
@@ -70,6 +83,7 @@ test("university grant review from rubric scoring through a single audited relea
             assert.deepEqual(jobs.map(j => j.kind), ["acknowledgment","owner_notice"]);
             const detail = "/admin/university/1";
             const csrfOf = html => html.match(/name="_csrf" value="([^"]+)"/)[1];
+            // Signs in as one role and returns a helper for that person's requests.
             async function login(role) {
                 let cookie = "";
                 async function request(url, body) {
@@ -152,8 +166,11 @@ test("university grant review from rubric scoring through a single audited relea
             const logs = await trx("srca.audit_log").where({ action: "record_release" });
             assert.equal(logs.length, 1);
             assert.equal(logs[0].staff_id, 2);
+            // Roll back so nothing from this test is kept.
             await trx.rollback();
         });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await db.destroy();

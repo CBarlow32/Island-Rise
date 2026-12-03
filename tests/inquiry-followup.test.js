@@ -9,7 +9,11 @@ const baseDb = require("../db");
 const { saveInquiry } = require("../services/inquiries");
 const { deliverOne, smtpSettings } = require("../services/email-outbox");
 
+// Owner assignment, matching repeat contacts by email, email queue delivery
+// (with a fake mail server) and the five-business-day overdue flag.
 test("inquiry assignment, repeat contacts, outbox delivery and overdue flags", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_inquiry_test_" + crypto.randomBytes(6).toString("hex");
     const db = knex({ client: "pg", connection: baseDb.client.config.connection, pool: { min: 0, max: 2 }, wrapIdentifier(value, original) { return original(value === "srca" ? schema : value); } });
     const ddl = fs.readFileSync(path.join(__dirname, "../database/srca_schema.sql"), "utf8");
@@ -17,6 +21,8 @@ test("inquiry assignment, repeat contacts, outbox delivery and overdue flags", a
         await db.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
             const map = connection => {
                 const q = table => connection(table);
@@ -79,7 +85,10 @@ test("inquiry assignment, repeat contacts, outbox delivery and overdue flags", a
             const unassigned = await local("srca.inquiry as i").join("srca.contact as c", "c.contact_id", "i.contact_id").where("i.inquiry_id", third).first("c.owner_staff_id");
             assert.equal(unassigned.owner_staff_id, null, "no eligible staff leaves inquiry unassigned");
             assert.equal(Number((await local("srca.email_outbox").where({ inquiry_id: third }).count("* as n").first()).n), 1);
+            // Roll back so nothing from this test is kept.
             await trx.rollback();
         });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally { await db.destroy(); await baseDb.destroy(); }
 });

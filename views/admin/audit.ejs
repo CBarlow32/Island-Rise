@@ -1,3 +1,5 @@
+<%_ /* Audit log (admins only): who changed, approved or exported what, and when. */ _%>
+<%_ /* Read-only, with filters and pages of 50 rows. */ _%>
 <%- include('partials/head') %>
 <section class="page-heading">
     <div>
@@ -7,6 +9,7 @@
     </div>
 </section>
 
+<%_ /* Filters use method="get" so a filtered view can be bookmarked or shared. */ _%>
 <section class="panel">
     <form method="get" action="/admin/audit" class="filters">
         <label>Staff member<select name="staff"><option value="">Everyone</option><% people.forEach(p => { %><option value="<%= p.staff_id %>" <%= filters.staff === p.staff_id ? 'selected' : '' %>><%= p.first_name %> <%= p.last_name %></option><% }) %></select></label>

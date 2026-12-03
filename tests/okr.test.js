@@ -13,6 +13,7 @@ const { inquiryKr, normalizeSource } = require("../services/okr");
 
 test.after(() => baseDb.destroy());
 
+// Source pages with ids or query strings are grouped into one row.
 test("source pages are grouped sensibly", () => {
     assert.equal(normalizeSource("/get-involved?type=donor"), "/get-involved");
     assert.equal(normalizeSource("/Our-Work/Education/"), "/our-work/education");
@@ -21,7 +22,10 @@ test("source pages are grouped sensibly", () => {
     assert.equal(normalizeSource("https://evil.example"), "(unknown)");
 });
 
+// KR2: monthly donor and partner inquiries vs. the +25% target, spam ignored.
 test("KR2 counts donor & partner inquiries per month against a +25% target, ignoring spam", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_okr_test_" + crypto.randomBytes(6).toString("hex");
     const testDb = knex({ client: "pg", connection: baseDb.client.config.connection, pool: { min: 0, max: 2 }, wrapIdentifier(value, original) { return original(value === "srca" ? schema : value); } });
     const ddl = fs.readFileSync(path.join(__dirname, "../database/srca_schema.sql"), "utf8");
@@ -29,6 +33,8 @@ test("KR2 counts donor & partner inquiries per month against a +25% target, igno
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
             const local = table => trx(table);
             local.raw = (sql, ...b) => trx.raw(sql.replaceAll("srca.", schema + "."), ...b);
@@ -77,13 +83,18 @@ test("KR2 counts donor & partner inquiries per month against a +25% target, igno
 
             throw new Error("rollback");
         }).catch(e => { if (e.message !== "rollback") throw e; });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]).catch(() => {});
         await testDb.destroy();
     }
 });
 
+// KR1: sync success rate per entry and the median time to record a visit.
 test("KR1: sync success rate per entry and median time to record a visit", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_okr1_test_" + crypto.randomBytes(6).toString("hex");
     const testDb = knex({ client: "pg", connection: baseDb.client.config.connection, pool: { min: 0, max: 2 }, wrapIdentifier(value, original) { return original(value === "srca" ? schema : value); } });
     const ddl = fs.readFileSync(path.join(__dirname, "../database/srca_schema.sql"), "utf8");
@@ -92,6 +103,8 @@ test("KR1: sync success rate per entry and median time to record a visit", async
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
             const local = table => trx(table);
             local.raw = (sql, ...b) => trx.raw(sql.replaceAll("srca.", schema + "."), ...b);
@@ -159,12 +172,16 @@ test("KR1: sync success rate per entry and median time to record a visit", async
 
             throw new Error("rollback");
         }).catch(e => { if (e.message !== "rollback") throw e; });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]).catch(() => {});
         await testDb.destroy();
     }
 });
 
+// If the KR1 table is missing, the dashboard shows a setup note instead of
+// crashing.
 test("KR1 panel asks for the database update instead of breaking the page", async () => {
     const html = await ejs.renderFile(path.join(__dirname, "../views/admin/partials/okr-kr1.ejs"), { kr1: null });
     assert.match(html, /okr_kr1_migration\.sql/);

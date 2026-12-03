@@ -43,6 +43,7 @@
     --font-head: "Source Serif 4", Georgia, "Times New Roman", serif;
 }
 
+/* Include padding and borders in widths so columns line up. */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
@@ -52,6 +53,7 @@ body {
     line-height: 1.55;
     color: var(--ink);
     background: var(--cream);
+    /* Numbers line up in columns (tabular figures). */
     font-variant-numeric: tabular-nums;
 }
 
@@ -63,13 +65,16 @@ p { margin: 0 0 1em; }
 
 a { color: var(--navy); }
 a:hover { color: var(--green-dark); }
+/* Clear keyboard focus outline on every link and control (accessibility). */
 :focus-visible { outline: 2px solid var(--green-dark); outline-offset: 3px; }
 
 .container { max-width: 1200px; margin: 0 auto; padding: 0 32px; }
 @media (max-width: 600px) { .container { padding: 0 20px; } }
 
+/* Hidden until a keyboard user tabs to it, then shown at the top left. */
 .skip-link { position: absolute; left: -999px; top: 0; background: var(--navy); color: #fff; padding: 0.5rem 1rem; z-index: 10; }
 .skip-link:focus { left: 0; }
+/* Text for screen readers only (hidden visually). */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
 .small { font-size: 0.875rem; }

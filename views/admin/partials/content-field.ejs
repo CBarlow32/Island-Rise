@@ -1,3 +1,5 @@
+<%_ /* Draws one editable field for the site editor: text, long text, number, */ _%>
+<%_ /* date, dropdown, or a list of consent checkboxes. */ _%>
 <% const value = editing[field.key] ?? ''; %>
 <% if (field.multiple) { const selected = Array.isArray(value) ? value.map(String) : [String(value)]; %>
 <fieldset class="consent-options"><legend><%= field.label %></legend>

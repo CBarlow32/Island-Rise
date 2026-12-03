@@ -1,3 +1,8 @@
+// =====================================================================
+// services/page-content.js: which parts of the public pages staff may edit
+// in Site management, and their original wording. The editable text for
+// each page's sections lives in data/page-sections.json.
+// =====================================================================
 const sections = require("../data/page-sections.json");
 
 // Only these public routes and text fields are editable. Values are rendered as
@@ -16,7 +21,10 @@ const definitions = {
     contact: { path: "/contact", title: "Contact", headline: "Talk with our team in Honiara.", intro: "Questions about our work, a partnership, or our finances? Send a message and a real person will reply within 5 business days." },
     "university-projects": { path: "/university-projects", title: "University project board", headline: "Real problems your students can solve.", intro: "Each project is funded and comes from SRCA's work on the ground. Funding is released by milestone, after a short progress report." }
 };
+// Look up a page's slug from its address (e.g. "/about" -> "about").
 const byPath = Object.fromEntries(Object.entries(definitions).map(([slug, data]) => [data.path, slug]));
+// The form fields for one page: headline, intro, the page's own sections, and
+// an optional extra section staff can add.
 function fields(slug) {
     return [
         { key: "headline", group: "Page introduction", label: "Headline", max: 150, required: true },
@@ -29,12 +37,16 @@ function fields(slug) {
         { key: "extra_body", group: "Additional section", label: "Optional text", max: 5000, multiline: true }
     ];
 }
+// The original wording that shipped with the site, used until staff
+// publish a change and for "Restore original copy".
 function defaults(slug) {
     if (!Object.hasOwn(definitions, slug)) return null;
     const def = definitions[slug];
     const copy = Object.fromEntries(Object.entries(sections[slug]).map(([key, field]) => [key, field.value]));
     return { headline: def.headline, intro: def.intro, ...copy, extra_heading: "", extra_body: "" };
 }
+// Checks staff edits: plain text only, required fields filled in, and
+// length limits respected.
 function validate(slug, input) {
     const original = defaults(slug);
     if (!original || !input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid page content.");
@@ -50,9 +62,12 @@ function validate(slug, input) {
     if (content.extra_heading && !content.extra_body) throw new Error("Add text for the additional section, or remove its heading.");
     return content;
 }
+// The published wording for a page, or the original if nothing has been
+// published (or the saved version is somehow invalid).
 async function published(db, slug) {
     const row = await db("srca.page as p").join("srca.page_version as v", "v.page_id", "p.page_id").where({ "p.slug": slug, "v.status": "published" }).whereNotNull("v.content_json").first("v.content_json");
     if (!row) return defaults(slug);
     try { return validate(slug, row.content_json); } catch (_) { return defaults(slug); }
 }
+// Used by routes/public.js (showing pages) and services/site-content.js.
 module.exports = { definitions, byPath, fields, defaults, validate, published };
