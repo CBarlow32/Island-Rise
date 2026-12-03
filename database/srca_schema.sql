@@ -231,7 +231,7 @@ CREATE TABLE email_outbox (
     email_id BIGSERIAL PRIMARY KEY,
     inquiry_id INT REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,       -- NULL for newsletters
     contact_id INT REFERENCES contact(contact_id) ON DELETE CASCADE,       -- newsletters: the subscriber
-    kind VARCHAR(20) NOT NULL CONSTRAINT email_outbox_kind_check CHECK (kind IN ('acknowledgment', 'owner_notice', 'newsletter')),
+    kind VARCHAR(20) NOT NULL CONSTRAINT email_outbox_kind_check CHECK (kind IN ('acknowledgment', 'owner_notice', 'newsletter', 'central_notice')),
     recipient_email VARCHAR(255) NOT NULL,
     owner_staff_id INT REFERENCES staff_user(staff_id),
     status VARCHAR(12) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'sent', 'failed', 'cancelled')),
@@ -244,10 +244,12 @@ CREATE TABLE email_outbox (
     sent_at TIMESTAMPTZ,
     CONSTRAINT email_outbox_check CHECK (
         (kind = 'acknowledgment' AND owner_staff_id IS NULL AND inquiry_id IS NOT NULL)
-     OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL AND inquiry_id IS NOT NULL)
-     OR (kind = 'newsletter' AND owner_staff_id IS NULL AND inquiry_id IS NULL AND contact_id IS NOT NULL))
+        OR (kind = 'owner_notice' AND owner_staff_id IS NOT NULL AND inquiry_id IS NOT NULL)
+        OR (kind = 'newsletter' AND owner_staff_id IS NULL AND inquiry_id IS NULL AND contact_id IS NOT NULL)
+        OR (kind = 'central_notice' AND owner_staff_id IS NULL AND inquiry_id IS NOT NULL))
 );
 CREATE UNIQUE INDEX ux_email_ack_per_inquiry ON email_outbox(inquiry_id) WHERE kind = 'acknowledgment';
+CREATE UNIQUE INDEX ux_email_central_per_inquiry ON email_outbox(inquiry_id) WHERE kind = 'central_notice';
 CREATE INDEX idx_email_outbox_delivery ON email_outbox(status, next_attempt_at);
 
 -- AI triage: what the AI suggested vs. what staff chose (accuracy logging)
@@ -850,7 +852,7 @@ INSERT INTO org_profile (org_name, tagline, vision, mission, legal_registration,
   'Funded primarily by the Lindley Family (USA), supplemented by other donors and potential Church grants. Cash-based accounting with monthly reports to donors and authorities; all expenditures reviewed and approved.',
   'Unit F, ACE Compound, Kukum Highway, Honiara, Solomon Islands',
   'PO Box 739, Honiara, Solomon Islands',
-  '+677 715 0132', '+677 756 6868', 'solomonriseandcare@gmail.com',
+  '+677 715 0132', '+677 756 6868', 'solomonriseassociation@gmail.com',
   -9.431000, 159.981000,       -- approximate location of the Kukum Highway office
   110, '2026-11-01');
 

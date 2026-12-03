@@ -336,7 +336,7 @@ function renderReport(data, { demo = false } = {}) {
         heading("How these numbers are counted");
         para("Field staff record visits, people served, and business figures on the SRCA field app. A coordinator reviews every entry, and only approved entries count toward this report and the website. Each figure covers entries dated in " + data.year + ". Locations are reported by province so no family's home can be identified, and stories and photos appear only with recorded consent.", { size: 9.5 });
         doc.moveDown(0.6);
-        note(`${data.org.org_name || "Solomon Rise and Care Association"} · ${data.org.legal_registration || "CT 134 of 2026, Charitable Trust Act"} · solomonriseandcare@gmail.com`);
+        note(`${data.org.org_name || "Solomon Rise and Care Association"} · ${data.org.legal_registration || "CT 134 of 2026, Charitable Trust Act"} · solomonriseassociation@gmail.com`);
 
         // ---------- Footer and demo banner on every page ----------
         const generated = longDate(new Date());
