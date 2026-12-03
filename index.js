@@ -65,6 +65,9 @@ const mediaOrigin = (() => {
     try { return process.env.MEDIA_BASE_URL ? new URL(process.env.MEDIA_BASE_URL).origin : null; } catch (_) { return null; }
 })();
 app.use(require("helmet")({
+    referrerPolicy: {
+        policy: "strict-origin-when-cross-origin"
+    },
     contentSecurityPolicy: {
         directives: {
             "default-src": ["'self'"],

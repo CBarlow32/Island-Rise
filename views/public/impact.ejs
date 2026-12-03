@@ -85,12 +85,10 @@
                     <div class="impact-cards">
                         <% area.programs.forEach((program) => { %>
                         <article class="impact-card" data-pillar="<%= program.pillarSlug %>">
-                            <%_ /* A photo shows only when one has consent; otherwise a short note. */ _%>
-                            <% if (program.photo) { %>
-                            <img src="<%= program.photo.url %>" alt="<%= program.photo.alt %>" loading="lazy" decoding="async">
-                            <% } else { %>
-                            <p class="impact-photo-unavailable">Photo not available.</p>
-                            <% } %>
+                        <%_ /* A photo shows only when one has consent. */ _%>
+                        <% if (program.photo) { %>
+                        <img src="<%= program.photo.url %>" alt="<%= program.photo.alt %>" loading="lazy" decoding="async">
+                        <% } %>
                             <div class="impact-card-content">
                                 <p class="impact-card-label"><%= program.type %> · <%= program.pillar %></p>
                                 <h4><%= program.name %></h4>
