@@ -266,14 +266,19 @@ tbody tr { border-top: 1px solid var(--rule); }
 .impact-popup-area .impact-card-content h4 { font-size: 1rem; }
 .impact-popup-area .impact-card-content p { margin: 0 0 8px; }
 .impact-popup-area .impact-card-content p:last-child { margin-bottom: 0; }
-.impact-photo-unavailable { margin: 0; padding: 12px 22px; background: var(--tint); color: var(--muted); font-size: 0.875rem; }
+/* Same shape as a real photo, so cards with and without photos are the same size. */
+.impact-photo-unavailable { display: grid; place-items: center; aspect-ratio: 16 / 10; margin: 0; padding: 12px 22px; background: var(--tint); color: var(--muted); font-size: 0.875rem; }
 .leaflet-popup-content:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; }
 .leaflet-marker-icon:focus-visible { outline: 3px solid #15294b; outline-offset: 3px; }
 .impact-area { margin-top: 44px; scroll-margin-top: 24px; }
-.impact-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px; }
-.impact-card { overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; }
+/* auto-fill (not auto-fit) keeps empty columns, so a place with one project gets
+   one normal-width card instead of one card stretched across the row. */
+.impact-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+/* Cards in a row share one height; the link sits at the bottom of each card. */
+.impact-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; }
 .impact-card img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--tint); }
-.impact-card-content { padding: 22px; }
+.impact-card-content { flex: 1; display: flex; flex-direction: column; padding: 22px; }
+.impact-card-content .impact-more { margin-top: auto; }
 .impact-card-content h4 { margin: 0 0 12px; color: var(--navy); font-size: 1.15rem; }
 .impact-card-content p:last-child { margin-bottom: 0; }
 .impact-card-label { color: #235f39; font-size: 0.875rem; font-weight: 700; }
@@ -439,3 +444,5 @@ tbody tr { border-top: 1px solid var(--rule); }
 
 /* Footer: small sample-data note (replaces the banners above the header). */
 .footer-demo { margin-top: 8px; font-size: 0.8125rem; color: var(--muted); }
+/* In the narrow panel beside the map, a missing photo stays a short note. */
+.impact-detail .impact-photo-unavailable { aspect-ratio: auto; place-items: start; padding: 8px 14px; }
