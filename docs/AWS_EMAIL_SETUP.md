@@ -69,7 +69,7 @@ SELECT
 
 Emails must come **from an address on SRCA's own domain**, for example `updates@srca-domain.org`.
 
-> ⚠️ **Do not use the Gmail address** (`solomonriseandcare@gmail.com`) as the sender. Gmail rejects or spam-folders bulk email that claims to be from a gmail.com address but is sent through another service.
+> ⚠️ **Do not use the Gmail address** (`solomonriseassociation@gmail.com`) as the sender. Gmail rejects or spam-folders bulk email that claims to be from a gmail.com address but is sent through another service.
 
 The Gmail address is fine as the **reply-to** address (`EMAIL_REPLY_TO`), so donor replies still reach staff.
 

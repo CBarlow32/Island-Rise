@@ -31,6 +31,16 @@ function messageFor(job, settings, env = process.env) {
     if (env.PUBLIC_BASE_URL) {
         try { const url = new URL(env.PUBLIC_BASE_URL); if (url.protocol === "https:") link = `\n\nReview the inquiry: ${url.origin}/admin/contacts/${job.contact_id}`; } catch (_) { /* omit invalid URLs */ }
     }
+    // Notify the central SRCA inbox about a newly submitted inquiry.
+    if (job.kind === "central_notice") {
+        return {
+            from: settings.from,
+            replyTo: settings.replyTo,
+            to: job.recipient_email,
+            subject: "New SRCA website inquiry",
+            text: `A new inquiry has been submitted through the SRCA website (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to the SRCA staff portal to review the inquiry and contact details.`
+        };
+    }
     return { from: settings.from, to: job.recipient_email, subject: "An SRCA inquiry needs your attention", text: `A new or reassigned inquiry is waiting for you in the SRCA staff portal (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to review it.` };
 }
 // Sends at most one email. A transaction "claims" the next due email

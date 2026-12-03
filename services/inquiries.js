@@ -84,7 +84,20 @@ async function saveInquiry(db, values, type) {
         // Queue the auto-reply to the visitor, and the notice to the owner. The email
         // worker (services/email-outbox.js) sends them in the background.
         await trx("srca.email_outbox").insert({ inquiry_id: inquiry.inquiry_id, kind: "acknowledgment", recipient_email: values.email });
+
         if (owner) await trx("srca.email_outbox").insert({ inquiry_id: inquiry.inquiry_id, kind: "owner_notice", recipient_email: owner.email, owner_staff_id: owner.staff_id });
+
+        // Notify the central SRCA inbox about every new inquiry.
+        const centralEmail = String(process.env.INQUIRY_NOTIFICATION_EMAIL || "").trim();
+
+        if (centralEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(centralEmail)) {
+            await trx("srca.email_outbox").insert({
+                inquiry_id: inquiry.inquiry_id,
+                kind: "central_notice",
+                recipient_email: centralEmail
+            });
+        }
+
         return inquiry.inquiry_id;
     });
 }
