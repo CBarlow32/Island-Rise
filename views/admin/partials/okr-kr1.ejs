@@ -1,7 +1,7 @@
 <%_ /* OKR Key Result 1 panel (field app sync success and time to record a visit), */ _%>
 <%_ /* from services/okr.js. Shows a setup note if the database table is missing. */ _%>
 <% if (!kr1) { %>
-<section class="panel okr" id="okr-kr1"><p class="eyebrow">OKR · KEY RESULT 1</p><h2>Field app: sync and time to record</h2>
+<section class="panel okr" id="okr-kr1"><h2>Key result 1: Field app sync and time to record</h2>
   <div class="notice">This panel needs a database update. Run <code>scripts/migrations/okr_kr1_migration.sql</code> (see the README), then reload.</div></section>
 <% } else { %>
 <%
@@ -13,7 +13,7 @@ const dur = secs => { const t = Math.round(secs); const m = Math.floor(t / 60), 
 const LABELS = { accepted: 'Saved', duplicate: 'Retries caught (not saved twice)', conflict: 'Edited on two phones (both kept)', invalid: 'Rejected as invalid', error: 'Failed (connection, server)' };
 %>
 <section class="panel okr" id="okr-kr1" aria-labelledby="okr-kr1-title">
-  <div class="panel-head"><div><p class="eyebrow">OKR · KEY RESULT 1</p><h2 id="okr-kr1-title">Field app: sync and time to record</h2>
+  <div class="panel-head"><div><h2 id="okr-kr1-title">Key result 1: Field app sync and time to record</h2>
     <p>Goal: <strong>95%</strong> of offline field entries sync with nothing lost or duplicated, and a visit takes <strong>under 3 minutes</strong> to record. Showing <%= kr1.periodLabel %>.</p></div></div>
   <div class="okr-tiles">
     <div><span>Entries synced cleanly</span>

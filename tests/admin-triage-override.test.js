@@ -114,7 +114,7 @@ test("staff can accept or change AI triage, and every change is logged", async (
             t = await local("srca.ai_triage").where({ triage_id: triage.triage_id }).first();
             assert.equal(t.was_overridden, false); assert.equal(t.overridden_by, null);
             assert.equal((await overrides()).length, 9);
-            assert.match((await editor(contactUrl)).body, /CHANGE LOG/);
+            assert.match((await editor(contactUrl)).body, /Change log/);
 
             assert.equal((await post(editor, triageUrl, { ...base, value: "huge" })).status, 400, "invalid value rejected");
             assert.equal((await post(editor, `/admin/inquiries/${untriaged.inquiry_id}/triage`, base)).status, 409, "inquiry without AI triage rejected");

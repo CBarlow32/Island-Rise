@@ -16,30 +16,75 @@
     </section>
 
     <%- include("partials/managed-content") %>
-    <%_ /* The map itself is drawn by public/site/js/impact-map.js (Leaflet). */ _%>
+    <%_ /* Pillars that have at least one place, for the filter buttons. */ _%>
+    <%
+        const pillarOptions = [];
+        areas.forEach(area => area.programs.forEach(pr => {
+            if (pr.pillarSlug && !pillarOptions.some(o => o.slug === pr.pillarSlug)) pillarOptions.push({ slug: pr.pillarSlug, name: pr.pillar });
+        }));
+        // Same order as the rest of the site: Education, Clean water and shelter, Job creation.
+        const pillarOrder = ["education", "basic-needs", "job-creation"];
+        pillarOptions.sort((a, b) => (pillarOrder.indexOf(a.slug) + 1 || 99) - (pillarOrder.indexOf(b.slug) + 1 || 99));
+        const placeCount = n => `${n} ${n === 1 ? "project or business" : "projects and businesses"}`;
+    %>
+    <%_ /* Map explorer: numbered places beside the map. Selecting a place in the */ _%>
+    <%_ /* list or on the map opens its details here (public/site/js/impact-map.js). */ _%>
+    <%_ /* Without JavaScript the list links jump to the full list further down. */ _%>
     <section class="section-sm tint" aria-labelledby="map-heading">
         <div class="container">
             <h2 id="map-heading" data-copy-field="explore_the_map"><%= pageCopy.explore_the_map %></h2>
             <p data-copy-field="select_a_pin_to_see"><%= pageCopy.select_a_pin_to_see %></p>
-            <div id="impact-map" class="impact-map" role="region" aria-label="Map of areas with approved field reports" aria-describedby="map-status"></div>
-            <%_ /* Replaced by the map script once the map loads; announced to screen readers. */ _%>
-            <p id="map-status" class="small" role="status">The map needs JavaScript and an internet connection. All locations and details are listed below.</p>
-            <p class="small"><a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a></p>
+            <% if (pillarOptions.length > 1) { %>
+            <%_ /* Hidden until the script runs, since filtering needs JavaScript. */ _%>
+            <div class="impact-filters" role="group" aria-label="Show work by pillar" data-impact-filters hidden>
+                <button type="button" class="impact-filter" data-pillar="" aria-pressed="true">All work</button>
+                <% pillarOptions.forEach(o => { %>
+                <button type="button" class="impact-filter" data-pillar="<%= o.slug %>" aria-pressed="false"><%= o.name %></button>
+                <% }) %>
+            </div>
+            <% } %>
+            <div class="impact-explorer">
+                <div class="impact-side">
+                    <div data-impact-places>
+                        <p class="impact-side-title">Places</p>
+                        <ol class="impact-places">
+                            <% areas.forEach((area, index) => { %>
+                            <li data-place="area-<%= index %>">
+                                <a href="#area-<%= index %>" data-area-link="area-<%= index %>">
+                                    <span class="impact-num" aria-hidden="true"><%= index + 1 %></span>
+                                    <span><strong><%= area.name %></strong><small data-place-count><%= placeCount(area.programs.length) %></small></span>
+                                </a>
+                            </li>
+                            <% }) %>
+                        </ol>
+                        <p class="small muted" data-impact-empty hidden>No places match this filter yet.</p>
+                    </div>
+                    <%_ /* Filled by the script with the selected place's projects and businesses. */ _%>
+                    <div class="impact-detail" data-impact-detail hidden></div>
+                </div>
+                <div class="impact-map-wrap">
+                    <div id="impact-map" class="impact-map" role="region" aria-label="Map of areas with approved field reports" aria-describedby="map-status"></div>
+                    <%_ /* Replaced by the map script once the map loads; announced to screen readers. */ _%>
+                    <p id="map-status" class="small" role="status">The map needs JavaScript and an internet connection. All locations and details are listed below.</p>
+                    <p class="small"><a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a></p>
+                </div>
+            </div>
         </div>
     </section>
 
     <%_ /* Every area and its projects as plain HTML, the same data as the pins. */ _%>
+    <%_ /* The numbers match the pins and the Places list above. */ _%>
     <section class="section" id="locations" aria-labelledby="locations-heading">
         <div class="container">
             <h2 id="locations-heading" data-copy-field="projects_and_businesses_by_area"><%= pageCopy.projects_and_businesses_by_area %></h2>
             <% if (areas.length) { %>
                 <% areas.forEach((area, index) => { %>
-                <section class="impact-area" id="area-<%= index %>" tabindex="-1" data-impact-area data-name="<%= area.name %>" data-lat="<%= area.coordinates ? area.coordinates[0] : '' %>" data-lng="<%= area.coordinates ? area.coordinates[1] : '' %>" data-count="<%= area.programs.length %>">
-                    <h3><%= area.name %></h3>
+                <section class="impact-area" id="area-<%= index %>" tabindex="-1" data-impact-area data-number="<%= index + 1 %>" data-name="<%= area.name %>" data-lat="<%= area.coordinates ? area.coordinates[0] : '' %>" data-lng="<%= area.coordinates ? area.coordinates[1] : '' %>" data-count="<%= area.programs.length %>">
+                    <h3><span class="impact-num" aria-hidden="true"><%= index + 1 %></span> <%= area.name %></h3>
                     <% if (!area.coordinates) { %><p class="muted" data-copy-field="this_area_is_listed_here"><%= pageCopy.this_area_is_listed_here %></p><% } %>
                     <div class="impact-cards">
                         <% area.programs.forEach((program) => { %>
-                        <article class="impact-card">
+                        <article class="impact-card" data-pillar="<%= program.pillarSlug %>">
                             <%_ /* A photo shows only when one has consent; otherwise a short note. */ _%>
                             <% if (program.photo) { %>
                             <img src="<%= program.photo.url %>" alt="<%= program.photo.alt %>" loading="lazy" decoding="async">
@@ -50,7 +95,14 @@
                                 <p class="impact-card-label"><%= program.type %> · <%= program.pillar %></p>
                                 <h4><%= program.name %></h4>
                                 <% if (program.description) { %><p><%= program.description %></p><% } %>
-                                <p class="small muted"><%= program.visits %> approved <%= program.visits === 1 ? 'report' : 'reports' %><% if (program.lastVisit) { %> · Latest: <%= formatMonthYear(program.lastVisit) %><% } %></p>
+                                <%_ /* Key facts, all from approved field reports. */ _%>
+                                <dl class="impact-facts">
+                                    <div><dt>Province</dt><dd><%= area.name %></dd></div>
+                                    <% if (program.people) { %><div><dt>People served</dt><dd><%= Number(program.people).toLocaleString("en-US") %></dd></div><% } %>
+                                    <div><dt>Approved reports</dt><dd><%= program.visits %></dd></div>
+                                    <% if (program.lastVisit) { %><div><dt>Latest report</dt><dd><%= formatMonthYear(program.lastVisit) %></dd></div><% } %>
+                                </dl>
+                                <a class="impact-more" href="<%= program.href %>"><%= program.type === "Business" ? "See the business profile" : "More about " + program.pillar %> <span aria-hidden="true">→</span></a>
                             </div>
                         </article>
                         <% }) %>

@@ -10,7 +10,7 @@ const num = v => v == null ? null : Number(v).toLocaleString('en-US');
 const canReview = staff.role_name !== 'viewer';
 const resultFor = name => results.find(r => r.pillar_name === name);
 %>
-<section class="page-heading"><div><p class="eyebrow">FIELD APP</p><h1>Field entries</h1><p>Entries synced from the field app wait here. Only approved entries count in the public website's results.</p></div></section>
+<section class="page-heading"><div><h1>Field entries</h1><p>Entries synced from the field app wait here. Only approved entries count in the public website's results.</p></div></section>
 
 <%_ /* When opened from a donor update figure link (?entry=), say so. */ _%>
 <% if (typeof entryId !== 'undefined' && entryId) { %><div class="notice" role="status">Showing entry #<%= entryId %> only<%= entries.length ? '' : ' (not found)' %>. <a href="/admin/entries?status=<%= status %>">Show all <%= TAB_LABELS[status].toLowerCase() %></a></div><% } %>
@@ -78,7 +78,7 @@ const resultFor = name => results.find(r => r.pillar_name === name);
 
   <%_ /* The live public results, for comparison. */ _%>
   <div class="panel soft">
-    <p class="eyebrow">LIVE ON THE PUBLIC SITE</p><h2>Current results</h2>
+    <h2>Current results on the public site</h2>
     <p>Calculated from approved entries only. These change the moment you approve or reject.</p>
     <% results.forEach(r => { %><div class="list-row"><strong><%= r.pillar_name %></strong><span><%= num(r.people_served) %> people · <%= r.approved_entries %> reports<% if (r.as_of_date) { %> · as of <%= date(r.as_of_date) %><% } %></span></div><% }) %>
   </div>

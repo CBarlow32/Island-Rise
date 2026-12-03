@@ -4,7 +4,6 @@
 <a class="back" href="/admin/staff">← Staff accounts</a>
 <section class="page-heading">
     <div>
-        <p class="eyebrow"><%= reset ? 'ACCESS RESET' : 'INVITATION READY' %></p>
         <h1>Send this link to <%= person.first_name %></h1>
         <p><%= reset ? 'They’ll choose a new password and connect their authenticator app again. Their current sign-in keeps working until they finish.' : 'They’ll choose a password and connect an authenticator app, then they can sign in.' %></p>
     </div>

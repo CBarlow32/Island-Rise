@@ -3,7 +3,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Set up your account | SRCA</title><link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/admin/admin.css') : '/admin/admin.css' %>"></head>
 <body class="login-body"><main class="login-card setup-card">
 <img class="login-logo" src="/site/img/brand/srca-icon.svg" alt="">
-<p class="eyebrow">SRCA STAFF PORTAL</p>
 <%_ /* Three states: invalid link, finished, or the setup form. */ _%>
 <% if (!invite) { %>
     <h1>This link doesn’t work.</h1>

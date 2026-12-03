@@ -815,7 +815,7 @@ INSERT INTO crm_status (status_name, sort_order) VALUES
  ('New',1),('Contacted',2),('In conversation',3),('Partner/Donor',4),('Closed',5);
 
 INSERT INTO giving_range (range_label) VALUES
- ('Under $500'),('$500-$4,999'),('$5,000-$24,999'),('$25,000+');
+ ('Under $500'),('$500–$5,000'),('$5,000–$25,000'),('$25,000 or more'),('Not sure yet');
 
 INSERT INTO province (province_name) VALUES
  ('Honiara'),('Guadalcanal'),('Malaita'),('Makira-Ulawa'),('Western');

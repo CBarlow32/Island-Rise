@@ -18,6 +18,8 @@
 
 <%_ /* Page-specific scripts load last with "defer", so the page shows before any */ _%>
 <%_ /* JavaScript runs and still works if a script fails to load. */ _%>
+<%_ /* The header menu script is tiny and used on every page. */ _%>
+<script src="/site/js/nav.js" defer></script>
 <% (typeof scripts !== "undefined" ? scripts : []).forEach((src) => { %>
 <script src="<%= src %>" defer></script>
 <% }) %>
