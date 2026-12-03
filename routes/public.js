@@ -59,11 +59,28 @@ function hasLocalLibraryPhoto(storageKey) {
 // library photos go through our consent-checked /media/photos route; other
 // photos use the S3/CloudFront address; with neither, return null (hidden).
 function mediaUrl(storageKey, photoId) {
-    if (storageKey?.startsWith("field-photos/")) return photoId ? "/media/photos/" + photoId : null;
-    // No S3 yet: serve the local library copy through the consent-checked route below.
-    if (!MEDIA_BASE_URL && photoId && hasLocalLibraryPhoto(storageKey)) return "/media/photos/" + photoId;
+    // All consent-controlled photos use the application's media route.
+    if (
+        storageKey?.startsWith("field-photos/") ||
+        LIBRARY_KEY.test(storageKey || "")
+    ) {
+        if (!photoId) return null;
+
+        if (
+            process.env.PHOTO_BUCKET ||
+            storageKey.startsWith("field-photos/") ||
+            hasLocalLibraryPhoto(storageKey)
+        ) {
+            return "/media/photos/" + photoId;
+        }
+
+        return null;
+    }
+
     if (!MEDIA_BASE_URL || !storageKey) return null;
-    return MEDIA_BASE_URL + "/" + String(storageKey).split("/").map(encodeURIComponent).join("/");
+
+    return MEDIA_BASE_URL + "/" +
+        String(storageKey).split("/").map(encodeURIComponent).join("/");
 }
 
 // ---------------------------------------------------------------------
@@ -263,12 +280,19 @@ router.get("/media/photos/:id", async (req, res) => {
     const photo = await db("srca.v_public_photos").where({ photo_id: req.params.id }).first("storage_key");
     if (!photo) return res.sendStatus(404);
     // Library photo: only reaches here if v_public_photos allows it (consent recorded).
-    if (!MEDIA_BASE_URL && hasLocalLibraryPhoto(photo.storage_key)) {
-        return res.type("webp").sendFile(path.join(PHOTO_LIBRARY_DIR, path.basename(photo.storage_key)));
+    // The public database view has already checked publication and consent.
+    try {
+        const buffer = await require("../services/photo-storage")
+            .readPhoto(photo.storage_key);
+
+        return res.type("webp").send(buffer);
+    } catch (error) {
+        if (error.code === "ENOENT") {
+            return res.sendStatus(404);
+        }
+
+        throw error;
     }
-    if (!photo.storage_key.startsWith("field-photos/")) return res.sendStatus(404);
-    try { res.type("webp").send(await require("../services/photo-storage").readPhoto(photo.storage_key)); }
-    catch (error) { if (error.code === "ENOENT") return res.sendStatus(404); throw error; }
 });
 
 // ---------------------------------------------------------------------

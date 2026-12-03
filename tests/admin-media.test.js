@@ -278,8 +278,14 @@ test("staff create media, record guardian consent, publish, withdraw and restore
             assert.equal((await anon(archiveImage)).status, 303);
             assert.equal((await anon("/media/photos/" + legacy.photo_id)).status, 404);
             await fs.promises.unlink(path.join(library, "photo-01.webp"));
+            // Private photos must not redirect to an external storage URL.
             process.env.MEDIA_BASE_URL = "https://media.example.test";
-            assert.equal((await viewer.c(archiveImage)).location, "https://media.example.test/photos/full/photo-01.webp");
+
+            const missingPrivatePhoto = await viewer.c(archiveImage);
+
+            assert.equal(missingPrivatePhoto.status, 404);
+            assert.equal(missingPrivatePhoto.location, null);
+
             delete process.env.MEDIA_BASE_URL;
             const linkedLegacy = await post(admin.c, linkUrl, { ...linkInput, photo_id: String(legacy.photo_id) });
             assert.equal(linkedLegacy.status, 303);

@@ -210,7 +210,9 @@ async function photoMatches(photoUuid, buffer) {
     );
 
     try {
-        const existing = await fs.readFile(filePath);
+        const existing = await readPhoto(
+            `field-photos/${photoUuid.toLowerCase()}.webp`
+        );
 
         return existing.equals(buffer);
     } catch (error) {
@@ -284,27 +286,34 @@ module.exports = {
     staffPreviewPath
 };
 
-// Where staff can view a photo: a local file (checked to exist) or, for
-// library photos, the S3/CloudFront address. Returns null if there is none.
+// Locate a private photo for authenticated staff previews.
 async function staffPhotoSource(storageKey) {
-    const upload = storageKey.startsWith("field-photos/");
-    let file;
-    if (upload) {
-        if (!/^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey)) return null;
-        file = photoPath(storageKey);
-    } else if (/^photos\/full\/photo-\d{2}\.webp$/.test(storageKey)) {
-        const directory = process.env.PHOTO_LIBRARY_DIR || path.join(__dirname, "..", "storage", "photos", "full");
-        file = path.resolve(directory, path.basename(storageKey));
+    if (typeof storageKey !== "string") return null;
+
+    const upload = /^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey);
+    const library = /^photos\/full\/photo-\d{2}\.webp$/.test(storageKey);
+
+    if (!upload && !library) return null;
+
+    if (s3) {
+        return { s3Key: storageKey };
     }
-    if (file) {
-        try {
-            if ((await fs.stat(file)).isFile()) return { file };
-        } catch (error) {
-            if (error.code !== "ENOENT") throw error;
+
+    const directory = process.env.PHOTO_LIBRARY_DIR ||
+        path.join(__dirname, "..", "storage", "photos", "full");
+
+    const file = upload
+        ? photoPath(storageKey)
+        : path.resolve(directory, path.basename(storageKey));
+
+    try {
+        if ((await fs.stat(file)).isFile()) {
+            return { file };
         }
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
     }
-    const base = (process.env.MEDIA_BASE_URL || "").replace(/\/+$/, "");
-    if (!upload && base) return { url: base + "/" + storageKey.split("/").map(encodeURIComponent).join("/") };
+
     return null;
 }
 
@@ -338,15 +347,37 @@ function photoPath(storageKey) {
     if (!/^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey)) throw Object.assign(new Error("Photo file not found."), { status: 404 });
     return path.join(STORAGE_ROOT, path.basename(storageKey));
 }
-// Reads a stored field photo (S3 on AWS, local disk otherwise).
+// Read a private photo from S3 or local storage.
 async function readPhoto(storageKey) {
-    const filePath = photoPath(storageKey);
+    if (typeof storageKey !== "string") {
+        throw Object.assign(new Error("Photo not found."), {
+            code: "ENOENT"
+        });
+    }
+
+    const upload = /^field-photos\/[a-f0-9-]{36}\.webp$/.test(storageKey);
+    const library = /^photos\/full\/photo-\d{2}\.webp$/.test(storageKey);
+
+    if (!upload && !library) {
+        throw Object.assign(new Error("Photo not found."), {
+            code: "ENOENT"
+        });
+    }
 
     if (s3) {
         return readS3Photo(storageKey);
     }
 
-    return fs.readFile(filePath);
+    if (library) {
+        const directory = process.env.PHOTO_LIBRARY_DIR ||
+            path.join(__dirname, "..", "storage", "photos", "full");
+
+        return fs.readFile(
+            path.resolve(directory, path.basename(storageKey))
+        );
+    }
+
+    return fs.readFile(photoPath(storageKey));
 }
 // Deletes a stored field photo (used when saving its database row failed).
 async function removePhoto(storageKey) {

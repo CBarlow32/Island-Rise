@@ -97,10 +97,18 @@ module.exports = function mediaRouter({ db, writable, audit }) {
         if (!validId(req.params.id)) return res.sendStatus(404);
         const photo = await db("srca.photo").where({ photo_id: req.params.id }).first("storage_key");
         if (!photo) return res.sendStatus(404);
-        const source = await storage.staffPhotoSource(photo.storage_key);
-        if (!source) return res.sendStatus(404);
-        if (source.url) return res.redirect(source.url);
-        return res.type("webp").sendFile(source.file, { cacheControl: false });
+        res.set("Cache-Control", "no-store");
+
+        try {
+            const buffer = await storage.readPhoto(photo.storage_key);
+            return res.type("webp").send(buffer);
+        } catch (error) {
+            if (error.code === "ENOENT") {
+                return res.sendStatus(404);
+            }
+
+            throw error;
+        }
     });
 
     // ---- Record consent -----------------------------------------------------
