@@ -436,3 +436,6 @@ tbody tr { border-top: 1px solid var(--rule); }
     .hero-photo::before { background: rgb(14 29 54 / 80%); }
     .hero-credit { position: static; padding: 12px 20px 0; text-align: right; }
 }
+
+/* Footer: small sample-data note (replaces the banners above the header). */
+.footer-demo { margin-top: 8px; font-size: 0.8125rem; color: var(--muted); }

@@ -36,12 +36,8 @@
 <%- include('layout-editor') %>
 <% } else if (typeof previewMeta !== 'undefined' && previewMeta) { %><p class="preview-banner"><strong>Staff preview:</strong> version <%= previewMeta.version %> (<%= previewMeta.status %>). Forms are disabled. <a href="/admin/site/pages/<%= previewMeta.pageId %>">Return to page editor</a></p><% } %>
 
-<%_ /* Red notice while the site runs on sample data (PUBLIC_DEMO_NOTICE=false hides it). */ _%>
-<% if (showDemoNotice) { %>
-<p class="topbar topbar-demo">Demo site for BYU INTEX: the numbers shown are sample data, not real SR&amp;C results.</p>
-<% } %>
-<%_ /* Reminds visitors that results come from approved field data, with the date. */ _%>
-<p class="topbar">Every number on this site comes from approved field reports<% if (siteAsOf) { %> · Updated <%= siteAsOf %><% } %></p>
+<%_ /* No banners above the header. The sample-data note is in the footer */ _%>
+<%_ /* (partials/footer.ejs), and each set of results shows its own as-of date. */ _%>
 
 <%
     // Main menu. "About us" opens a small menu with the three pages about SR&C;
