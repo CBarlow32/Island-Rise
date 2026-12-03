@@ -1634,7 +1634,7 @@ async function prepareOfflineAccess() {
     try {
         await navigator.serviceWorker.ready;
 
-        const cache = await caches.open("srca-field-v13");
+        const cache = await caches.open("srca-field-v15");
         const staffId = String(getCurrentStaffId());
 
         const pages = [

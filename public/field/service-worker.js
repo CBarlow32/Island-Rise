@@ -5,7 +5,7 @@
 // Change CACHE_NAME whenever these files change, so phones download the new
 // version and delete the old copy.
 // =====================================================================
-const CACHE_NAME = "srca-field-v14";
+const CACHE_NAME = "srca-field-v15";
 
 // The app's own files, downloaded once when the service worker installs.
 const STATIC_FILES = [
