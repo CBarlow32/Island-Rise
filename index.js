@@ -52,6 +52,38 @@ const trustProxy = String(process.env.TRUST_PROXY ?? "true").trim().toLowerCase(
 app.set("trust proxy", trustProxy === "false" || trustProxy === "0" ? false : 1);
 app.set("views", path.join(__dirname, "views"));
 
+// Don't announce the server software ("X-Powered-By: Express") to attackers.
+app.disable("x-powered-by");
+
+// Browser security headers on EVERY page (public site, field app and files),
+// not only the admin site: HSTS (always use HTTPS), no framing by other sites,
+// no MIME sniffing, and a Content Security Policy listing the only places
+// pages may load from. Outside sources are limited to the impact map: Leaflet
+// from unpkg.com and map tiles from OpenStreetMap. The admin router adds its
+// own (stricter) Helmet defaults on top.
+const mediaOrigin = (() => {
+    try { return process.env.MEDIA_BASE_URL ? new URL(process.env.MEDIA_BASE_URL).origin : null; } catch (_) { return null; }
+})();
+app.use(require("helmet")({
+    contentSecurityPolicy: {
+        directives: {
+            "default-src": ["'self'"],
+            "script-src": ["'self'", "https://unpkg.com"],
+            "style-src": ["'self'", "'unsafe-inline'", "https://unpkg.com"],
+            "img-src": ["'self'", "data:", "blob:", "https://tile.openstreetmap.org", "https://unpkg.com", ...(mediaOrigin ? [mediaOrigin] : [])],
+            "media-src": ["'self'", ...(mediaOrigin ? [mediaOrigin] : [])],
+            "font-src": ["'self'"],
+            "connect-src": ["'self'"],
+            "worker-src": ["'self'"],
+            "manifest-src": ["'self'"],
+            "object-src": ["'none'"],
+            "frame-ancestors": ["'none'"],
+            "base-uri": ["'self'"],
+            "form-action": ["'self'"]
+        }
+    }
+}));
+
 // Compress pages, CSS and JS (gzip). The brief's slow-3G target (main content
 // readable within 5 seconds) depends on this: it cuts the text we send by ~70%.
 // Images (WebP) and fonts (WOFF2) are already compressed, so they are skipped.
@@ -60,6 +92,11 @@ app.use(require("compression")());
 // Cache static files (CSS, JS, images, fonts) in the browser for a day, so
 // visitors on costly data don't download them again on every page.
 app.use(express.static(path.join(__dirname, "public"), { maxAge: "1d" }));
+// Browsers ask for /favicon.ico and /robots.txt at the site root; serve both
+// instead of returning "not found".
+app.get("/favicon.ico", (req, res) => res.sendFile(path.join(__dirname, "public", "site", "img", "brand", "favicon.ico"), { maxAge: "7d" }));
+// Search engines may list the public site, but not the staff, field or API areas.
+app.get("/robots.txt", (req, res) => res.type("text/plain").send("User-agent: *\nDisallow: /admin\nDisallow: /field\nDisallow: /api\n"));
 // Read submitted HTML forms (application/x-www-form-urlencoded) into req.body.
 app.use(express.urlencoded({ extended: true }));
 
