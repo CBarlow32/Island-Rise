@@ -14,6 +14,6 @@
     </label>
     <p class="small">Works once and expires <%= new Date(expiresAt).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" }) %> MT. This page is the only time it’s shown — if you lose it, create a new one.</p>
     <p class="notice">Send it straight to <%= person.email %> (email or text). Anyone with the link can set up this account, so don’t post it in a group chat.</p>
-    <div class="actions"><a class="button" href="mailto:<%= person.email %>?subject=<%= encodeURIComponent('Your SRCA staff portal account') %>&body=<%= encodeURIComponent('Hi ' + person.first_name + ',\n\nUse this link to set up your SRCA staff portal sign-in. You will need an authenticator app (like Google Authenticator or Microsoft Authenticator) on your phone.\n\n' + link + '\n\nThe link works once and expires in 72 hours.') %>">Open in email</a><a class="button outline" href="/admin/staff">Done</a></div>
+    <div class="actions"><a class="button" href="mailto:<%= person.email %>?subject=<%= encodeURIComponent('Your SR&C staff portal account') %>&body=<%= encodeURIComponent('Hi ' + person.first_name + ',\n\nUse this link to set up your SR&C staff portal sign-in. You will need an authenticator app (like Google Authenticator or Microsoft Authenticator) on your phone.\n\n' + link + '\n\nThe link works once and expires in 72 hours.') %>">Open in email</a><a class="button outline" href="/admin/staff">Done</a></div>
 </section>
 <%- include('partials/foot') %>

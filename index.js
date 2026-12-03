@@ -1,5 +1,5 @@
 // =====================================================================
-// index.js: the starting point of the SRCA web application.
+// index.js: the starting point of the SR&C web application.
 // One Express server runs all three parts of the project:
 //   * the public website for donors and partners  (routes/public.js)
 //   * the staff admin site at /admin              (routes/admin.js)

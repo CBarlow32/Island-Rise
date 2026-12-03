@@ -3,7 +3,7 @@
 // from these lists, so the CRM stores one spelling per country ("United States",
 // never "USA" / "U.S." / "america") and staff can filter by it reliably.
 
-// Shown first: where most donors and partners are, plus SRCA's own region.
+// Shown first: where most donors and partners are, plus SR&C's own region.
 const COMMON_COUNTRIES = [
     "United States",
     "Solomon Islands",

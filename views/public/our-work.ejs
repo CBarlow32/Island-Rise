@@ -1,4 +1,5 @@
-<%_ /* Our work overview: one card per pillar with its approved results. */ _%>
+<%_ /* Our work overview: one card per pillar with its approved results, then */ _%>
+<%_ /* national figures that explain why the work is needed (with sources). */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
@@ -32,6 +33,27 @@
                 </article>
                 <% }) %>
             </div>
+        </div>
+    </section>
+
+    <%_ /* National context, not SR&C results. Figures and labels are editable in */ _%>
+    <%_ /* Site management; if a figure changes, update its source link below too. */ _%>
+    <section class="section" aria-labelledby="why-heading">
+        <div class="container">
+            <h2 id="why-heading" data-copy-field="why_this_work_matters"><%= pageCopy.why_this_work_matters %></h2>
+            <p class="lead" style="max-width: 62ch" data-copy-field="why_intro"><%= pageCopy.why_intro %></p>
+            <div class="stats">
+                <div class="stats-row">
+                    <p class="stat"><span class="stat-num" data-copy-field="stat_education_value"><%= pageCopy.stat_education_value %></span><span class="stat-label" data-copy-field="stat_education_label"><%= pageCopy.stat_education_label %></span></p>
+                    <p class="stat"><span class="stat-num" data-copy-field="stat_water_value"><%= pageCopy.stat_water_value %></span><span class="stat-label" data-copy-field="stat_water_label"><%= pageCopy.stat_water_label %></span></p>
+                    <p class="stat"><span class="stat-num" data-copy-field="stat_poverty_value"><%= pageCopy.stat_poverty_value %></span><span class="stat-label" data-copy-field="stat_poverty_label"><%= pageCopy.stat_poverty_label %></span></p>
+                </div>
+            </div>
+            <p class="small muted" style="margin-top: 16px">Sources:
+                <a href="https://thedocs.worldbank.org/en/doc/73e3fbee825477bf485b8cc3f9fac8d0-0140012025/original/Solomon-Islands.pdf">World Bank, Solomon Islands country brief (school completion)</a> ·
+                <a href="https://www.unicef.org/pacificislands/media/5156/file">UNICEF, Situation of children in the Solomon Islands, Sept 2025 (sanitation)</a> ·
+                <a href="https://humancapital.worldbank.org/en/economy/SLB">World Bank, Human Capital: Solomon Islands (poverty)</a>
+            </p>
         </div>
     </section>
 </main>

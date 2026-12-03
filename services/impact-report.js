@@ -2,7 +2,7 @@
 //
 // Every figure comes from APPROVED field entries (and published spending / stories),
 // so the PDF always matches the website. Nothing is typed in by hand.
-// Uses PDFKit with the SRCA brand fonts and logo in assets/report/.
+// Uses PDFKit with the SR&C brand fonts and logo in assets/report/.
 const path = require("path");
 const PDFDocument = require("pdfkit");
 
@@ -157,7 +157,7 @@ function renderReport(data, { demo = false } = {}) {
         const doc = new PDFDocument({
             size: "LETTER", margins: { top: 64, bottom: 70, left: 56, right: 56 }, bufferPages: true,
             info: {
-                Title: `SRCA ${data.year} Impact Report${demo ? " (sample data)" : ""}`,
+                Title: `SR&C ${data.year} Impact Report${demo ? " (sample data)" : ""}`,
                 Author: "Solomon Rise and Care Association",
                 Subject: "Annual impact report generated from approved field reports"
             }
@@ -228,13 +228,13 @@ function renderReport(data, { demo = false } = {}) {
         doc.moveDown(0.3);
         doc.font("serif").fontSize(32).fillColor(BRAND.navy).text(`${data.year} Impact Report`, left, doc.y, { width });
         doc.moveDown(0.3);
-        para(`Built from ${fmt(data.reports)} field reports approved by SRCA staff${data.asOf ? `, as of ${longDate(data.asOf)}` : ""}.`, { color: BRAND.slate });
+        para(`Built from ${fmt(data.reports)} field reports approved by SR&C staff${data.asOf ? `, as of ${longDate(data.asOf)}` : ""}.`, { color: BRAND.slate });
 
         // Sample-data warning box, so nobody mistakes demo numbers for real results.
         if (demo) {
             doc.moveDown(0.6);
             const y = doc.y;
-            const text = "Demo for a BYU INTEX student project: the figures in this report come from sample data, not SRCA's real results.";
+            const text = "Demo for a BYU INTEX student project: the figures in this report come from sample data, not SR&C's real results.";
             doc.font("semi").fontSize(9.5);
             const h = doc.heightOfString(text, { width: width - 20 }) + 16;
             doc.rect(left, y, width, h).lineWidth(1.2).fillAndStroke("#FDF3F2", BRAND.red);
@@ -242,7 +242,7 @@ function renderReport(data, { demo = false } = {}) {
             doc.y = y + h;
         }
 
-        // SRCA's mission statement, from the organization profile.
+        // SR&C's mission statement, from the organization profile.
         if (data.org.mission) {
             doc.moveDown(0.8);
             para(data.org.mission, { size: 10.5 });
@@ -287,7 +287,7 @@ function renderReport(data, { demo = false } = {}) {
         }
 
         // ---------- Businesses ----------
-        heading("Progress of SRCA businesses");
+        heading("Progress of SR&C businesses");
         if (data.businesses.length) {
             table(
                 [{ label: "Business", width: width * 0.3 }, { label: "Latest month", width: width * 0.16 },
@@ -334,7 +334,7 @@ function renderReport(data, { demo = false } = {}) {
 
         // ---------- How these numbers are counted ----------
         heading("How these numbers are counted");
-        para("Field staff record visits, people served, and business figures on the SRCA field app. A coordinator reviews every entry, and only approved entries count toward this report and the website. Each figure covers entries dated in " + data.year + ". Locations are reported by province so no family's home can be identified, and stories and photos appear only with recorded consent.", { size: 9.5 });
+        para("Field staff record visits, people served, and business figures on the SR&C field app. A coordinator reviews every entry, and only approved entries count toward this report and the website. Each figure covers entries dated in " + data.year + ". Locations are reported by province so no family's home can be identified, and stories and photos appear only with recorded consent.", { size: 9.5 });
         doc.moveDown(0.6);
         note(`${data.org.org_name || "Solomon Rise and Care Association"} · ${data.org.legal_registration || "CT 134 of 2026, Charitable Trust Act"} · solomonriseassociation@gmail.com`);
 
@@ -348,7 +348,7 @@ function renderReport(data, { demo = false } = {}) {
             if (demo) {
                 doc.rect(0, 0, doc.page.width, 22).fill(BRAND.red);
                 doc.font("semi").fontSize(8).fillColor("#FFFFFF")
-                    .text("SAMPLE DATA · BYU INTEX DEMO · NOT SRCA'S REAL RESULTS", 0, 7, { width: doc.page.width, align: "center" });
+                    .text("SAMPLE DATA · BYU INTEX DEMO · NOT SR&C'S REAL RESULTS", 0, 7, { width: doc.page.width, align: "center" });
             }
             const y = doc.page.height - 44;
             doc.moveTo(left, y - 8).lineTo(left + width, y - 8).lineWidth(0.5).strokeColor(BRAND.rule).stroke();

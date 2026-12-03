@@ -184,8 +184,8 @@
     <%_ /* Newsletter opt-in is optional; consent to be contacted is required */ _%>
     <%_ /* (brief: consent on every form). */ _%>
     <div class="field">
-        <label class="choice"><input type="checkbox" name="newsletter_opt_in" value="yes"<% if (v.newsletter_opt_in) { %> checked<% } %>> Send me occasional updates about SRCA's work</label>
-        <label class="choice" id="f-consent_to_contact"><input type="checkbox" name="consent_to_contact" value="yes" required<% if (v.consent_to_contact) { %> checked<% } %><% if (err.consent_to_contact) { %> aria-invalid="true" aria-describedby="e-consent_to_contact"<% } %>> SRCA may contact me about this inquiry</label>
+        <label class="choice"><input type="checkbox" name="newsletter_opt_in" value="yes"<% if (v.newsletter_opt_in) { %> checked<% } %>> Send me occasional updates about SR&amp;C's work</label>
+        <label class="choice" id="f-consent_to_contact"><input type="checkbox" name="consent_to_contact" value="yes" required<% if (v.consent_to_contact) { %> checked<% } %><% if (err.consent_to_contact) { %> aria-invalid="true" aria-describedby="e-consent_to_contact"<% } %>> SR&amp;C may contact me about this inquiry</label>
         <% if (err.consent_to_contact) { %><p class="field-error" id="e-consent_to_contact"><%= err.consent_to_contact %></p><% } %>
     </div>
 

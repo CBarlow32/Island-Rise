@@ -12,7 +12,7 @@
 //   (unique index ux_email_newsletter_once).
 // - The email is built when it is delivered, so someone who unsubscribes after
 //   the click doesn't get it.
-// - Every email has an unsubscribe link and SRCA's mailing address (CAN-SPAM),
+// - Every email has an unsubscribe link and SR&C's mailing address (CAN-SPAM),
 //   plus one-click unsubscribe headers that Gmail and Yahoo expect from bulk senders.
 // - Unsubscribe links use PUBLIC_BASE_URL (https://your-domain). Without it,
 //   newsletters wait in the queue instead of going out with a broken link.
@@ -81,10 +81,10 @@ async function buildMessage(db, job, settings, env = process.env) {
     const text = [
         `Hi ${contact.first_name},`,
         donorUpdates.renderText(data.update.draft_body, data.figures),
-        "Warm regards,\nThe SRCA team",
+        "Warm regards,\nThe SR&C team",
         "—",
         `${org?.org_name || "Solomon Rise and Care Association"}\n${org?.mailing_address || org?.street_address || ""}`.trim(),
-        `You're getting this because you asked for updates about SRCA's work.\nUnsubscribe: ${unsubscribe}`
+        `You're getting this because you asked for updates about SR&C's work.\nUnsubscribe: ${unsubscribe}`
     ].join("\n\n");
     return {
         from: settings.from,

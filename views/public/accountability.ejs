@@ -7,7 +7,7 @@
 
 <main id="main">
 
-    <%_ /* Hero: legal registration and how SRCA keeps its books. */ _%>
+    <%_ /* Hero: legal registration and how SR&C keeps its books. */ _%>
     <section class="hero">
         <div class="container split">
             <div class="grow">
@@ -43,7 +43,7 @@
                     <% }) %>
                 </nav>
                 <% } %>
-                <% if (showDemoNotice) { %><p class="muted small">Sample figures for the demo, not SRCA's real accounts.</p><% } %>
+                <% if (showDemoNotice) { %><p class="muted small">Sample figures for the demo, not SR&amp;C's real accounts.</p><% } %>
             </div>
             <div class="grow">
                 <%_ /* A real table (with a hidden caption and column headers) so screen readers */ _%>
@@ -93,7 +93,7 @@
             <div class="side">
                 <h2 data-copy-field="funding_sources"><%= pageCopy.funding_sources %></h2>
                 <ul class="tag-list">
-                    <li><span>The Lindley Family</span><span class="tag solid">Primary</span></li>
+                    <li><span>Orchard Charities</span><span class="tag solid">Primary</span></li>
                     <li><span>Other donors</span><span class="tag">Supplementing</span></li>
                     <li><span>Church P-13 funds (tuition)</span><span class="tag">Authorized provider</span></li>
                     <li><span>Church grants</span><span class="tag">Potential</span></li>
@@ -111,7 +111,7 @@
                     <p class="muted small">Built automatically from field reports approved by our staff, so it always matches this site.</p>
                     <ul class="impact-report-links">
                         <% reportYears.forEach((y) => { %>
-                        <li><a href="/impact-report/<%= y %>.pdf" download="SRCA-Impact-Report-<%= y %>.pdf"><strong><%= y %> impact report</strong> <span class="muted small">(PDF)</span></a></li>
+                        <li><a href="/impact-report/<%= y %>.pdf" download="SRandC-Impact-Report-<%= y %>.pdf"><strong><%= y %> impact report</strong> <span class="muted small">(PDF)</span></a></li>
                         <% }) %>
                     </ul>
                 </div>
@@ -151,7 +151,7 @@
     <section class="section" id="governance" aria-labelledby="governance-title">
         <div class="container">
             <p class="eyebrow">Governance</p>
-            <h2 id="governance-title">Who leads SRCA, and how decisions are made</h2>
+            <h2 id="governance-title">Who leads SR&amp;C, and how decisions are made</h2>
             <% if (profile && profile.decision_making) { %>
             <p class="lead governance-lead"><%= profile.decision_making %></p>
             <% } %>
@@ -175,7 +175,7 @@
     </section>
     <% } %>
 
-    <%_ /* SRCA's rules, with a photo of field officers. */ _%>
+    <%_ /* SR&C's rules, with a photo of field officers. */ _%>
     <section class="section tint">
         <div class="container">
             <div class="split center">
@@ -188,7 +188,7 @@
                     </ol>
                 </div>
                 <figure class="side photo-fig">
-                    <img src="/site/img/photos/field-officers.webp" alt="Two SRCA field officers smiling on a porch, one holding a phone" width="560" height="700" loading="lazy" decoding="async">
+                    <img src="/site/img/photos/field-officers.webp" alt="Two SR&amp;C field officers smiling on a porch, one holding a phone" width="560" height="700" loading="lazy" decoding="async">
                     <figcaption data-copy-field="srca_field_officers_record_what"><%= pageCopy.srca_field_officers_record_what %></figcaption>
                 </figure>
             </div>

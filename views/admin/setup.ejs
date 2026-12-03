@@ -1,12 +1,12 @@
 <%_ /* Account setup page opened from a one-time link: choose a password and */ _%>
 <%_ /* connect an authenticator app. Works before the person has signed in. */ _%>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Set up your account | SRCA</title><link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/admin/admin.css') : '/admin/admin.css' %>"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Set up your account | SR&amp;C</title><link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/admin/admin.css') : '/admin/admin.css' %>"></head>
 <body class="login-body"><main class="login-card setup-card">
 <img class="login-logo" src="/site/img/brand/srca-icon.svg" alt="">
 <%_ /* Three states: invalid link, finished, or the setup form. */ _%>
 <% if (!invite) { %>
     <h1>This link doesn’t work.</h1>
-    <p class="muted">It may have expired, already been used, or been replaced by a newer link. Ask your SRCA administrator to send you a new one.</p>
+    <p class="muted">It may have expired, already been used, or been replaced by a newer link. Ask your SR&amp;C administrator to send you a new one.</p>
     <a href="/admin/login">← Go to staff sign in</a>
 <% } else if (done) { %>
     <h1>You’re all set, <%= invite.first_name %>.</h1>
@@ -24,7 +24,7 @@
         <p class="small" id="pw-help">At least 14 characters. A short sentence works well.</p>
         <label>Type it again<input type="password" name="confirm" autocomplete="new-password" minlength="14" maxlength="72" required></label>
         <h2 class="setup-step">2. Connect your authenticator app</h2>
-        <p class="small">In Google Authenticator, Microsoft Authenticator, or a similar app, add an account and choose <strong>Enter a setup key</strong>. Use “SRCA Staff” as the name and this key (time-based):</p>
+        <p class="small">In Google Authenticator, Microsoft Authenticator, or a similar app, add an account and choose <strong>Enter a setup key</strong>. Use “SR&amp;C Staff” as the name and this key (time-based):</p>
         <%_ /* The setup key and an otpauth:// link that opens the authenticator app on */ _%>
         <%_ /* a phone. */ _%>
         <p class="setup-key" aria-label="Setup key"><%= secret %></p>
