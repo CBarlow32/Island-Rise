@@ -1,3 +1,5 @@
+<%_ /* One milestone: its status, the team's progress report, approve / request */ _%>
+<%_ /* changes, and recording the funding release. */ _%>
 <%
 const endpoint = base + '/milestones/' + m.milestone_id;
 const status = m.released_at ? 'Funding released' : m.report_approved_at ? 'Report approved' : m.report_feedback ? 'Changes requested' : m.progress_report ? 'Awaiting review' : 'Awaiting report';

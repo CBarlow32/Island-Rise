@@ -1,13 +1,25 @@
+// =====================================================================
+// routes/media.js: staff forms for creating stories, uploading photos and
+// recording consent (brief: "each story and photo records who gave consent
+// and when ... photos of children need a guardian's consent").
+// New stories and photos always start as drafts; an editor or admin
+// publishes them later in the site manager (routes/site.js).
+// =====================================================================
 const express = require("express");
 const crypto = require("crypto");
 const media = require("../services/media-management");
 const storage = require("../services/photo-storage");
 const { loadItem, validate, addVersion, fail } = require("../services/site-content");
 
+// Built as a function so routes/admin.js can pass in the database and its
+// shared permission check (writable) and audit-log helper.
 module.exports = function mediaRouter({ db, writable, audit }) {
     const router = express.Router();
     const validId = value => /^[1-9]\d*$/.test(value) && Number(value) <= 2147483647;
 
+    // Shows the "create a story" or "upload a photo" form. If the page was opened
+    // from a consent record or a field entry (?consent= / ?entry=), that choice
+    // is filled in already, but only if it is still a valid, active option.
     async function creationForm(req, res, kind, error) {
         const fields = await media.fields(db, kind);
         if (kind === "stories") fields.unshift({ key: "title", label: "Story title", max: 150, required: true }, { key: "body", label: "Story text", max: 30000, multiline: true, required: true });
@@ -22,18 +34,25 @@ module.exports = function mediaRouter({ db, writable, audit }) {
         res.status(error?.status || 200).render("admin/media-new", { title: kind === "photos" ? "Upload a photo" : "Create a story", kind, fields,
             editing: { people_count: "", children_count: "", ...initial, ...req.body }, error: error?.message });
     }
+    // The same two routes (show form, save form) are created for stories and photos.
     for (const kind of ["stories", "photos"]) {
         router.get("/" + kind + "/new", writable, (req, res) => creationForm(req, res, kind));
         router.post("/" + kind + "/new", writable, async (req, res) => {
             let savedFile;
             try {
+                // Check the form values first (services/media-management.js).
                 const content = media.validate(kind, req.body);
                 let prepared;
                 if (kind === "photos") {
+                    // Photos are resized and compressed to WebP on upload (brief: images are
+                    // compressed and resized automatically), then saved under a random name so
+                    // file names can't be guessed.
                     if (!req.file) throw fail(400, "Choose a JPG, PNG, or WebP photo to upload.");
                     prepared = await storage.preparePhoto(req.file.buffer);
                     savedFile = await storage.savePhoto(crypto.randomUUID(), prepared.buffer);
                 }
+                // Save the database rows in one transaction: the story/photo itself, its
+                // first draft version for the version history, and an audit-log row.
                 const id = await db.transaction(async trx => {
                     let id;
                     if (kind === "stories") {
@@ -58,9 +77,12 @@ module.exports = function mediaRouter({ db, writable, audit }) {
                     await audit(trx, req.staff, "create", kind === "photos" ? "photo" : "story", id);
                     return id;
                 });
+                // The photo file belongs to the saved row now, so don't delete it below.
                 savedFile = null;
                 res.redirect(303, `/admin/site/${kind}/${id}?action=saved`);
             } catch (error) {
+                // If anything failed after the file was saved, delete the file so no
+                // orphan photos are left in storage.
                 if (savedFile) await storage.removePhoto(savedFile.storage_key);
                 if (error.status === 400) return creationForm(req, res, kind, error);
                 throw error;
@@ -68,6 +90,9 @@ module.exports = function mediaRouter({ db, writable, audit }) {
         });
     }
 
+    // Staff preview of a photo (any status). Photos are stored privately, so this
+    // route checks the id and then streams the file or redirects to a short-lived
+    // storage link.
     router.get("/photos/:id/image", async (req, res) => {
         if (!validId(req.params.id)) return res.sendStatus(404);
         const photo = await db("srca.photo").where({ photo_id: req.params.id }).first("storage_key");
@@ -78,6 +103,9 @@ module.exports = function mediaRouter({ db, writable, audit }) {
         return res.type("webp").sendFile(source.file, { cacheControl: false });
     });
 
+    // ---- Record consent -----------------------------------------------------
+    // Saves who gave consent, when, how (written/verbal/digital), and for a child
+    // the guardian's name. Every value is length-checked on the server.
     router.get("/consents/new", writable, (req, res) => res.render("admin/consent-new", { title: "Record consent", editing: {}, error: null }));
     router.post("/consents/new", writable, async (req, res) => {
         try {
@@ -90,6 +118,7 @@ module.exports = function mediaRouter({ db, writable, audit }) {
             const is_minor = req.body.is_minor === "yes";
             if (is_minor && !guardian_name) throw fail(400, "Record the guardian’s name for a child.");
             const given = field("given_at", 10, true);
+            // The consent date must be a real date and not in the future.
             if (!/^\d{4}-\d{2}-\d{2}$/.test(given) || !Number.isFinite(Date.parse(given)) || new Date(given).toISOString().slice(0, 10) !== given || Date.parse(given) > Date.now()) throw fail(400, "Enter a valid consent date on or before today.");
             const consent_method = field("consent_method", 30, true);
             if (!["written", "verbal", "digital"].includes(consent_method)) throw fail(400, "Choose how consent was given.");
@@ -100,6 +129,8 @@ module.exports = function mediaRouter({ db, writable, audit }) {
                 await audit(trx, req.staff, "create", "consent", row.consent_id);
                 return row.consent_id;
             });
+            // The photo upload form can add a consent record without leaving the page
+            // (it asks for JSON); a normal form post goes to the new record's page.
             if (req.accepts(["html", "json"]) === "json") {
                 return res.status(201).json(media.consentOption({ ...data, consent_id: id }));
             }
@@ -110,7 +141,11 @@ module.exports = function mediaRouter({ db, writable, audit }) {
             throw error;
         }
     });
+    // Consent choices for the photo form's dropdown (JSON).
     router.get("/consents/options", async (req, res) => res.json(await media.listConsents(db)));
+    // Link an existing photo to another consent record (one per person shown).
+    // The link is saved as a new draft version, so an editor reviews it before
+    // it goes public. Withdrawn consent can't be linked.
     router.post("/consents/:id/photos", writable, async (req, res) => {
         const consentId = req.params.id;
         const photoId = req.body.photo_id;
@@ -133,6 +168,9 @@ module.exports = function mediaRouter({ db, writable, audit }) {
         });
         res.redirect(303, `/admin/site/photos/${photoId}?action=${added ? "consentLinked" : "alreadyLinked"}`);
     });
+    // ---- One consent record -------------------------------------------------
+    // Shows everything that depends on this consent: stories, published photos and
+    // drafts that use it, so staff can see what withdrawing it would remove.
     router.get("/consents/:id", async (req, res) => {
         if (!validId(req.params.id)) return res.sendStatus(404);
         const consent = await db("srca.consent as c").join("srca.staff_user as s", "s.staff_id", "c.recorded_by")

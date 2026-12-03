@@ -21,6 +21,7 @@ const PARTNER_TYPES = ["donor", "funder", "university", "business"];
 const TARGET_GROWTH = 0.25;
 const WINDOW_MONTHS = 6;
 
+// Small helpers for "YYYY-MM" month keys, used for every month calculation.
 const monthKey = d => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const addMonths = (key, n) => { const [y, m] = key.split("-").map(Number); return monthKey(new Date(Date.UTC(y, m - 1 + n, 1))); };
 const monthLabel = key => { const [y, m] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }); };
@@ -36,6 +37,7 @@ function normalizeSource(page) {
 
 // Everything the dashboard panel needs for KR2. `now` and `baselineMonth` can be passed in for tests.
 async function inquiryKr(db, { now = new Date(), baselineMonth = process.env.OKR_BASELINE_MONTH, months = WINDOW_MONTHS } = {}) {
+    // Count non-spam inquiries per month, type and source page in one query.
     const rows = await db("srca.inquiry as i")
         .join("srca.inquiry_type as t", "t.inquiry_type_id", "i.inquiry_type_id")
         .where("i.is_spam", false)
@@ -56,6 +58,8 @@ async function inquiryKr(db, { now = new Date(), baselineMonth = process.env.OKR
         sources[s].total += n;
     }
 
+    // Baseline month, the six months shown on the chart, and the latest complete
+    // month to compare with the baseline.
     const firstMonth = Object.keys(partnersByMonth).sort()[0] || null;
     const baseline = validMonth(baselineMonth) ? baselineMonth : firstMonth;
     const window = Array.from({ length: months }, (_, i) => addMonths(current, i - months + 1));
@@ -112,6 +116,7 @@ const SYNC_TARGET = 0.95;
 const RECORD_TARGET_SECONDS = 180;
 const LEFT_OPEN_SECONDS = 2 * 60 * 60;
 
+// Sync success rate and time to record a visit (see the explanation above).
 async function syncKr(db, { baselineMonth = process.env.OKR_BASELINE_MONTH } = {}) {
     const since = validMonth(baselineMonth) ? `${baselineMonth}-01T00:00:00Z` : null;
 
@@ -132,6 +137,8 @@ async function syncKr(db, { baselineMonth = process.env.OKR_BASELINE_MONTH } = {
     const synced = perEntry.filter(r => r.ok).length;
     const rate = entries ? synced / entries : null;
 
+    // Median: the middle value of the sorted times (average of the middle two
+    // when there is an even number).
     const all = times.map(t => Number(t.secs)).filter(v => v >= 0);
     const timed = all.filter(v => v <= LEFT_OPEN_SECONDS).sort((a, b) => a - b);
     const median = timed.length ? (timed.length % 2 ? timed[(timed.length - 1) / 2] : (timed[timed.length / 2 - 1] + timed[timed.length / 2]) / 2) : null;
@@ -153,4 +160,5 @@ async function syncKr(db, { baselineMonth = process.env.OKR_BASELINE_MONTH } = {
     };
 }
 
+// Used by the admin dashboard (routes/admin.js) and its tests.
 module.exports = { inquiryKr, syncKr, normalizeSource, PARTNER_TYPES, TARGET_GROWTH, SYNC_TARGET, RECORD_TARGET_SECONDS };

@@ -13,7 +13,12 @@ const createAdminRouter = require("../routes/admin");
 const createPublicRouter = require("../routes/public");
 const pageDefinitions = require("../services/page-content").definitions;
 
+// Covers the staff security rules end to end: MFA sign-in, a replayed code
+// being refused, sessions ending after a password/MFA change, CSRF checks,
+// and what admin, editor and viewer may each do.
 test("MFA login, session invalidation, CSRF and staff role permissions", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_auth_test_" + crypto.randomBytes(6).toString("hex");
     const originalKey = process.env.MFA_ENCRYPTION_KEY;
     const originalSession = process.env.ADMIN_SESSION_SECRET;
@@ -26,7 +31,11 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            // Point the app's "srca.table" queries at the test schema, so the
+            // routes and services run unchanged.
             const mapDb = connection => {
                 const mapped = table => connection(table);
                 mapped.raw = (sql, ...bindings) => connection.raw(sql.replaceAll("srca.", schema + "."), ...bindings);
@@ -50,6 +59,8 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
                 await local("srca.staff_user").insert({ staff_id: index + 1, role_id: index + 1, first_name: "Test", last_name: role, email: accounts[role].email, password_hash: passwordHash, mfa_secret: encryptSecret(secret), mfa_enabled: true });
             }
             await local("srca.page_version").insert({ page_id: 1, version_number: 1, body_markdown: "Old sample copy", status: "published", created_by: 1 });
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.locals.siteCss = fs.readFileSync(
                 path.join(__dirname, "../public/site/site.css"),
@@ -64,6 +75,7 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             app.use(publicRouter);
             server = await new Promise((resolve, reject) => { const s = app.listen(0, "127.0.0.1", err => err ? reject(err) : resolve(s)); });
             const origin = `http://127.0.0.1:${server.address().port}`;
+            // A tiny browser: keeps the session cookie between requests.
             function client() {
                 let cookie = "";
                 return async (url, options = {}) => {
@@ -75,6 +87,7 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             }
             const token = html => { const match = html.match(/name="_csrf" value="([a-f0-9]+)"/); assert.ok(match, "CSRF token is present"); return match[1]; };
             const post = (c, url, body) => c(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+            // Signs in through the real login form (password + authenticator code).
             async function signIn(role, changes = {}) {
                 const c = client(), page = await c("/admin/login"), csrf = token(page.body);
                 const response = await post(c, "/admin/login", { _csrf: csrf, email: accounts[role].email, password, code: otp.generateSync({ secret: accounts[role].secret }), ...changes });
@@ -320,8 +333,11 @@ test("MFA login, session invalidation, CSRF and staff role permissions", async (
             const adminCsrf = token((await admin.c("/admin/contacts")).body);
             assert.equal((await post(admin.c, "/admin/logout", { _csrf: adminCsrf })).status, 303);
             assert.equal((await admin.c("/admin/contacts")).location, "/admin/login");
+            // Roll back so nothing from this test is kept.
             await trx.rollback();
         });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await testDb.destroy();

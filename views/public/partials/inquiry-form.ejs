@@ -4,6 +4,7 @@
     Fields match srca.contact / srca.inquiry. Validation is repeated on the server.
 %>
 <%
+    // v = the visitor's answers (kept after an error), err = error messages.
     const v = values || {};
     const err = errors || {};
     const checked = (list, id) => (list || []).map(Number).includes(Number(id));
@@ -17,9 +18,13 @@
         message: "Message", consent_to_contact: "Permission to contact you"
     };
 %>
+<%_ /* novalidate turns off the browser's own pop-ups so every visitor gets the */ _%>
+<%_ /* same clear error summary from the server. */ _%>
 <form class="inquiry-form" method="post" action="<%= action %>" novalidate>
     <% if (typeof previewMeta !== 'undefined' && previewMeta) { %><fieldset disabled class="preview-disabled"><legend class="sr-only">Preview only</legend><% } %>
 
+    <%_ /* Error summary at the top: role="alert" makes screen readers read it at */ _%>
+    <%_ /* once, and each item links to its field. */ _%>
     <% if (errorKeys.length) { %>
     <div class="form-errors" role="alert" tabindex="-1" id="form-errors">
         <h2>Please fix <%= errorKeys.length === 1 ? "1 thing" : errorKeys.length + " things" %> below</h2>
@@ -31,6 +36,7 @@
     </div>
     <% } %>
 
+    <%_ /* Which page the visitor came from (brief: captured automatically). */ _%>
     <input type="hidden" name="source_page" value="<%= v.source_page || '' %>">
 
     <%# Spam trap: hidden from people, bots fill it in. %>
@@ -39,6 +45,8 @@
         <input id="f-website" name="website" type="text" tabindex="-1" autocomplete="off">
     </div>
 
+    <%_ /* Every field has a visible <label> tied to it with for/id (WCAG 2.2 AA). */ _%>
+    <%_ /* autocomplete values let phones fill in name, email and phone. */ _%>
     <div class="field">
         <label for="f-inquiry_type">I am</label>
         <select id="f-inquiry_type" name="inquiry_type" required<% if (err.inquiry_type) { %> aria-invalid="true" aria-describedby="e-inquiry_type"<% } %>>
@@ -126,6 +134,7 @@
         </div>
     </div>
 
+    <%_ /* Giving range only shows for donors and funders (data-show-for). */ _%>
     <div class="field" data-show-for="donor funder">
         <label for="f-giving_range_id">Giving range <span class="optional">(donors and funders, optional)</span></label>
         <select id="f-giving_range_id" name="giving_range_id">
@@ -142,6 +151,8 @@
         <% if (err.university_program) { %><p class="field-error" id="e-university_program"><%= err.university_program %></p><% } %>
     </div>
 
+    <%_ /* Checkbox groups use <fieldset> and <legend> so screen readers read the */ _%>
+    <%_ /* question with each choice. */ _%>
     <fieldset class="field" id="f-pillars"<%- invalid("pillars") %>>
         <legend>Which work interests you? <span class="optional">(choose one or more)</span></legend>
         <div class="choice-list">
@@ -168,6 +179,8 @@
         <% if (err.message) { %><p class="field-error" id="e-message"><%= err.message %></p><% } %>
     </div>
 
+    <%_ /* Newsletter opt-in is optional; consent to be contacted is required */ _%>
+    <%_ /* (brief: consent on every form). */ _%>
     <div class="field">
         <label class="choice"><input type="checkbox" name="newsletter_opt_in" value="yes"<% if (v.newsletter_opt_in) { %> checked<% } %>> Send me occasional updates about SRCA's work</label>
         <label class="choice" id="f-consent_to_contact"><input type="checkbox" name="consent_to_contact" value="yes" required<% if (v.consent_to_contact) { %> checked<% } %><% if (err.consent_to_contact) { %> aria-invalid="true" aria-describedby="e-consent_to_contact"<% } %>> SRCA may contact me about this inquiry</label>

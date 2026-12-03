@@ -51,6 +51,7 @@ const ALL_COUNTRIES = [
 // The second dropdown group leaves out the common ones so nothing is listed twice.
 const OTHER_COUNTRIES = ALL_COUNTRIES.filter((c) => !COMMON_COUNTRIES.includes(c));
 
+// US states, shown only when the visitor picks "United States".
 const US_STATES = [
     "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado", "Connecticut", "Delaware",
     "District of Columbia", "Florida", "Georgia", "Hawaii", "Idaho", "Illinois", "Indiana", "Iowa",
@@ -61,4 +62,5 @@ const US_STATES = [
     "Vermont", "Virginia", "Washington", "West Virginia", "Wisconsin", "Wyoming"
 ];
 
+// Export the lists for the inquiry form view and for validating submissions.
 module.exports = { COMMON_COUNTRIES, OTHER_COUNTRIES, ALL_COUNTRIES, US_STATES };

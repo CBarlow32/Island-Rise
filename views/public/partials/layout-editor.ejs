@@ -1,5 +1,10 @@
+<%_ /* Staff-only toolbar for the "edit in place" preview (never shown to visitors). */ _%>
+<%_ /* Staff click outlined text on the real page, edit it in a dialog, and save */ _%>
+<%_ /* a draft. public/admin/page-layout.js runs the editing. */ _%>
 <aside class="layout-toolbar" aria-label="Page editor">
     <div><strong>Page editor</strong><span>Select outlined text to edit it.</span></div>
+    <%_ /* The draft form carries the CSRF token and the version the editor started */ _%>
+    <%_ /* from, so the save is refused if someone else saved a newer version. */ _%>
     <form id="layout-draft" method="post" action="/admin/site/pages/<%= previewMeta.pageId %>/draft">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
         <input type="hidden" name="base_version" value="<%= previewMeta.baseVersion %>">
@@ -14,6 +19,7 @@
         <a href="/admin/site/pages/<%= previewMeta.pageId %>">Back to editor</a>
     </form>
 </aside>
+<%_ /* Dialog for editing one piece of text. */ _%>
 <dialog id="layout-dialog" aria-labelledby="layout-label">
     <form method="dialog">
         <label for="layout-value" id="layout-label"></label>

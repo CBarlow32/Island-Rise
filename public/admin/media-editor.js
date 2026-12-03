@@ -1,3 +1,6 @@
+// Consent dialog on the photo and story editors: lets staff record a new
+// consent without leaving the page, then selects it in the form.
+// Without JavaScript the "Record consent" link opens the full form instead.
 const trigger = document.querySelector("[data-record-consent]");
 const dialog = document.querySelector("[data-consent-dialog]");
 
@@ -8,11 +11,14 @@ if (dialog && trigger) {
     const submit = form.querySelector('[type="submit"]');
     const guardian = form.elements.guardian_name;
 
+    // Show the button (it starts hidden so it never appears without JavaScript).
     trigger.hidden = false;
     trigger.addEventListener("click", () => dialog.showModal());
     dialog.querySelector("[data-cancel]").addEventListener("click", () => dialog.close());
+    // A child's consent needs a guardian's name.
     form.elements.is_minor.addEventListener("change", () => { guardian.required = form.elements.is_minor.checked; });
     dialog.addEventListener("cancel", event => { if (submit.disabled) event.preventDefault(); });
+    // Send the dialog form in the background and ask for JSON back.
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (submit.disabled) return;
@@ -28,6 +34,7 @@ if (dialog && trigger) {
             if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Check your staff session before trying again.");
             const record = await response.json();
             if (!response.ok) throw new Error(record.error || "Unable to save consent.");
+            // Stories use a dropdown (one consent); photos use checkboxes (one per person).
             const select = document.querySelector('select[name="consent_id"]');
             if (select) {
                 select.add(new Option(record.label, record.value, false, true));

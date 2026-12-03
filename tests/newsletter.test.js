@@ -16,7 +16,11 @@ const { encryptSecret, bcrypt, otp } = require("../services/admin-security");
 const createAdminRouter = require("../routes/admin");
 const { deliverOne } = require("../services/email-outbox");
 
+// An approved update reaches each subscriber once, every email has an
+// unsubscribe link, and unsubscribing cancels emails still waiting.
 test("approved donor update goes to every subscriber once, with a working unsubscribe link", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_news_test_" + crypto.randomBytes(6).toString("hex");
     const saved = { key: process.env.MFA_ENCRYPTION_KEY, session: process.env.ADMIN_SESSION_SECRET };
     process.env.MFA_ENCRYPTION_KEY = crypto.randomBytes(32).toString("hex");
@@ -28,7 +32,11 @@ test("approved donor update goes to every subscriber once, with a working unsubs
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            // Point the app's "srca.table" queries at the test schema, so the
+            // routes and services run unchanged.
             const mapDb = connection => {
                 const mapped = table => connection(table);
                 mapped.raw = (sql, ...bindings) => connection.raw(sql.replaceAll("srca.", schema + "."), ...bindings);
@@ -64,6 +72,8 @@ test("approved donor update goes to every subscriber once, with a working unsubs
             await local("srca.donor_update").where({ donor_update_id: updateId }).update({ draft_body: `Because of you, {{fig:${fig.figure_id}}} children stayed in school.` });
             const [draft] = await local("srca.donor_update").insert({ title: "Draft only", period_start: "2026-11-01", period_end: "2026-11-30", draft_body: "x", status: "draft", created_by: 2 }).returning("donor_update_id");
 
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
@@ -77,6 +87,7 @@ test("approved donor update goes to every subscriber once, with a working unsubs
             const client = () => { let cookie = ""; return async (url, options = {}) => { const r = await fetch(origin + url, { ...options, redirect: "manual", headers: { ...(options.headers || {}), ...(cookie ? { cookie } : {}) } }); const set = r.headers.getSetCookie(); if (set.length) cookie = set[0].split(";")[0]; return { status: r.status, location: r.headers.get("location"), body: await r.text() }; }; };
             const token = html => html.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
             const post = (c, url, body) => c(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+            // Signs in through the real login form (password + authenticator code).
             async function signIn(role) { const c = client(), page = await c("/admin/login"); await post(c, "/admin/login", { _csrf: token(page.body), email: accounts[role].email, password, code: otp.generateSync({ secret: accounts[role].secret }) }); return c; }
 
             const editor = await signIn("editor");
@@ -151,6 +162,8 @@ test("approved donor update goes to every subscriber once, with a working unsubs
 
             throw new Error("rollback");
         }).catch(error => { if (error.message !== "rollback") throw error; });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]);

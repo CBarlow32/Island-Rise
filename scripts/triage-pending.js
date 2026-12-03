@@ -23,6 +23,7 @@ async function main() {
     else console.log(`Done: ${saved} triaged, ${pending - saved} failed (they will be retried next run).`);
 }
 
+// Close the database connection when finished so the command exits.
 main()
     .catch((error) => { console.error(error); process.exitCode = 1; })
     .finally(() => db.destroy());

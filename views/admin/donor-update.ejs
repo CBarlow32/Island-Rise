@@ -1,3 +1,6 @@
+<%_ /* One donor update: preview (every figure links to its source entries), edit, */ _%>
+<%_ /* approve, send to subscribers, and the plain-text copy. Warnings at the top */ _%>
+<%_ /* flag figures that are out of date and numbers typed without a source. */ _%>
 <%- include('partials/head') %>
 <%
 const num = v => v == null ? null : Number(v).toLocaleString('en-US');
@@ -8,16 +11,19 @@ const isDraft = update.status === 'draft';
 <section class="page-heading"><div><p class="eyebrow">DONOR UPDATE · <%= update.status.toUpperCase() %></p><h1><%= update.title %></h1>
   <p>Period <%= date(update.period_start) %> – <%= date(update.period_end) %> · drafted by <%= update.creator_first %> <%= update.creator_last %> on <%= date(update.created_at) %> · <%= update.model_name ? 'written by ' + update.model_name : 'template draft (AI unavailable)' %><% if (update.approved_at) { %> · approved by <%= update.approver_first %> <%= update.approver_last %> on <%= date(update.approved_at) %><% } %></p></div></section>
 
+<%_ /* Warnings that must be fixed before approving. */ _%>
 <% if (flash) { %><div class="notice" role="status"><%= flash %></div><% } %>
 <% if (stale.length) { %><div class="notice error" role="alert"><strong>Out of date:</strong> a source entry for <%= stale.map(f => f.figure_label).join('; ') %> has changed since drafting. Create a new draft for this period instead of approving this one.</div><% } %>
 <% if (missing.length) { %><div class="notice error" role="alert">The draft refers to a figure that no longer exists (shown as [missing figure]). Remove it before approving.</div><% } %>
 <% if (unlinked.length) { %><div class="notice" role="status"><strong>Check these numbers:</strong> <%= unlinked.join(', ') %> <%= unlinked.length === 1 ? 'is' : 'are' %> typed in the text and not linked to any entry. Replace them with a figure token or confirm they are correct (for example, a year).</div><% } %>
 
+<%_ /* The left column changes with the update's status: draft -> approved -> sent. */ _%>
 <section class="detail-layout">
   <div>
     <div class="panel">
       <p class="eyebrow">PREVIEW</p><h2><%= isDraft ? 'Draft' : 'Update' %></h2>
       <p class="small">Every highlighted number links to the approved field entries it was calculated from.</p>
+      <%_ /* The preview HTML is built and escaped in services/donor-update.js. */ _%>
       <div class="draft-preview"><%- html %></div>
     </div>
 
@@ -42,6 +48,7 @@ const isDraft = update.status === 'draft';
     </div>
     <% } %>
 
+    <%_ /* After approval: send to subscribers and show delivery counts. */ _%>
     <% if (!isDraft) { %>
     <div class="panel" id="send">
       <p class="eyebrow">SUBSCRIBERS</p><h2>Send to subscribers</h2>
@@ -72,6 +79,7 @@ const isDraft = update.status === 'draft';
     <% } %>
   </div>
 
+  <%_ /* Every figure with the approved entries it was calculated from. */ _%>
   <aside class="panel soft">
     <p class="eyebrow">SOURCES</p><h2>Figures</h2>
     <p class="small">Calculated by the app from approved entries in the period, not by the AI.</p>

@@ -1,3 +1,6 @@
+// Usage: node scripts/create-pending-staff.js email role "First" "Last"
+// The account gets an unknown random password, so nobody can use it until
+// it is set up with provision-admin.js --reset (or a setup link).
 // Create a staff record that cannot sign in until the recipient enrolls MFA.
 const crypto = require("crypto");
 const db = require("../db");

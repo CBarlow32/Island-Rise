@@ -1,9 +1,12 @@
+<%_ /* Newsletter unsubscribe page. Opening the link only shows a button (email */ _%>
+<%_ /* scanners open links automatically); pressing the button unsubscribes. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
     <section class="hero">
         <div class="container" style="max-width: 760px">
             <p class="eyebrow">Email updates</p>
+            <%_ /* Three states: done, link not found, or asking to confirm. */ _%>
             <% if (done) { %>
             <h1>You're unsubscribed.</h1>
             <p class="lead">You won't get any more updates from SRCA. If you change your mind, tick "Send me occasional updates" next time you contact us.</p>

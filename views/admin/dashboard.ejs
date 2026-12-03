@@ -1,3 +1,7 @@
+<%_ /* Overview dashboard (/admin): "needs attention" cards (overdue inquiries, */ _%>
+<%_ /* unassigned inquiries, field entries to review, drafts), the OKR panels and */ _%>
+<%_ /* the list of inquiries with no staff response after five business days. */ _%>
+<%_ /* This is the "meaningful metric" logged-in users see (IS 403). */ _%>
 <%- include('partials/head') %>
 <section class="page-heading"><div><p class="eyebrow">YOUR WORKSPACE</p><h1>Good to see you, <%= staff.first_name %>.</h1><p>Here’s what needs your attention today.</p></div><a class="button outline" href="/admin/contacts">View contacts →</a></section>
 <% if (!emailEnabled) { %><div class="notice">Email delivery is not configured. New inquiries and notifications are saved until it is enabled. <a href="/admin/emails">Review email activity</a></div><% } %>

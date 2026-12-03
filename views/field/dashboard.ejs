@@ -1,3 +1,6 @@
+<%_ /* Field app home screen (offline-first progressive web app). Shows the */ _%>
+<%_ /* connection status, how many entries are waiting to sync, conflicts to */ _%>
+<%_ /* resolve, and the Sync Now button. public/field/field.js runs it. */ _%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,10 +10,13 @@
 
     <title>SRCA Field App</title>
 
+    <%_ /* manifest.json lets staff install the app on their phone's home screen. */ _%>
     <link rel="stylesheet" href="/field/field.css">
     <link rel="manifest" href="/field/manifest.json">
 </head>
 
+<%_ /* The staff id and CSRF token are given to field.js through data- attributes, */ _%>
+<%_ /* so it can sign sync requests without another trip to the server. */ _%>
 <body data-staff-id="<%= staffId %>"
       data-csrf-token="<%= csrfToken %>">
 
@@ -20,6 +26,7 @@
 
     <main>
 
+    <%_ /* Online/offline status and whether the app is ready to work with no signal. */ _%>
     <p id="connection-status" class="connection-status">
         Checking connection...
     </p>
@@ -38,6 +45,7 @@
             + New Entry
         </a>
 
+        <%_ /* Counts filled in by field.js from the entries saved on this phone. */ _%>
         <div class="stat-card">
             <p>Pending Sync</p>
             <h2 id="pending-count">0</h2>
@@ -57,6 +65,8 @@
             View Entry History
         </a>
 
+        <%_ /* Sync Now sends waiting entries; sync also happens automatically when a */ _%>
+        <%_ /* connection returns. */ _%>
         <button type="button" id="sync-button" class="btn primary">
             Sync Now
         </button>
@@ -73,12 +83,14 @@
 
     </main>
 
+    <%_ /* Bottom navigation, sized for thumbs on a small phone. */ _%>
     <nav class="bottom-nav">
         <a href="/field/" aria-current="page">Home</a>
         <a href="/field/new-entry">New Entry</a>
         <a href="/field/history">History</a>
     </nav>
 
+    <%_ /* offline-db.js stores entries on the phone (IndexedDB); field.js is the app. */ _%>
     <script src="/field/offline-db.js" defer></script>
     <script src="/field/field.js" defer></script>
 

@@ -1,3 +1,7 @@
+<%_ /* Get involved (brief: separate paths for donors, universities and */ _%>
+<%_ /* businesses, each ending at the inquiry form with the type already filled */ _%>
+<%_ /* in). Universities go to the project board, where each project has its own */ _%>
+<%_ /* application form. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
@@ -10,6 +14,7 @@
     </section>
 
     <%- include("partials/managed-content") %>
+    <%_ /* The three path cards. The chosen path (?type=) is highlighted. */ _%>
     <section class="section-sm tint">
         <div class="container">
             <div class="cards path-cards">
@@ -38,7 +43,10 @@
                 <h2 id="converter-title" data-copy-field="your_gift_in_solomon_dollars"><%= pageCopy.your_gift_in_solomon_dollars %></h2>
                 <p class="muted" data-copy-field="most_of_what_srca_pays"><%= pageCopy.most_of_what_srca_pays %></p>
             </div>
+            <%_ /* method="get" means the converter works without JavaScript: the page reloads */ _%>
+            <%_ /* with ?usd=. converter.js updates the number instantly when JavaScript runs. */ _%>
             <form class="grow converter" method="get" action="/get-involved#converter" data-rate="<%= converter.rate %>">
+                <%_ /* In a staff preview the form is shown but disabled. */ _%>
                 <% if (previewMeta) { %><fieldset disabled class="preview-disabled"><legend class="sr-only">Preview only</legend><% } %>
                 <% if (values.inquiry_type) { %><input type="hidden" name="type" value="<%= values.inquiry_type %>"><% } %>
                 <label for="usd">Gift in US dollars</label>
@@ -62,6 +70,7 @@
     </section>
     <% } %>
 
+    <%_ /* Contact details next to the shared inquiry form. */ _%>
     <section class="section" id="inquiry">
         <div class="container split">
             <div class="side">
@@ -80,4 +89,5 @@
     </section>
 </main>
 
+<%_ /* inquiry-form.js shows only the fields that fit the visitor's choice. */ _%>
 <%- include("partials/footer", { scripts: ["/site/js/inquiry-form.js", "/site/js/converter.js"] }) %>

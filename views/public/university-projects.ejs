@@ -1,3 +1,5 @@
+<%_ /* University project board: open problems student teams can apply for, */ _%>
+<%_ /* each with its funding. Teams can apply or ask a question first. */ _%>
 <%- include("partials/header") %>
 <link rel="stylesheet" href="/site/university.css">
 
@@ -13,6 +15,7 @@
     <%- include("partials/managed-content") %>
     <section class="section tint">
         <div class="container">
+            <%_ /* Each card has two links: the application form and a pre-filled inquiry. */ _%>
             <% if (problems.length) { %>
             <div class="cards">
                 <% problems.forEach((p) => { %>

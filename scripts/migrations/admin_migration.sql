@@ -12,6 +12,7 @@ ALTER TABLE srca.photo ADD COLUMN IF NOT EXISTS shows_people BOOLEAN NOT NULL DE
 ALTER TABLE srca.photo ADD COLUMN IF NOT EXISTS shows_children BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- Apply the same conservative guardian check to existing installations.
+-- Public photo view with the guardian-consent rule.
 CREATE OR REPLACE VIEW srca.v_public_photos AS
 SELECT ph.* FROM srca.photo ph
 LEFT JOIN srca.field_entry fe ON fe.entry_id = ph.entry_id

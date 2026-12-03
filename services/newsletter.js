@@ -29,6 +29,7 @@ function publicBaseUrl(env = process.env) {
     return null;
 }
 
+// Contacts who ticked "Send me occasional updates".
 const subscribers = db => db("srca.contact").where({ newsletter_opt_in: true });
 
 // Queue the update for every current subscriber. Returns how many emails were queued.
@@ -112,4 +113,5 @@ async function unsubscribe(db, token) {
     });
 }
 
+// Used by routes/admin.js, routes/public.js (unsubscribe) and the email worker.
 module.exports = { publicBaseUrl, queueNewsletter, deliveryStats, buildMessage, unsubscribe, subscribers };

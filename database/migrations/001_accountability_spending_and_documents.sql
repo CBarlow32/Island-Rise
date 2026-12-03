@@ -16,6 +16,7 @@
 -- open this file, press F5.
 -- =====================================================================
 
+-- One transaction: if any step fails, nothing is changed.
 BEGIN;
 SET search_path TO srca;
 

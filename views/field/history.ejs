@@ -1,3 +1,5 @@
+<%_ /* Field app entry history: every entry saved on this phone and its sync */ _%>
+<%_ /* status (waiting, synced, approved, rejected, or in conflict). */ _%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -27,6 +29,7 @@
 
         <p>View entries saved on this device.</p>
 
+        <%_ /* Filled in by field.js. aria-live announces updates to screen readers. */ _%>
         <div id="entry-list" aria-live="polite">
             Loading entries...
         </div>

@@ -1,3 +1,7 @@
+// Usage:
+//   node scripts/provision-admin.js --create email role "First" "Last"
+//   node scripts/provision-admin.js --reset email      (new password + MFA)
+//   node scripts/provision-admin.js --reuse-key email  (restore a saved key)
 // Run in a trusted, private terminal. Credentials are entered locally and
 // only saved after the person confirms their authenticator code.
 const readline = require("readline");
@@ -5,6 +9,7 @@ const { Writable } = require("stream");
 const db = require("../db");
 const { encryptSecret, normalizeAuthenticatorSecret, bcrypt, otp } = require("../services/admin-security");
 
+// Asks a question without showing what is typed (for passwords and codes).
 function promptHidden(message) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("Run this command in an interactive terminal.");
     process.stdout.write(message);
@@ -15,6 +20,8 @@ function promptHidden(message) {
         rl.question("", answer => { rl.close(); process.stdout.write("\n"); resolve(answer); });
     });
 }
+// Checks the arguments, the password and the authenticator code BEFORE
+// changing the database, so a mistake never leaves a half-made account.
 async function main() {
     const [mode, address, role, firstName, lastName] = process.argv.slice(2);
     if (!["--create", "--reset", "--reuse-key"].includes(mode) || !address || (mode === "--create" && (!role || !firstName || !lastName))) {
@@ -44,6 +51,7 @@ async function main() {
     let result;
     try { result = otp.verifySync({ secret, token }); } catch (_) { throw new Error("The setup key or code could not be verified; no account was changed."); }
     if (!result.valid) throw new Error("Code did not match; no account was changed.");
+    // Save inside one transaction, locked on this email address.
     const hash = await bcrypt.hash(password, 12);
     await db.transaction(async trx => {
         await trx.raw("SELECT pg_advisory_xact_lock(hashtextextended(lower(?), 0))", [email]);

@@ -5,6 +5,7 @@ SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
 SET LOCAL search_path TO srca, public;
 
+-- Log of staff changes to AI triage suggestions (measures AI accuracy).
 CREATE TABLE IF NOT EXISTS ai_triage_override (
     override_id    SERIAL PRIMARY KEY,
     triage_id      INT NOT NULL REFERENCES ai_triage(triage_id) ON DELETE CASCADE,
@@ -16,6 +17,7 @@ CREATE TABLE IF NOT EXISTS ai_triage_override (
     overridden_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Yearly spending totals for the Accountability page.
 CREATE TABLE IF NOT EXISTS spending (
     spending_id   SERIAL PRIMARY KEY,
     fiscal_year   SMALLINT      NOT NULL CHECK (fiscal_year BETWEEN 2025 AND 2100),

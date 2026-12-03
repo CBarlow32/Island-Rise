@@ -2,8 +2,13 @@
 -- Run as the database administrator after initializing the RDS database.
 -- Do not run against the local development database.
 
+-- Everything runs in one transaction: all permissions change, or none do.
 BEGIN;
 
+-- Three roles, following least privilege:
+--   srca_owner    owns the tables (used for migrations), cannot log in itself
+--   srca_app      the web app's login: read and write data, nothing more
+--   srca_readonly reporting access to the public result views only
 -- Create database roles if they do not already exist.
 DO $$
 BEGIN

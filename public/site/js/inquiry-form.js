@@ -3,6 +3,7 @@
     var form = document.querySelector(".inquiry-form");
     if (!form) return;
 
+    // The parts of the form this script shows, hides or relabels.
     var typeSelect = form.querySelector("[name=inquiry_type]");
     var countrySelect = form.querySelector("[name=country]");
     var optional = form.querySelectorAll("[data-show-for]");
@@ -33,6 +34,7 @@
         if (otherRegion) otherRegion.hidden = isUS;
     }
 
+    // Run once on load (to match any answers kept after an error) and on change.
     if (typeSelect) {
         typeSelect.addEventListener("change", updateType);
         updateType();

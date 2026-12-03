@@ -7,6 +7,8 @@ const db = require("../db");
 
 test.after(() => db.destroy());
 
+// With the AI turned off nothing runs; with a failing AI the catch-up stops
+// after 3 failures in a row instead of retrying every inquiry.
 test("catch-up is skipped when AI is off, and stops after 3 failures in a row", async () => {
     const saved = process.env.ANTHROPIC_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
@@ -22,6 +24,8 @@ test("catch-up is skipped when AI is off, and stops after 3 failures in a row", 
         assert.equal(calls, Math.min(waiting, 3), "gives up after 3 failures instead of trying every inquiry");
         assert.equal(r.stopped, waiting >= 3);
         assert.equal((await pendingInquiryIds()).length, waiting, "failed calls save nothing");
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved;
     }

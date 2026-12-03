@@ -1,6 +1,11 @@
+<%_ /* One business profile (brief: what it does, people employed, start date */ _%>
+<%_ /* and progress toward self-sustaining). Numbers come from approved monthly */ _%>
+<%_ /* business reports only. */ _%>
 <%- include("partials/header") %>
+<%_ /* Styles used only on business pages. */ _%>
 <link rel="stylesheet" href="/site/business.css">
 <%
+    // Solomon dollar format and a helper that keeps progress bars between 0 and 100%.
     const sbd = (n) => "SI$" + Math.round(n).toLocaleString("en-US");
     const capped = (pct) => Math.max(0, Math.min(100, pct));
     const b = business;
@@ -53,6 +58,7 @@
                     against monthly costs of <strong><%= sbd(b.cost) %></strong>.
                     <% if (change != null && change !== 0) { %>That's <%= Math.abs(change) %> points <%= change > 0 ? "higher" : "lower" %> than the month before.<% } %>
                 </p>
+                <%_ /* progressbar with aria values, so screen readers announce the percentage. */ _%>
                 <div class="progress progress-lg" role="progressbar" aria-valuenow="<%= capped(latest.pct) %>" aria-valuemin="0" aria-valuemax="100" aria-label="Share of monthly costs covered by its own revenue">
                     <span style="width: <%= capped(latest.pct) %>%"></span>
                 </div>
@@ -99,6 +105,7 @@
         </div>
     </section>
 
+    <%_ /* Call to action for businesses that want to help. */ _%>
     <section class="section-sm">
         <div class="container section-head" style="margin-bottom: 0; align-items: center">
             <div>

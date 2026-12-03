@@ -18,15 +18,18 @@
 // If the AI service is down or not configured, the inquiry is still saved; it just
 // has no ai_triage row yet. Run `npm run triage:pending` later to catch up.
 // ---------------------------------------------------------------------
+// Anthropic's official SDK talks to the Claude API.
 const Anthropic = require("@anthropic-ai/sdk").default;
 const db = require("../db");
 
 // Small, fast, low-cost model; change in .env without touching code
 const MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
+// The only answers we accept from the AI; anything else is thrown away.
 const TYPES = ["donor", "funder", "university", "business", "volunteer/mentor", "other"];
 const PILLARS = ["education", "basic-needs", "job-creation"];
 const VALUES = ["low", "medium", "high"];
 
+// One shared API client, created the first time it is needed.
 let client = null;
 function getClient() {
     if (!process.env.ANTHROPIC_API_KEY) return null; // AI turned off
@@ -101,6 +104,8 @@ async function loadInquiryForAI(inquiryId) {
         );
 }
 
+// The text sent to the AI: a few labelled facts, then the message itself
+// inside <inquiry> tags so the model treats it as data, not instructions.
 function buildUserMessage(inq) {
     const lines = [
         `Type the sender selected on the form: ${inq.selected_type}`,
@@ -150,6 +155,8 @@ async function suggestTriage(inq, options = {}) {
 
 // Suggest an owner with a simple, explainable rule (the AI doesn't know the staff):
 // the active admin or editor with the fewest open contacts.
+// (The AI never sees staff names, so the owner suggestion is a simple
+// database rule instead.)
 async function suggestOwner(trx = db) {
     const row = await trx("srca.staff_user as s")
         .join("srca.role as r", "r.role_id", "s.role_id")
@@ -174,6 +181,8 @@ async function triageAndSave(inquiryId, options = {}) {
     if (!result) return false;
     const s = result.suggestion;
 
+    // Turn the AI's names into database ids, and look up the first name for the
+    // draft reply, all in parallel.
     const [type, pillar, contact, ownerId] = await Promise.all([
         s.inquiry_type ? db("srca.inquiry_type").where({ type_name: s.inquiry_type }).first("inquiry_type_id") : null,
         s.pillar ? db("srca.pillar").where({ slug: s.pillar }).first("pillar_id") : null,
@@ -255,6 +264,8 @@ function triagePendingInBackground({ delayMs = 15000, limit = 200 } = {}) {
     timer.unref();
 }
 
+// Used by routes/public.js (after each form), routes/admin.js and the
+// scripts in scripts/ (catch-up and the accuracy test).
 module.exports = {
     pendingInquiryIds,
     triagePending,

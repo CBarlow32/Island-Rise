@@ -1,3 +1,7 @@
+<%_ /* Impact map (brief: a map of projects and businesses fed by approved field */ _%>
+<%_ /* entries). Privacy: pins mark a province, never a family's home. */ _%>
+<%_ /* The full list below the map works without JavaScript or a connection to */ _%>
+<%_ /* the map tiles, so the page is still useful on a slow phone. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
@@ -12,16 +16,19 @@
     </section>
 
     <%- include("partials/managed-content") %>
+    <%_ /* The map itself is drawn by public/site/js/impact-map.js (Leaflet). */ _%>
     <section class="section-sm tint" aria-labelledby="map-heading">
         <div class="container">
             <h2 id="map-heading" data-copy-field="explore_the_map"><%= pageCopy.explore_the_map %></h2>
             <p data-copy-field="select_a_pin_to_see"><%= pageCopy.select_a_pin_to_see %></p>
             <div id="impact-map" class="impact-map" role="region" aria-label="Map of areas with approved field reports" aria-describedby="map-status"></div>
+            <%_ /* Replaced by the map script once the map loads; announced to screen readers. */ _%>
             <p id="map-status" class="small" role="status">The map needs JavaScript and an internet connection. All locations and details are listed below.</p>
             <p class="small"><a href="https://www.openstreetmap.org/fixthemap">Report a map issue</a></p>
         </div>
     </section>
 
+    <%_ /* Every area and its projects as plain HTML, the same data as the pins. */ _%>
     <section class="section" id="locations" aria-labelledby="locations-heading">
         <div class="container">
             <h2 id="locations-heading" data-copy-field="projects_and_businesses_by_area"><%= pageCopy.projects_and_businesses_by_area %></h2>
@@ -33,6 +40,7 @@
                     <div class="impact-cards">
                         <% area.programs.forEach((program) => { %>
                         <article class="impact-card">
+                            <%_ /* A photo shows only when one has consent; otherwise a short note. */ _%>
                             <% if (program.photo) { %>
                             <img src="<%= program.photo.url %>" alt="<%= program.photo.alt %>" loading="lazy" decoding="async">
                             <% } else { %>
@@ -56,4 +64,5 @@
     </section>
 </main>
 
+<%_ /* Leaflet (the map library) is loaded only on this page, from unpkg. */ _%>
 <%- include("partials/footer", { scripts: ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "/site/js/impact-map.js"] }) %>

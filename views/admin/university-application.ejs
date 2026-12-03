@@ -1,5 +1,9 @@
+<%_ /* One university application: the proposal, every reviewer's rubric scores, */ _%>
+<%_ /* the signed-in reviewer's scorecard, the team decision, and milestones. */ _%>
 <%- include('partials/head') %>
 <%
+// Helpers: base address for this application's forms, edit rights, money
+// format and the rubric's maximum total.
 const base = '/admin/university/' + application.application_id;
 const edit = staff.role_name !== 'viewer';
 const money = value => Number(value).toLocaleString('en-US', {style:'currency', currency:'USD'});
@@ -26,6 +30,7 @@ const maximum = criteria.reduce((total, c) => total + c.max_points, 0);
     </details><% } %>
   <% } %>
 </section>
+<%_ /* Rubric scores: one row per reviewer, one column per criterion. */ _%>
 <section class="panel"><h2>Rubric scores</h2>
   <% if (reviewers.length) { %>
     <div class="table-wrap"><table><thead><tr><th>Reviewer</th><% for (const c of criteria) { %><th><%= c.criterion_name %> (/<%= c.max_points %>)</th><% } %><th>Total</th></tr></thead>
@@ -43,6 +48,7 @@ const maximum = criteria.reduce((total, c) => total + c.max_points, 0);
     </form>
   <% } %>
 </section>
+<%_ /* Approve or decline. Approving needs at least one complete scorecard. */ _%>
 <% if (open && edit) { %>
 <section class="panel"><h2>Team decision</h2>
   <p>Approval opens milestone tracking and closes scoring.</p>
@@ -54,6 +60,7 @@ const maximum = criteria.reduce((total, c) => total + c.max_points, 0);
   </form>
 </section>
 <% } %>
+<%_ /* Milestones with their funding, reports and release dates. */ _%>
 <section class="panel"><h2>Milestones and funding</h2>
   <p><% if (application.budget_usd != null) { %>Project budget <strong><%= money(application.budget_usd) %></strong> · <% } %>Team funding released <strong><%= money(milestones.reduce((n, m) => n + (m.released_at ? Number(m.funding_usd) : 0), 0)) %></strong> USD</p>
   <% if (!milestones.length) { %><p>No milestones recorded.</p><% } %>

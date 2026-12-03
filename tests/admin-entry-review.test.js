@@ -13,7 +13,11 @@ const baseDb = require("../db");
 const { encryptSecret, bcrypt, otp } = require("../services/admin-security");
 const createAdminRouter = require("../routes/admin");
 
+// The card's "done when": approving a field entry changes the public number,
+// and rejected entries never count.
 test("approving a field entry changes the public results; rejected entries never count", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_review_test_" + crypto.randomBytes(6).toString("hex");
     const originalKey = process.env.MFA_ENCRYPTION_KEY;
     const originalSession = process.env.ADMIN_SESSION_SECRET;
@@ -26,7 +30,11 @@ test("approving a field entry changes the public results; rejected entries never
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            // Point the app's "srca.table" queries at the test schema, so the
+            // routes and services run unchanged.
             const mapDb = connection => {
                 const mapped = table => connection(table);
                 mapped.raw = (sql, ...bindings) => connection.raw(sql.replaceAll("srca.", schema + "."), ...bindings);
@@ -57,6 +65,8 @@ test("approving a field entry changes the public results; rejected entries never
             const publicRouter = express.Router();
             let cacheCleared = 0;
             publicRouter.clearResultsCache = () => { cacheCleared++; };
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
@@ -67,6 +77,7 @@ test("approving a field entry changes the public results; rejected entries never
             const client = () => { let cookie = ""; return async (url, options = {}) => { const r = await fetch(origin + url, { ...options, redirect: "manual", headers: { ...(options.headers || {}), ...(cookie ? { cookie } : {}) } }); const set = r.headers.getSetCookie(); if (set.length) cookie = set[0].split(";")[0]; return { status: r.status, location: r.headers.get("location"), body: await r.text() }; }; };
             const token = html => html.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
             const post = (c, url, body) => c(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+            // Signs in through the real login form (password + authenticator code).
             async function signIn(role) { const c = client(), page = await c("/admin/login"); await post(c, "/admin/login", { _csrf: token(page.body), email: accounts[role].email, password, code: otp.generateSync({ secret: accounts[role].secret }) }); return c; }
 
             const publicWater = async () => { const r = await local("srca.v_public_results").where({ pillar_name: "Clean water and shelter" }).first(); return { people: Number(r.people_served), asOf: r.as_of_date && new Date(r.as_of_date).toISOString().slice(0, 10) }; };
@@ -187,6 +198,8 @@ test("approving a field entry changes the public results; rejected entries never
             assert.match((await editor("/admin/entries?entry=" + base.entry_id)).body, /Recorded by Test field/);
             throw new Error("rollback");
         }).catch(error => { if (error.message !== "rollback") throw error; });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]);

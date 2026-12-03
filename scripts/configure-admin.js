@@ -1,3 +1,5 @@
+// Usage: node scripts/configure-admin.js   (local development only)
+// Creates ADMIN_SESSION_SECRET and MFA_ENCRYPTION_KEY in .env if missing.
 // Initialize missing local secrets without rotating existing ones or printing them.
 const fs = require("fs");
 const path = require("path");
@@ -5,6 +7,8 @@ const crypto = require("crypto");
 const dotenv = require("dotenv");
 const db = require("../db");
 
+// Refuses to replace an MFA key while encrypted secrets exist, because that
+// would lock every staff member out of MFA.
 async function main() {
     const file = path.join(__dirname, "../.env");
     if (!fs.existsSync(file)) throw new Error("Create .env from .env.example and configure the database first.");
@@ -28,6 +32,7 @@ async function main() {
         const line = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=.*$`, "m");
         text = line.test(text) ? text.replace(line, assignment) : text.replace(/\s*$/, "\n") + assignment + "\n";
     }
+    // mode 0o600: only this computer's user can read the .env file.
     fs.writeFileSync(file, text, { encoding: "utf8", mode: 0o600 });
     console.log(`Initialized ${missing.length} missing staff secret(s) in the local .env. Values were not printed.`);
 }

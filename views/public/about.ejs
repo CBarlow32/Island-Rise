@@ -1,7 +1,11 @@
+<%_ /* About page (brief: history, board and leadership, legal status, current */ _%>
+<%_ /* partners). Leadership details are also on Accountability -> Governance. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
 
+    <%_ /* Hero: who started SRCA, with quick facts. "Employed" comes from approved */ _%>
+    <%_ /* business reports, so it updates by itself. */ _%>
     <section class="hero">
         <div class="container split">
             <div class="grow">
@@ -20,6 +24,7 @@
     </section>
 
     <%- include("partials/managed-content") %>
+    <%_ /* Vision statement and core values. */ _%>
     <section class="section" style="padding-top: 0">
         <div class="container">
             <div class="divider split" style="margin-bottom: 40px; gap: 24px 48px">
@@ -40,6 +45,7 @@
         </div>
     </section>
 
+    <%_ /* Who SRCA serves, with two photos (alt text describes each one). */ _%>
     <section class="section tint">
         <div class="container split center">
             <div class="side">
@@ -54,6 +60,7 @@
         </div>
     </section>
 
+    <%_ /* The founders, with their photo and short biographies. */ _%>
     <section class="section">
         <div class="container">
             <h2 data-copy-field="the_founders"><%= pageCopy.the_founders %></h2>
@@ -83,6 +90,7 @@
         </div>
     </section>
 
+    <%_ /* History as numbered steps: mission -> microloans -> a new model -> today. */ _%>
     <section class="section">
         <div class="container">
             <p class="eyebrow" data-copy-field="how_srca_got_here"><%= pageCopy.how_srca_got_here %></p>
@@ -110,6 +118,7 @@
     </section>
     <% } %>
 
+    <%_ /* Closing band with links to Accountability and Get involved. */ _%>
     <section class="section-sm dark">
         <div class="container split center">
             <div class="grow">

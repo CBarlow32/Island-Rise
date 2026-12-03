@@ -2,6 +2,7 @@
    Kept in its own file so edits here don't collide with site.css. */
 
 /* Spending table with a bar under each area name */
+/* Numbers line up in columns; the first column holds the area names. */
 .money-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .money-table th, .money-table td { padding: 14px 8px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
 .money-table th:first-child { text-align: left; width: 60%; }

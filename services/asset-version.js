@@ -10,6 +10,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
+// Static files live in public/; results are remembered after the first lookup.
 const PUBLIC_DIR = path.join(__dirname, "..", "public");
 const cache = new Map();
 
@@ -26,4 +27,5 @@ function assetUrl(urlPath) {
     return cache.get(urlPath);
 }
 
+// Used by every page template through app.locals.assetUrl (set in index.js).
 module.exports = { assetUrl };

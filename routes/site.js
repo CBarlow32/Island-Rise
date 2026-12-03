@@ -1,12 +1,27 @@
+// =====================================================================
+// routes/site.js: site management at /admin/site (brief: "staff edit public
+// pages, results, business profiles, and stories without a developer.
+// Changes are saved as drafts and published by an editor or admin, with
+// version history").
+// Every edit becomes a new row in srca.page_version. Exactly one version of
+// an item is "published"; older ones are "archived", so any of them can be
+// restored later. Nothing is ever overwritten.
+// =====================================================================
 const express = require("express");
 const pages = require("../services/page-content");
 const { loadItem, validate, fail, addVersion } = require("../services/site-content");
 const media = require("../services/media-management");
 const { staffPreviewPath } = require("../services/photo-storage");
 
+// routes/admin.js passes in the database, the public router (to show
+// previews inside the real public page layout), the writable role check and
+// the audit-log helper.
 module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
     const router = express.Router();
     const validId = value => /^[1-9]\d*$/.test(value) && Number(value) <= 2147483647;
+    // The site manager home page: one table per kind of content (public pages,
+    // results, spending, business profiles, stories, photos) with how many
+    // drafts each has and which version is live.
     router.get("/", async (req, res) => {
         const [versions, businesses, results, stories, spending, photos] = await Promise.all([
             db("srca.page as p").leftJoin("srca.page_version as v", "v.page_id", "p.page_id")
@@ -24,6 +39,7 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
                 .select("s.*", "p.pillar_name").orderBy("s.fiscal_year", "desc").orderBy("s.spending_id"),
             db("srca.photo").select("photo_id", "caption", "alt_text", "storage_key", "withdrawn_at", "is_published").orderBy("uploaded_at", "desc")
         ]);
+        // Look up an item's version summary by its "kind:id" slug.
         const tracked = new Map(versions.map(row => [row.slug, row]));
         function record(kind, id, title, description, original) {
             const row = tracked.get(kind + ":" + id);
@@ -50,9 +66,13 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         res.render("admin/site", { title: "Site management", groups });
     });
 
+    // Reject ids that aren't positive whole numbers before any route runs.
     router.param("id", (req, res, next, value) => validId(value) ? next() : res.sendStatus(404));
     router.param("version", (req, res, next, value) => validId(value) ? next() : res.sendStatus(404));
 
+    // A photo can't be published until staff say how many people and children it
+    // shows, because children need a guardian's consent (checked in
+    // services/media-management.js).
     function draftPublicationProblem(kind, content) {
         if (kind === "photos" && (content.people_count === "" || content.children_count === "")) {
             return "Enter the total number of people and children shown before publishing.";
@@ -60,6 +80,8 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         return media.publicationProblem(db, kind, content);
     }
 
+    // Shows the editor for one item: the latest draft (or the published copy),
+    // the full version history, and any reason it can't be published yet.
     async function editor(req, res, input, error) {
         const { kind, id } = req.params;
         const item = await loadItem(db, kind, id);
@@ -83,11 +105,15 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
     }
     router.get("/:kind/:id", (req, res) => editor(req, res));
 
+    // Load one version and make sure it belongs to this item.
     async function getVersion(trx, item, id) {
         const version = item.pageId && await trx("srca.page_version").where({ page_version_id: id, page_id: item.pageId }).first();
         if (!version?.content_json) throw fail(404, "Managed version not found.");
         return version;
     }
+    // Wraps every change below in one transaction and redirects back to the editor
+    // with a short notice. Validation problems (400/409) show the editor again
+    // with the staff member's typing kept.
     function action(handler, outcome, fixedKind) {
         return async (req, res) => {
             const kind = fixedKind || req.params.kind;
@@ -106,6 +132,9 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
             res.redirect(303, `/admin/site/${kind}/${id}?action=${outcome}`);
         };
     }
+    // Save a draft. base_version stops two people overwriting each other: if
+    // someone saved a newer version since this form was opened, we refuse and ask
+    // the person to review the history first.
     router.post("/:kind/:id/draft", writable, action(async (trx, item, req) => {
         if (req.body.base_version !== undefined) {
             const last = await trx("srca.page_version").where({ page_id: item.pageId }).max("version_number as n").first();
@@ -114,13 +143,19 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         await addVersion(trx, item, req.staff, validate(item, req.body), "draft");
     }, "saved"));
 
+    // Start a new draft from the original wording that shipped with the site.
     router.post("/pages/:id/original", writable,
         action((trx, item, req) => addVersion(trx, item, req.staff, item.original, "draft", null, { restored_from_original_copy: true }), "restored", "pages"));
+    // Restore an old version: it is copied into a NEW draft (history is kept).
     router.post("/:kind/:id/versions/:version/restore", writable, action(async (trx, item, req) => {
         const source = await getVersion(trx, item, req.params.version);
         await addVersion(trx, item, req.staff, validate(item, source.content_json), "draft", source.page_version_id, { restored_from_version_id: source.page_version_id });
     }, "restored"));
 
+    // ---- Publish ------------------------------------------------------------
+    // Only drafts can be published, and photos/stories must still have valid
+    // consent at that moment. The old published version becomes "archived", the
+    // draft becomes "published", and the change is written to the audit log.
     router.post("/:kind/:id/versions/:version/publish", writable, action(async (trx, item, req) => {
         const version = await getVersion(trx, item, req.params.version);
         if (version.status !== "draft") throw fail(409, "Only a draft can be published.");
@@ -131,6 +166,8 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
             if (problem) throw fail(409, problem);
         }
         const current = await trx("srca.page_version").where({ page_id: item.pageId, status: "published" }).first();
+        // The first time an item is published, keep a snapshot of the original copy
+        // so it can always be restored.
         if (!current?.content_json) await addVersion(trx, item, req.staff, item.original, "archived", null, { original_copy_snapshot: true });
         await trx("srca.page_version").where({ page_id: item.pageId, status: "published" }).update({ status: "archived" });
         const publication = { status: "published", published_by: req.staff.staff_id, published_at: trx.fn.now() };
@@ -144,6 +181,8 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         await audit(trx, req.staff, "publish", "page_version", version.page_version_id, { page_id: item.pageId });
     }, "published"));
 
+    // Withdraw a published story or photo: it leaves the public site at once
+    // (brief: "Staff can withdraw an item and it comes off the public site").
     router.post("/:kind/:id/withdraw", writable, action(async (trx, item, req) => {
         if (!item.isMedia) throw fail(404, "Item not found.");
         if (item.withdrawnAt) return;
@@ -152,6 +191,7 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         await trx("srca." + table).where({ [table + "_id"]: item.id }).update({ withdrawn_at: trx.fn.now(), withdrawn_by: req.staff.staff_id });
         await audit(trx, req.staff, "update", table, Number(item.id), { item_withdrawn: true });
     }, "withdrawn"));
+    // Put a withdrawn item back, but only if its consent is still valid.
     router.post("/:kind/:id/reinstate", writable, action(async (trx, item, req) => {
         if (!item.isMedia || !item.withdrawnAt) throw fail(409, "This item is already available.");
         const problem = await media.publicationProblem(trx, item.kind, item.original, true);
@@ -161,12 +201,15 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
         await audit(trx, req.staff, "update", table, Number(item.id), { item_reinstated: true });
     }, "reinstated"));
 
+    // Shows the real public page with draft content, for staff previews. It is
+    // marked noindex so search engines never store unpublished text.
     function renderPublicLayout(req, res, next, item) {
         res.set("X-Robots-Tag", "noindex, nofollow, noarchive");
         req.url = item.path;
         res.set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
         publicRouter.handle(req, res, next);
     }
+    // Edit-in-place view: the public page layout with the editable text fields.
     router.get("/pages/:id/layout", writable, async (req, res, next) => {
         const item = await loadItem(db, "pages", req.params.id);
         const versions = await db("srca.page_version").where({ page_id: item.pageId })
@@ -176,6 +219,7 @@ module.exports = function siteRouter({ db, publicRouter, writable, audit }) {
             content: selected ? validate(item, selected.content_json) : item.original, baseVersion: versions[0]?.version_number || 0 };
         return renderPublicLayout(req, res, next, item);
     });
+    // Preview any saved version before publishing it.
     router.get("/:kind/:id/versions/:version/preview", async (req, res, next) => {
         const { kind, id } = req.params;
         const item = await loadItem(db, kind, id);

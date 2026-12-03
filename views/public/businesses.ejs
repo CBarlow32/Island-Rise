@@ -1,3 +1,4 @@
+<%_ /* Our businesses: one card per SRCA business with its latest approved progress. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
@@ -8,6 +9,7 @@
                 <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
                 <p class="lead" data-copy-field="intro"><%= pageCopy.intro %></p>
             </div>
+            <%_ /* Quick facts: number of businesses and total people employed. */ _%>
             <dl class="side facts">
                 <div><dt>Businesses</dt><dd><%= businesses.length %></dd></div>
                 <div><dt>People employed</dt><dd><%= businesses.reduce((s, b) => s + (b.employees || 0), 0).toLocaleString("en-US") %></dd></div>
@@ -21,6 +23,7 @@
         <div class="container">
             <% if (businesses.length) { %>
             <div class="cards">
+                <%_ /* Each card reuses the shared business card partial plus a description. */ _%>
                 <% businesses.forEach((b) => { %>
                 <article class="card">
                     <%- include("partials/business-card", { b }) %>
@@ -35,6 +38,7 @@
         </div>
     </section>
 
+    <%_ /* Call to action for businesses. */ _%>
     <section class="section-sm">
         <div class="container section-head" style="margin-bottom: 0; align-items: center">
             <div>

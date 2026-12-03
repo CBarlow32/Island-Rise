@@ -1,3 +1,4 @@
+<%_ /* Our work overview: one card per pillar with its approved results. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
@@ -13,6 +14,7 @@
     <section class="section tint">
         <div class="container">
             <div class="cards">
+                <%_ /* Job creation shows approved reports; the other pillars show people reached. */ _%>
                 <% pillars.forEach((p) => { const r = results[p.slug] || { people_served: 0, approved_entries: 0 }; %>
                 <article class="card has-img">
                     <img class="card-img" src="<%= p.photo %>" alt="<%= p.photoAlt %>" width="720" height="480" loading="lazy" decoding="async">

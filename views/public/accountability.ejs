@@ -1,8 +1,13 @@
+<%_ /* Accountability page (brief: where the money goes, annual reports, */ _%>
+<%_ /* governance documents). Funders review this page closely, so every figure */ _%>
+<%_ /* comes from the database and the PDFs are built from approved data. */ _%>
 <%- include("partials/header") %>
+<%_ /* Styles used only on this page. */ _%>
 <link rel="stylesheet" href="/site/accountability.css">
 
 <main id="main">
 
+    <%_ /* Hero: legal registration and how SRCA keeps its books. */ _%>
     <section class="hero">
         <div class="container split">
             <div class="grow">
@@ -30,6 +35,7 @@
                 <p class="eyebrow">Where the money goes</p>
                 <h2 id="money-title"><%= spending.programPct %>% went straight to programs in <%= spending.year %>.</h2>
                 <p class="muted">Total spending of <strong><%= sbd(spending.total) %></strong><% if (spending.asOf) { %>, as of <%= formatDate(spending.asOf) %><% } %>. Figures are in Solomon Islands dollars, from our cash-based accounts.</p>
+                <%_ /* Year buttons appear only when more than one year has been published. */ _%>
                 <% if (spending.years.length > 1) { %>
                 <nav class="year-switch" aria-label="Choose a year">
                     <% spending.years.forEach((y) => { %>
@@ -40,6 +46,8 @@
                 <% if (showDemoNotice) { %><p class="muted small">Sample figures for the demo, not SRCA's real accounts.</p><% } %>
             </div>
             <div class="grow">
+                <%_ /* A real table (with a hidden caption and column headers) so screen readers */ _%>
+                <%_ /* can read the spending figures; the coloured bar is decoration. */ _%>
                 <table class="money-table">
                     <caption class="sr-only">Spending by area in <%= spending.year %></caption>
                     <thead><tr><th scope="col">Area</th><th scope="col">Amount</th><th scope="col">Share</th></tr></thead>
@@ -62,6 +70,7 @@
     </section>
     <% } %>
 
+    <%_ /* How a dollar moves: four steps from a gift to a family. */ _%>
     <section class="section tint">
         <div class="container">
             <h2 data-copy-field="how_a_dollar_moves"><%= pageCopy.how_a_dollar_moves %></h2>
@@ -78,6 +87,7 @@
         </div>
     </section>
 
+    <%_ /* Funding sources, the generated impact reports and downloadable documents. */ _%>
     <section class="section">
         <div class="container split">
             <div class="side">
@@ -106,6 +116,7 @@
                     </ul>
                 </div>
                 <% } %>
+                <%_ /* Published documents (annual report, governance, financial) with file sizes. */ _%>
                 <% if (documents.length) { %>
                 <div class="table-wrap">
                     <table>
@@ -164,6 +175,7 @@
     </section>
     <% } %>
 
+    <%_ /* SRCA's rules, with a photo of field officers. */ _%>
     <section class="section tint">
         <div class="container">
             <div class="split center">
@@ -183,6 +195,7 @@
         </div>
     </section>
 
+    <%_ /* Contact for finance questions. */ _%>
     <section class="section-sm">
         <div class="container section-head" style="margin-bottom: 0; align-items: center">
             <div>

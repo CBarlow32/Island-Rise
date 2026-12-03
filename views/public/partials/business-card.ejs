@@ -1,6 +1,7 @@
 <%# One business with its progress toward covering its own monthly costs. Needs: b %>
 <div class="business">
     <h3><%= b.business_name %></h3>
+    <%_ /* Short facts line: employees, start month and province, when known. */ _%>
     <%
         const facts = [];
         if (b.employees != null) facts.push(b.employees + " employees");
@@ -8,6 +9,7 @@
         if (b.province_name) facts.push(b.province_name);
     %>
     <% if (facts.length) { %><p class="muted small"><%= facts.join(" · ") %></p><% } %>
+    <%_ /* Progress bar with aria values for screen readers. */ _%>
     <% if (b.pct != null) { %>
     <div class="progress" role="progressbar" aria-valuenow="<%= b.pct %>" aria-valuemin="0" aria-valuemax="100" aria-label="Progress toward covering its own costs">
         <span style="width: <%= b.pct %>%"></span>

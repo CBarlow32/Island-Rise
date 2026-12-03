@@ -1,3 +1,17 @@
+// =====================================================================
+// public/field/field.js: the field app that runs on staff phones.
+// One script serves all three field pages (dashboard, new entry, history);
+// each part checks that its page elements exist before doing anything.
+// How an entry travels:
+//   1. The officer fills the form; photos are compressed on the phone.
+//   2. The entry is saved on the phone (offline-db.js) with a client_uuid
+//      and sync_status "pending". This works with no signal.
+//   3. When a connection returns (or on Sync Now, on opening the app, or
+//      every 30 seconds) pending entries are sent to /api/field/entries.
+//   4. The server's answer marks each entry synced, or keeps both versions
+//      as a conflict for the officer to resolve here.
+// The CSRF token and staff id come from data- attributes on the page body.
+// =====================================================================
 // Display the device's reported network connection status
 function updateConnectionStatus() {
     const status = document.getElementById("connection-status");
@@ -34,6 +48,8 @@ function setEntryDate() {
     dateInput.value = `${year}-${month}-${day}`;
 }
 
+// Show only the number fields that fit the chosen entry type and place, and
+// use the program's own labels (e.g. "WASH stations built").
 function updateMetricFields() {
     const project = document.getElementById("project");
     const entryType = document.getElementById("entry-type");
@@ -238,6 +254,8 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // Convert optional numeric fields into numbers or null
+// (Empty boxes are stored as null, not 0, so "not recorded" is never counted
+// as zero.)
 function getNumericValue(formData, name) {
     const value = formData.get(name);
 
@@ -528,6 +546,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // Convert database entry types into readable labels
+// Readable names for the entry types shown in the history list.
 function formatEntryType(type) {
     const labels = {
         visit: "Project Visit",
@@ -704,6 +723,8 @@ async function updateDashboardCounts() {
 document.addEventListener("DOMContentLoaded", updateDashboardCounts);
 
 // Compress a photo before saving it to the device
+// Photos are resized and re-encoded as WebP on the phone, lowering the quality
+// until each is under the server's 300 KB limit, so uploads are small and cheap.
 async function compressPhoto(file) {
     if (!file.type.startsWith("image/")) {
         throw new Error("Please select an image file.");
@@ -1048,6 +1069,8 @@ function updateConsentPhotoOptions() {
     });
 }
 
+// No GPS fix? Use the chosen project's or business's saved location instead,
+// and record that this is where the location came from.
 function useFallbackLocation() {
     const project = document.getElementById("project");
     const status = document.getElementById("gps-status");
@@ -1109,6 +1132,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 });
 
+// Older entries saved without a location get one before syncing.
 async function assignMissingLocation(entry) {
     if (entry.sync_status !== "pending") return;
 
@@ -1169,6 +1193,7 @@ if ("serviceWorker" in navigator) {
 }
 
 // Sign out of the field application.
+// Sign out: entries still waiting to sync are kept on the phone.
 async function handleFieldLogout() {
         const confirmed = window.confirm(
         "Are you sure you want to sign out?\n\n" +
@@ -1242,6 +1267,8 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // Synchronize pending field entries with PostgreSQL.
+// syncInProgress stops two syncs running at the same time (for example the
+// 30-second timer and the Sync Now button), which could send an entry twice.
 let syncInProgress = false;
 
 async function syncPendingEntries() {
@@ -1447,6 +1474,7 @@ if (status) {
     }
 }
 // Automatically synchronize pending entries when online.
+// Sync quietly in the background whenever the app is open and online.
 async function autoSync() {
     if (!navigator.onLine || syncInProgress) {
         return;
@@ -1490,6 +1518,8 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // Verify that all essential field resources are available offline.
+// Checks that the app's files and signed-in pages are saved on the phone,
+// and tells the officer whether the app is ready to use with no signal.
 async function updateOfflineReadiness() {
 
     const status = document.getElementById("offline-ready-status");
@@ -1591,6 +1621,8 @@ document.addEventListener("DOMContentLoaded", () => {
 let offlinePreparationInProgress = false;
 
 // Automatically prepare authenticated pages for offline use.
+// Saves copies of the signed-in pages for offline use, after confirming each
+// one belongs to the signed-in staff member.
 async function prepareOfflineAccess() {
 
     if (!navigator.onLine || offlinePreparationInProgress) {
@@ -1709,6 +1741,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // Retrieve and display both versions of a conflicting entry.
+// Fetch both versions of a conflicting entry from the server.
 async function reviewEntryConflict(entry) {
 
     if (!navigator.onLine) {
@@ -1748,6 +1781,8 @@ async function reviewEntryConflict(entry) {
 }
 
 // Display existing and incoming entry information.
+// Builds a side-by-side comparison of the saved version and this phone's
+// version, with buttons to keep one of them.
 function displayConflictComparison(conflict) {
 
     document.getElementById("conflict-comparison")?.remove();
@@ -2009,6 +2044,8 @@ panel.appendChild(actions);
 }
 
 // Submit the selected conflict resolution.
+// Sends the officer's choice to the server, then updates the entry saved on
+// the phone to match.
 async function resolveEntryConflict(conflict, choice) {
 
     if (!navigator.onLine) {

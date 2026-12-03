@@ -25,6 +25,7 @@
 --    photos with no people need no consent.
 -- =====================================================================
 
+-- Start from a clean, empty "srca" schema and put every table below in it.
 DROP SCHEMA IF EXISTS srca CASCADE;
 CREATE SCHEMA srca;
 SET search_path TO srca;
@@ -32,33 +33,39 @@ SET search_path TO srca;
 -- ---------------------------------------------------------------------
 -- 1. Lookup tables
 -- ---------------------------------------------------------------------
+-- Staff roles: admin, editor, viewer (brief) plus field for field officers.
 CREATE TABLE role (
     role_id     SMALLSERIAL PRIMARY KEY,
     role_name   VARCHAR(20) NOT NULL UNIQUE          -- admin, editor, viewer, field
 );
 
+-- SRCA's three pillars. slug is the short name used in web addresses.
 CREATE TABLE pillar (
     pillar_id   SMALLSERIAL PRIMARY KEY,
     pillar_name VARCHAR(50) NOT NULL UNIQUE,
     slug        VARCHAR(50) NOT NULL UNIQUE
 );
 
+-- Who sent an inquiry (the brief's "Inquiry type" dropdown).
 CREATE TABLE inquiry_type (
     inquiry_type_id SMALLSERIAL PRIMARY KEY,
     type_name       VARCHAR(30) NOT NULL UNIQUE      -- donor, funder, university, ...
 );
 
+-- Kinds of help offered (the brief's "Type of support" choices).
 CREATE TABLE support_type (
     support_type_id SMALLSERIAL PRIMARY KEY,
     support_name    VARCHAR(30) NOT NULL UNIQUE      -- funding, mentoring, ...
 );
 
+-- CRM statuses from the brief, with their display order.
 CREATE TABLE crm_status (
     status_id   SMALLSERIAL PRIMARY KEY,
     status_name VARCHAR(30) NOT NULL UNIQUE,
     sort_order  SMALLINT    NOT NULL
 );
 
+-- Giving ranges for donors and funders.
 CREATE TABLE giving_range (
     giving_range_id SMALLSERIAL PRIMARY KEY,
     range_label     VARCHAR(30) NOT NULL UNIQUE
@@ -71,6 +78,7 @@ CREATE TABLE program (                     -- what kind of work a project is
     unit_label    VARCHAR(80)                      -- meaning of units_completed, e.g. "WASH stations built"
 );
 
+-- Solomon Islands provinces. The public map shows work at this level only.
 CREATE TABLE province (
     province_id   SMALLSERIAL PRIMARY KEY,
     province_name VARCHAR(50) NOT NULL UNIQUE
@@ -79,6 +87,8 @@ CREATE TABLE province (
 -- ---------------------------------------------------------------------
 -- 2. Staff and security
 -- ---------------------------------------------------------------------
+-- Staff accounts: bcrypt password hash, encrypted MFA secret, role and
+-- whether the account is active.
 CREATE TABLE staff_user (
     staff_id      SERIAL PRIMARY KEY,
     role_id       SMALLINT     NOT NULL REFERENCES role(role_id),
@@ -93,6 +103,7 @@ CREATE TABLE staff_user (
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+-- Who changed or exported what, and when (brief: audit log).
 CREATE TABLE audit_log (
     audit_id    BIGSERIAL PRIMARY KEY,
     staff_id    INT          REFERENCES staff_user(staff_id),
@@ -125,6 +136,7 @@ CREATE INDEX idx_staff_invite_email ON staff_invite(lower(email));
 -- ---------------------------------------------------------------------
 -- 3. Lite CRM
 -- ---------------------------------------------------------------------
+-- Partner organizations, donors' employers, universities and businesses.
 CREATE TABLE organization (
     organization_id SERIAL PRIMARY KEY,
     org_name        VARCHAR(150) NOT NULL UNIQUE,
@@ -134,6 +146,7 @@ CREATE TABLE organization (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- One row per person in the CRM (matched by email), with owner and status.
 CREATE TABLE contact (
     contact_id         SERIAL PRIMARY KEY,
     organization_id    INT          REFERENCES organization(organization_id),
@@ -153,6 +166,7 @@ CREATE TABLE contact (
 -- Dedupe repeat submitters by email, case-insensitive
 CREATE UNIQUE INDEX ux_contact_email ON contact (lower(email));
 
+-- One row per form submission. A contact can have many inquiries.
 CREATE TABLE inquiry (
     inquiry_id          SERIAL PRIMARY KEY,
     contact_id          INT         NOT NULL REFERENCES contact(contact_id),
@@ -169,6 +183,7 @@ CREATE TABLE inquiry (
 
 CREATE UNIQUE INDEX inquiry_id_contact_uq ON inquiry (inquiry_id, contact_id);
 
+-- Junction tables: an inquiry can name several pillars and support types.
 CREATE TABLE inquiry_pillar (
     inquiry_id INT      NOT NULL REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,
     pillar_id  SMALLINT NOT NULL REFERENCES pillar(pillar_id),
@@ -181,6 +196,7 @@ CREATE TABLE inquiry_support_type (
     PRIMARY KEY (inquiry_id, support_type_id)
 );
 
+-- Internal staff notes on a contact.
 CREATE TABLE crm_note (
     note_id    SERIAL PRIMARY KEY,
     contact_id INT         NOT NULL REFERENCES contact(contact_id) ON DELETE CASCADE,
@@ -189,6 +205,7 @@ CREATE TABLE crm_note (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Every status change, for reporting.
 CREATE TABLE contact_status_history (
     history_id  SERIAL PRIMARY KEY,
     contact_id  INT         NOT NULL REFERENCES contact(contact_id) ON DELETE CASCADE,
@@ -197,6 +214,7 @@ CREATE TABLE contact_status_history (
     changed_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Additional contacts linked to a contact (e.g. a spouse or colleague).
 CREATE TABLE contact_relationship (
     contact_id INT NOT NULL REFERENCES contact(contact_id) ON DELETE CASCADE,
     related_contact_id INT NOT NULL REFERENCES contact(contact_id) ON DELETE CASCADE,
@@ -207,6 +225,8 @@ CREATE TABLE contact_relationship (
     CHECK (contact_id < related_contact_id)
 );
 
+-- Emails waiting to be sent (auto-replies, owner notices, newsletters), with
+-- retry information. See services/email-outbox.js.
 CREATE TABLE email_outbox (
     email_id BIGSERIAL PRIMARY KEY,
     inquiry_id INT REFERENCES inquiry(inquiry_id) ON DELETE CASCADE,       -- NULL for newsletters
@@ -271,6 +291,7 @@ CREATE TABLE ai_eval_label (
 -- ---------------------------------------------------------------------
 -- 4. Programs: projects and SRCA-owned businesses
 -- ---------------------------------------------------------------------
+-- Projects (e.g. "WASH stations - Malaita"), each with a program and province.
 CREATE TABLE project (
     project_id   SERIAL PRIMARY KEY,
     pillar_id    SMALLINT     NOT NULL REFERENCES pillar(pillar_id),
@@ -284,6 +305,7 @@ CREATE TABLE project (
     is_public    BOOLEAN NOT NULL DEFAULT TRUE
 );
 
+-- SRCA-run businesses, their stage and monthly cost (for "self-sustaining").
 CREATE TABLE business (
     business_id      SERIAL PRIMARY KEY,
     pillar_id        SMALLINT     NOT NULL REFERENCES pillar(pillar_id),  -- job creation
@@ -301,6 +323,9 @@ CREATE TABLE business (
 -- ---------------------------------------------------------------------
 -- 5. Field app entries (offline-first)
 -- ---------------------------------------------------------------------
+-- One row per field report from the phone app. client_uuid is made on the
+-- phone, so a retried sync can't save the same entry twice. Every entry
+-- starts "pending" and only counts publicly once "approved".
 CREATE TABLE field_entry (
     entry_id          SERIAL PRIMARY KEY,
     client_uuid       UUID        NOT NULL UNIQUE,     -- made on the phone; blocks duplicate syncs
@@ -371,6 +396,8 @@ CREATE INDEX idx_sync_event_created ON sync_event(created_at);
 -- ---------------------------------------------------------------------
 -- 6. Consent, photos, stories
 -- ---------------------------------------------------------------------
+-- Who gave consent and when; a child needs a guardian. Withdrawing consent
+-- (withdrawn_at) hides everything that depends on it.
 CREATE TABLE consent (
     consent_id      SERIAL PRIMARY KEY,
     person_name     VARCHAR(100) NOT NULL,              -- minimal PII; never sent to AI
@@ -386,6 +413,8 @@ CREATE TABLE consent (
     CHECK (NOT is_minor OR NULLIF(trim(guardian_name), '') IS NOT NULL)   -- children need a guardian
 );
 
+-- Photos from field entries or SRCA's library, with alt text and how many
+-- people and children they show.
 CREATE TABLE photo (
     photo_id      SERIAL PRIMARY KEY,
     entry_id      INT          REFERENCES field_entry(entry_id) ON DELETE CASCADE, -- NULL = SRCA photo library
@@ -416,6 +445,7 @@ CREATE TABLE photo_consent (
     PRIMARY KEY (photo_id, consent_id)
 );
 
+-- Stories from the field, each tied to one consent record.
 CREATE TABLE story (
     story_id     SERIAL PRIMARY KEY,
     entry_id     INT          NOT NULL REFERENCES field_entry(entry_id),
@@ -432,12 +462,14 @@ CREATE TABLE story (
 -- ---------------------------------------------------------------------
 -- 7. Site management (drafts -> publish, version history)
 -- ---------------------------------------------------------------------
+-- Every editable item in Site management (one row per page or record).
 CREATE TABLE page (
     page_id   SERIAL PRIMARY KEY,
     slug      VARCHAR(80)  NOT NULL UNIQUE,
     title     VARCHAR(150) NOT NULL
 );
 
+-- Numbered versions of each item: draft, published or archived.
 CREATE TABLE page_version (
     page_version_id SERIAL PRIMARY KEY,
     page_id         INT         NOT NULL REFERENCES page(page_id) ON DELETE CASCADE,
@@ -477,6 +509,7 @@ CREATE TABLE org_profile (
     employee_count_as_of DATE
 );
 
+-- SRCA's core values for the About page.
 CREATE TABLE core_value (
     value_id    SMALLSERIAL PRIMARY KEY,
     value_name  VARCHAR(60)  NOT NULL UNIQUE,
@@ -496,6 +529,7 @@ CREATE TABLE leader (                              -- board and leadership
 -- ---------------------------------------------------------------------
 -- 8. University project board
 -- ---------------------------------------------------------------------
+-- Open problems on the University project board, with their budget.
 CREATE TABLE university_problem (
     problem_id   SERIAL PRIMARY KEY,
     pillar_id    SMALLINT     NOT NULL REFERENCES pillar(pillar_id),
@@ -505,6 +539,7 @@ CREATE TABLE university_problem (
     is_open      BOOLEAN      NOT NULL DEFAULT TRUE
 );
 
+-- A student team's application for one problem.
 CREATE TABLE team_application (
     application_id SERIAL PRIMARY KEY,
     problem_id     INT          NOT NULL REFERENCES university_problem(problem_id),
@@ -518,12 +553,14 @@ CREATE TABLE team_application (
     submitted_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
+-- The scoring rubric (criteria and maximum points), editable by SRCA.
 CREATE TABLE rubric_criterion (
     criterion_id   SMALLSERIAL PRIMARY KEY,
     criterion_name VARCHAR(80) NOT NULL UNIQUE,
     max_points     SMALLINT    NOT NULL CHECK (max_points > 0)
 );
 
+-- Each reviewer's points for each criterion of an application.
 CREATE TABLE application_score (
     application_id INT      NOT NULL REFERENCES team_application(application_id) ON DELETE CASCADE,
     criterion_id   SMALLINT NOT NULL REFERENCES rubric_criterion(criterion_id),
@@ -532,6 +569,7 @@ CREATE TABLE application_score (
     PRIMARY KEY (application_id, criterion_id, reviewer_id)
 );
 
+-- Milestones for approved teams: report, approval and funding release.
 CREATE TABLE milestone (
     milestone_id     SERIAL PRIMARY KEY,
     application_id   INT          NOT NULL REFERENCES team_application(application_id) ON DELETE CASCADE,
@@ -550,6 +588,7 @@ CREATE TABLE milestone (
 -- ---------------------------------------------------------------------
 -- 8b. Accountability documents (annual reports, governance, financials)
 -- ---------------------------------------------------------------------
+-- Published documents for the Accountability page.
 CREATE TABLE document (
     document_id   SERIAL PRIMARY KEY,
     doc_type      VARCHAR(20)  NOT NULL
@@ -588,6 +627,7 @@ CREATE UNIQUE INDEX spending_year_category_pillar_uq ON spending (fiscal_year, c
 -- ---------------------------------------------------------------------
 -- 8c. AI donor updates: every figure links back to its source field entries
 -- ---------------------------------------------------------------------
+-- AI-drafted donor updates: draft text, status, who approved and sent it.
 CREATE TABLE donor_update (
     donor_update_id SERIAL PRIMARY KEY,
     title           VARCHAR(150) NOT NULL UNIQUE,
@@ -608,6 +648,7 @@ CREATE TABLE donor_update (
     CHECK (status = 'draft' OR approved_by IS NOT NULL)       -- a person approves before it goes out
 );
 
+-- The figures in a donor update, calculated from approved entries.
 CREATE TABLE donor_update_figure (
     figure_id       SERIAL PRIMARY KEY,
     donor_update_id INT           NOT NULL REFERENCES donor_update(donor_update_id) ON DELETE CASCADE,
@@ -633,6 +674,7 @@ CREATE TABLE donor_update_source (
 --     when Beanstalk runs more than one server). Technical table:
 --     managed by the session library, not part of the business data.
 -- ---------------------------------------------------------------------
+-- Staff login sessions (see the note above).
 CREATE TABLE session (
     sid    VARCHAR      NOT NULL PRIMARY KEY,
     sess   JSON         NOT NULL,
@@ -753,6 +795,7 @@ LEFT JOIN LATERAL (
 --   Every sample email uses example.com/.org/.example (domains that cannot
 --   receive mail) so testing auto-replies never emails a real person.
 -- =====================================================================
+-- Lookup values (these match the brief's dropdown options).
 INSERT INTO role (role_name) VALUES ('admin'),('editor'),('viewer'),('field');
 
 INSERT INTO pillar (pillar_name, slug) VALUES

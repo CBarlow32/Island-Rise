@@ -1,8 +1,12 @@
+// Usage: node scripts/check-database.js   (prints a JSON report, changes nothing)
+// Checks lookup values, guardian consent, staff MFA, constraints, indexes and
+// auto-number sequences, then tests admin_migration.sql and rolls it back.
 // Read-only data-integrity checks and a rollback-only migration rehearsal.
 const fs = require("fs");
 const path = require("path");
 const db = require("../db");
 
+// Everything runs in one transaction that is always rolled back at the end.
 async function main() {
     const result = {};
     await db.transaction(async trx => {
@@ -26,6 +30,8 @@ async function main() {
           (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='srca') AS routines,
           (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='srca') AS row_policies`);
         result.additional_catalog_objects = extras.rows[0];
+        // Find auto-number sequences that are behind the highest id in their table
+        // (they would fail on the next insert).
         const seqs = await trx("information_schema.columns").where({ table_schema: "srca" }).where("column_default", "like", "nextval(%").select("table_name", "column_name");
         result.sequences_at_risk = [];
         for (const col of seqs) {
@@ -36,6 +42,7 @@ async function main() {
             const next = BigInt(state.last_value) + (state.is_called ? 1n : 0n);
             if (max !== null && next <= BigInt(max)) result.sequences_at_risk.push(`${col.table_name}.${col.column_name}`);
         }
+        // Rehearse the admin migration and check it wouldn't change the photo view.
         const before = (await trx.raw("SELECT pg_get_viewdef('srca.v_public_photos'::regclass, true) AS definition")).rows[0].definition;
         await trx.raw(fs.readFileSync(path.join(__dirname, "migrations/admin_migration.sql"), "utf8"));
         const after = (await trx.raw("SELECT pg_get_viewdef('srca.v_public_photos'::regclass, true) AS definition")).rows[0].definition;

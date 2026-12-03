@@ -1,1 +1,3 @@
+<%_ /* Shown instead of the staff portal when the login secrets are not configured, */ _%>
+<%_ /* so the portal never runs without security. */ _%>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Staff portal unavailable</title><link rel="stylesheet" href="<%= typeof assetUrl === 'function' ? assetUrl('/admin/admin.css') : '/admin/admin.css' %>"></head><body class="login-body"><main class="login-card"><p class="eyebrow">SRCA STAFF PORTAL</p><h1>Staff access is not configured.</h1><p>Contact your administrator to set up secure staff access.</p><a href="/">← Return to public site</a></main></body></html>

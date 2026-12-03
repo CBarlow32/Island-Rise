@@ -6,6 +6,7 @@
 const path = require("path");
 const PDFDocument = require("pdfkit");
 
+// Fonts and the logo used in the PDF, and the brand colours (same as the site).
 const ASSETS = path.join(__dirname, "..", "assets", "report");
 const BRAND = {
     navy: "#15294B", green: "#2E7A4A", greenDark: "#256B3F", gold: "#E3A833",
@@ -25,6 +26,8 @@ async function availableYears(db) {
     return rows.map((r) => Number(r.year));
 }
 
+// Collects everything one year's report needs, running the queries in parallel.
+// Dates are compared as [1 January, next 1 January) so the whole year counts.
 async function gatherReport(db, year) {
     const from = `${year}-01-01`;
     const to = `${year + 1}-01-01`;
@@ -97,9 +100,11 @@ async function gatherReport(db, year) {
         db("srca.org_profile").first("org_name", "mission", "legal_registration")
     ]);
 
+    // Spending totals and the share that went straight to programs.
     const spendTotal = spending.reduce((sum, s) => sum + Number(s.amount_sbd), 0);
     const programSpend = spending.filter((s) => s.category === "program").reduce((sum, s) => sum + Number(s.amount_sbd), 0);
 
+    // The finished data the PDF layout below draws.
     return {
         year,
         org: org || {},
@@ -138,12 +143,15 @@ function headlineNumbers(programs) {
 // ---------------------------------------------------------------------
 // PDF layout
 // ---------------------------------------------------------------------
+// Number and date formats used in the PDF.
 const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 const sbd = (n) => "SI$" + Math.round(n).toLocaleString("en-US");
 const longDate = (d) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
 const monthYear = (d) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", timeZone: "UTC" }) : "";
 
 // Returns a Buffer with the finished PDF.
+// (The PDF is built in memory and returned as one Buffer, which the route
+// sends to the visitor.)
 function renderReport(data, { demo = false } = {}) {
     return new Promise((resolve, reject) => {
         const doc = new PDFDocument({
@@ -154,29 +162,36 @@ function renderReport(data, { demo = false } = {}) {
                 Subject: "Annual impact report generated from approved field reports"
             }
         });
+        // Collect the PDF's bytes as PDFKit writes them.
         const chunks = [];
         doc.on("data", (c) => chunks.push(c));
         doc.on("end", () => resolve(Buffer.concat(chunks)));
         doc.on("error", reject);
 
+        // Register the brand fonts (free fonts, saved in assets/report/).
         doc.registerFont("serif", path.join(ASSETS, "SourceSerif4-Bold.ttf"));
         doc.registerFont("body", path.join(ASSETS, "Inter-Regular.ttf"));
         doc.registerFont("semi", path.join(ASSETS, "Inter-SemiBold.ttf"));
 
+        // Page measurements and small drawing helpers used by every section below.
         const left = doc.page.margins.left;
         const width = doc.page.width - left - doc.page.margins.right;
         const bottom = () => doc.page.height - doc.page.margins.bottom;
+        // Start a new page when the next block wouldn't fit.
         const ensure = (h) => { if (doc.y + h > bottom()) doc.addPage(); };
 
+        // Section heading.
         const heading = (text) => {
             ensure(60);
             doc.moveDown(0.8).font("serif").fontSize(16).fillColor(BRAND.navy).text(text, left, doc.y, { width });
             doc.moveDown(0.3);
         };
+        // A paragraph of body text.
         const para = (text, opts = {}) => {
             doc.font(opts.font || "body").fontSize(opts.size || 10).fillColor(opts.color || BRAND.ink)
                 .text(text, left, doc.y, { width, lineGap: 3, ...opts });
         };
+        // Small grey note text.
         const note = (text) => para(text, { size: 8.5, color: BRAND.slate });
 
         // Simple table: columns [{ label, width, align }], rows of strings
@@ -215,6 +230,7 @@ function renderReport(data, { demo = false } = {}) {
         doc.moveDown(0.3);
         para(`Built from ${fmt(data.reports)} field reports approved by SRCA staff${data.asOf ? `, as of ${longDate(data.asOf)}` : ""}.`, { color: BRAND.slate });
 
+        // Sample-data warning box, so nobody mistakes demo numbers for real results.
         if (demo) {
             doc.moveDown(0.6);
             const y = doc.y;
@@ -226,11 +242,13 @@ function renderReport(data, { demo = false } = {}) {
             doc.y = y + h;
         }
 
+        // SRCA's mission statement, from the organization profile.
         if (data.org.mission) {
             doc.moveDown(0.8);
             para(data.org.mission, { size: 10.5 });
         }
 
+        // Up to four big headline numbers in cream boxes across the page.
         const headlines = headlineNumbers(data.programs);
         if (headlines.length) {
             doc.moveDown(1);
@@ -344,4 +362,5 @@ function renderReport(data, { demo = false } = {}) {
     });
 }
 
+// Used by the Accountability page and the /impact-report/YEAR.pdf route.
 module.exports = { availableYears, gatherReport, renderReport, headlineNumbers };

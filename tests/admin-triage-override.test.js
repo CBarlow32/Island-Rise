@@ -12,7 +12,11 @@ const baseDb = require("../db");
 const { encryptSecret, bcrypt, otp } = require("../services/admin-security");
 const createAdminRouter = require("../routes/admin");
 
+// Staff accept or change the AI's triage suggestions, and every change is
+// written to the override log used to measure AI accuracy.
 test("staff can accept or change AI triage, and every change is logged", async () => {
+    // Each run uses its own randomly named schema, so the test never touches
+    // real data and can't collide with another run.
     const schema = "srca_triage_test_" + crypto.randomBytes(6).toString("hex");
     const originalKey = process.env.MFA_ENCRYPTION_KEY;
     const originalSession = process.env.ADMIN_SESSION_SECRET;
@@ -25,7 +29,11 @@ test("staff can accept or change AI triage, and every change is logged", async (
         await testDb.transaction(async trx => {
             await trx.raw("CREATE SCHEMA ??", [schema]);
             await trx.raw("SET LOCAL search_path TO ??, public", [schema]);
+            // Build the real tables from database/srca_schema.sql (definitions only,
+            // no sample data), so the test checks the same schema the app uses.
             await trx.raw(ddl.slice(ddl.indexOf("CREATE TABLE role ("), ddl.indexOf("INSERT INTO role ")));
+            // Point the app's "srca.table" queries at the test schema, so the
+            // routes and services run unchanged.
             const mapDb = connection => {
                 const mapped = table => connection(table);
                 mapped.raw = (sql, ...bindings) => connection.raw(sql.replaceAll("srca.", schema + "."), ...bindings);
@@ -52,6 +60,8 @@ test("staff can accept or change AI triage, and every change is logged", async (
             const [untriaged] = await local("srca.inquiry").insert({ contact_id: contact.contact_id, inquiry_type_id: 1, message: "Second message", consent_to_contact: true, source_page: "/contact" }).returning("inquiry_id");
             const [triage] = await local("srca.ai_triage").insert({ inquiry_id: inquiry.inquiry_id, suggested_type_id: 3, suggested_pillar_id: 2, suggested_owner_id: 1, suggested_value: "high", spam_score: 0.1, draft_reply: "Hi Olivia", model_name: "test" }).returning("triage_id");
 
+            // Start the real routers on a random local port and send real HTTP
+            // requests, the same way a browser would.
             const app = express();
             app.set("view engine", "ejs");
             app.set("views", path.join(__dirname, "../views"));
@@ -62,6 +72,7 @@ test("staff can accept or change AI triage, and every change is logged", async (
             const client = () => { let cookie = ""; return async (url, options = {}) => { const r = await fetch(origin + url, { ...options, redirect: "manual", headers: { ...(options.headers || {}), ...(cookie ? { cookie } : {}) } }); const set = r.headers.getSetCookie(); if (set.length) cookie = set[0].split(";")[0]; return { status: r.status, location: r.headers.get("location"), body: await r.text() }; }; };
             const token = html => html.match(/name="_csrf" value="([a-f0-9]+)"/)[1];
             const post = (c, url, body) => c(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body) });
+            // Signs in through the real login form (password + authenticator code).
             async function signIn(role) { const c = client(), page = await c("/admin/login"); await post(c, "/admin/login", { _csrf: token(page.body), email: accounts[role].email, password, code: otp.generateSync({ secret: accounts[role].secret }) }); return c; }
 
             const contactUrl = `/admin/contacts/${contact.contact_id}`;
@@ -113,6 +124,8 @@ test("staff can accept or change AI triage, and every change is logged", async (
             assert.equal((await post(viewer, triageUrl, { ...base, _csrf: token(viewerPage.body) })).status, 403, "viewer cannot change triage");
             throw new Error("rollback");
         }).catch(error => { if (error.message !== "rollback") throw error; });
+    // Always clean up, even if a check failed: stop the server, drop the
+    // test schema and restore the settings changed above.
     } finally {
         if (server) await new Promise(resolve => server.close(resolve));
         await testDb.raw("DROP SCHEMA IF EXISTS ?? CASCADE", [schema]);

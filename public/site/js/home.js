@@ -4,6 +4,7 @@
     var panel = document.getElementById("involved");
     if (!panel) return;
 
+    // The text for each path (kept in step with PATHS in routes/public.js).
     var paths = {
         donor: {
             title: "Give",
@@ -27,6 +28,8 @@
     var text = panel.querySelector("[data-field=text]");
     var cta = panel.querySelector("[data-field=cta]");
 
+    // Show one path: mark its tab selected (for screen readers) and swap the text
+    // and link. Only the selected tab is in the Tab order, as ARIA tabs expect.
     function select(tab) {
         var key = tab.getAttribute("data-path");
         tabs.forEach(function (t) {

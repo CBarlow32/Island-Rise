@@ -1,3 +1,4 @@
+<%_ /* Contact page (brief: named contact person(s) and the inquiry form). */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
@@ -19,6 +20,7 @@
     <%- include("partials/managed-content") %>
     <section class="section tint" id="inquiry">
         <div class="container" style="max-width: 760px">
+            <%_ /* Same inquiry form as Get involved, posting to /contact. */ _%>
             <%- include("partials/inquiry-form", { action: "/contact#inquiry" }) %>
         </div>
     </section>

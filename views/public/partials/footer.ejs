@@ -1,4 +1,5 @@
 <%# Shared bottom of every public page. Pass "scripts" (array of /site/js/... paths) if a page needs JavaScript. %>
+<%_ /* Legal name, registration, address and contact details on every page. */ _%>
 <footer class="site-footer">
     <div class="container footer-inner">
         <div>
@@ -15,6 +16,8 @@
     </div>
 </footer>
 
+<%_ /* Page-specific scripts load last with "defer", so the page shows before any */ _%>
+<%_ /* JavaScript runs and still works if a script fails to load. */ _%>
 <% (typeof scripts !== "undefined" ? scripts : []).forEach((src) => { %>
 <script src="<%= src %>" defer></script>
 <% }) %>

@@ -3,10 +3,12 @@
 -- Safe to re-run. Adds no sample data.
 BEGIN;
 
+-- When the officer started filling in the form (to time each visit).
 ALTER TABLE srca.field_entry ADD COLUMN IF NOT EXISTS form_started_at TIMESTAMPTZ;
 ALTER TABLE srca.field_entry DROP CONSTRAINT IF EXISTS field_entry_form_started_check;
 ALTER TABLE srca.field_entry ADD CONSTRAINT field_entry_form_started_check CHECK (form_started_at IS NULL OR form_started_at <= recorded_at);
 
+-- One row per sync attempt from the field app (see services/okr.js).
 CREATE TABLE IF NOT EXISTS srca.sync_event (
     sync_event_id BIGSERIAL   PRIMARY KEY,
     client_uuid   UUID        NOT NULL,

@@ -1,3 +1,4 @@
+        <%_ /* The consent form fields, shared by the full form and the dialog. */ _%>
         <label>Person’s name<input name="person_name" maxlength="100" value="<%= editing.person_name || '' %>" required></label>
         <label class="checkbox-label"><input type="checkbox" name="is_minor" value="yes" <%= editing.is_minor === 'yes' ? 'checked' : '' %>>This person is a child</label>
         <label>Guardian’s name <span class="muted">Required for a child</span><input name="guardian_name" maxlength="100" value="<%= editing.guardian_name || '' %>"></label>
