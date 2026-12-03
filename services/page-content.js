@@ -15,11 +15,11 @@ const definitions = {
     "our-work/education": { path: "/our-work/education", title: "Education", headline: "Education", intro: "School fees from nursery through Form 7, uniforms, books, and mentoring." },
     "our-work/basic-needs": { path: "/our-work/basic-needs", title: "Basic human needs", headline: "Basic human needs", intro: "Clean water at home, cyclone-ready shelter, and food for families with no other support." },
     "our-work/job-creation": { path: "/our-work/job-creation", title: "Job creation", headline: "Job creation", intro: "Local businesses that hire first-time workers and grow toward running on their own." },
-    businesses: { path: "/businesses", title: "Our businesses", headline: "A job first, then a business.", intro: "SRCA starts and runs local businesses that hire first-time workers. Each one aims to cover its own costs, then grow toward local ownership." },
+    businesses: { path: "/businesses", title: "Our businesses", headline: "A job first, then a business.", intro: "SR&C starts and runs local businesses that hire first-time workers. Each one aims to cover its own costs, then grow toward local ownership." },
     impact: { path: "/impact", title: "Impact map", headline: "Where the work happens.", intro: "Explore projects and businesses with approved field reports across the Solomon Islands." },
     "get-involved": { path: "/get-involved", title: "Get involved", headline: "Help families in the Solomon Islands rise.", intro: "Choose the path that fits you. Every message goes to a real person, who replies within 5 business days." },
     contact: { path: "/contact", title: "Contact", headline: "Talk with our team in Honiara.", intro: "Questions about our work, a partnership, or our finances? Send a message and a real person will reply within 5 business days." },
-    "university-projects": { path: "/university-projects", title: "University project board", headline: "Real problems your students can solve.", intro: "Each project is funded and comes from SRCA's work on the ground. Funding is released by milestone, after a short progress report." }
+    "university-projects": { path: "/university-projects", title: "University project board", headline: "Real problems your students can solve.", intro: "Each project is funded and comes from SR&C's work on the ground. Funding is released by milestone, after a short progress report." }
 };
 // Look up a page's slug from its address (e.g. "/about" -> "about").
 const byPath = Object.fromEntries(Object.entries(definitions).map(([slug, data]) => [data.path, slug]));

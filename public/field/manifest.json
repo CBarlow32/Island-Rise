@@ -1,7 +1,7 @@
 {
-    "name": "SRCA Field App",
-    "short_name": "SRCA Field",
-    "description": "Offline field data collection for SRCA staff",
+    "name": "SR&C Field App",
+    "short_name": "SR&C Field",
+    "description": "Offline field data collection for SR&C staff",
     "id": "/field/",
     "start_url": "/field/",
     "scope": "/field/",

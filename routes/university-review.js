@@ -38,7 +38,7 @@ function calendarDate(value) {
     return value;
 }
 
-// The scoring rubric comes from the database, so SRCA can change criteria
+// The scoring rubric comes from the database, so SR&C can change criteria
 // and point values without a developer.
 function rubric(db) {
     return db("srca.rubric_criterion").orderBy("criterion_id");

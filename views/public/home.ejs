@@ -11,8 +11,14 @@
 
 <main id="main">
 
-    <%# 1. HERO: what SRCA does, plus the get-involved switcher %>
-    <section class="hero">
+    <%# 1. HERO: what SR&C does, plus the get-involved switcher, over a photo %>
+    <%_ /* Background: a landscape photo with no people, so no consent is needed. */ _%>
+    <%_ /* An <img> (not CSS) so phones get the 640px file (about 35 KB). A dark */ _%>
+    <%_ /* overlay keeps the white text readable. Free license (CC BY 2.0): keep the credit. */ _%>
+    <section class="hero hero-photo">
+        <img class="hero-bg" src="/site/img/photos/marovo-lagoon.webp"
+             srcset="/site/img/photos/marovo-lagoon-640.webp 640w, /site/img/photos/marovo-lagoon.webp 1200w"
+             sizes="100vw" alt="" width="1200" height="800" decoding="async">
         <div class="container split">
             <div class="grow">
                 <h1 data-copy-field="headline"><%= pageCopy.headline %></h1>
@@ -41,6 +47,7 @@
                 <p class="reply-note" data-copy-field="a_real_person_replies_within"><%= pageCopy.a_real_person_replies_within %></p>
             </div>
         </div>
+        <p class="hero-credit">Marovo Lagoon, Western Province. Photo: <a href="https://commons.wikimedia.org/wiki/File:Marovo_Lagoon_(16_August_2008).jpg">Xplore Dive</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></p>
     </section>
 
     <%- include("partials/managed-content") %>
@@ -49,13 +56,13 @@
         <div class="container stats-row">
             <p class="stat"><span class="stat-num"><%= fmt(edu.people_served) %></span><span class="stat-label">children and youth reached in education</span></p>
             <p class="stat"><span class="stat-num"><%= fmt(needs.people_served) %></span><span class="stat-label">people reached with clean water and shelter</span></p>
-            <p class="stat"><span class="stat-num"><%= fmt(businessCount) %></span><span class="stat-label">SRCA-run local businesses</span></p>
+            <p class="stat"><span class="stat-num"><%= fmt(businessCount) %></span><span class="stat-label">SR&amp;C-run local businesses</span></p>
             <p class="stat"><span class="stat-num"><%= fmt(employees) %></span><span class="stat-label">people employed in those businesses</span></p>
         </div>
         <% if (siteAsOf) { %><p class="container stats-asof">Calculated from approved field reports, as of <%= siteAsOf %>.</p><% } %>
     </section>
 
-    <%# 3. WHY JOBS: national context from the client brief (not SRCA results) %>
+    <%# 3. WHY JOBS: national context from the client brief (not SR&C results) %>
     <section class="section">
         <div class="container split center">
             <div class="side">

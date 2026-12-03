@@ -11,7 +11,7 @@
     <title><%= title ? title + " | Solomon Rise & Care Association" : "Solomon Rise & Care Association" %></title>
     <meta name="description" content="Solomon Rise &amp; Care Association: education, clean water and shelter, and local jobs in the Solomon Islands.">
     <meta name="theme-color" content="#15294B">
-    <%_ /* Favicons in several sizes, from the SRCA brand kit. */ _%>
+    <%_ /* Favicons in several sizes, from the SR&C brand kit. */ _%>
     <link rel="icon" href="/site/img/brand/favicon.ico" sizes="any">
     <link rel="icon" href="/site/img/brand/srca-icon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/site/img/brand/apple-touch-icon.png">
@@ -38,13 +38,13 @@
 
 <%_ /* Red notice while the site runs on sample data (PUBLIC_DEMO_NOTICE=false hides it). */ _%>
 <% if (showDemoNotice) { %>
-<p class="topbar topbar-demo">Demo site for BYU INTEX: the numbers shown are sample data, not real SRCA results.</p>
+<p class="topbar topbar-demo">Demo site for BYU INTEX: the numbers shown are sample data, not real SR&amp;C results.</p>
 <% } %>
 <%_ /* Reminds visitors that results come from approved field data, with the date. */ _%>
 <p class="topbar">Every number on this site comes from approved field reports<% if (siteAsOf) { %> · Updated <%= siteAsOf %><% } %></p>
 
 <%
-    // Main menu. "About us" opens a small menu with the three pages about SRCA;
+    // Main menu. "About us" opens a small menu with the three pages about SR&C;
     // the rest are plain links. aria-current marks the page you're on, for screen
     // readers and for the underline style.
     const aboutItems = [

@@ -9,12 +9,12 @@
             <%_ /* Three states: done, link not found, or asking to confirm. */ _%>
             <% if (done) { %>
             <h1>You're unsubscribed.</h1>
-            <p class="lead">You won't get any more updates from SRCA. If you change your mind, tick "Send me occasional updates" next time you contact us.</p>
+            <p class="lead">You won't get any more updates from SR&amp;C. If you change your mind, tick "Send me occasional updates" next time you contact us.</p>
             <% } else if (notFound) { %>
             <h1>We couldn't find that link.</h1>
             <p class="lead">It may be incomplete. To stop our updates, email <a href="mailto:solomonriseassociation@gmail.com">solomonriseassociation@gmail.com</a> and we'll take you off the list.</p>
             <% } else { %>
-            <h1>Stop getting SRCA updates?</h1>
+            <h1>Stop getting SR&amp;C updates?</h1>
             <p class="lead">You'll stop receiving our donor update emails. We'll still reply to any message you send us.</p>
             <form method="post" action="/unsubscribe/<%= encodeURIComponent(token) %>">
                 <button class="btn btn-navy" type="submit">Unsubscribe</button>

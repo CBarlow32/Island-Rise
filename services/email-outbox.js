@@ -26,22 +26,22 @@ function smtpSettings(env = process.env) {
 // who sent the inquiry, or a notice to the staff owner with a link to the
 // contact (only included when the site has an HTTPS address).
 function messageFor(job, settings, env = process.env) {
-    if (job.kind === "acknowledgment") return { from: settings.from, replyTo: settings.replyTo, to: job.recipient_email, subject: "Thank you for contacting SRCA", text: "Thank you for contacting Solomon Rise & Care Association. We have received your inquiry and a staff member will follow up.\n\nWarm regards,\nThe SRCA team" };
+    if (job.kind === "acknowledgment") return { from: settings.from, replyTo: settings.replyTo, to: job.recipient_email, subject: "Thank you for contacting SR&C", text: "Thank you for contacting Solomon Rise & Care Association. We have received your inquiry and a staff member will follow up.\n\nWarm regards,\nThe SR&C team" };
     let link = "";
     if (env.PUBLIC_BASE_URL) {
         try { const url = new URL(env.PUBLIC_BASE_URL); if (url.protocol === "https:") link = `\n\nReview the inquiry: ${url.origin}/admin/contacts/${job.contact_id}`; } catch (_) { /* omit invalid URLs */ }
     }
-    // Notify the central SRCA inbox about a newly submitted inquiry.
+    // Notify the central SR&C inbox about a newly submitted inquiry.
     if (job.kind === "central_notice") {
         return {
             from: settings.from,
             replyTo: settings.replyTo,
             to: job.recipient_email,
-            subject: "New SRCA website inquiry",
-            text: `A new inquiry has been submitted through the SRCA website (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to the SRCA staff portal to review the inquiry and contact details.`
+            subject: "New SR&C website inquiry",
+            text: `A new inquiry has been submitted through the SR&C website (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to the SR&C staff portal to review the inquiry and contact details.`
         };
     }
-    return { from: settings.from, to: job.recipient_email, subject: "An SRCA inquiry needs your attention", text: `A new or reassigned inquiry is waiting for you in the SRCA staff portal (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to review it.` };
+    return { from: settings.from, to: job.recipient_email, subject: "An SR&C inquiry needs your attention", text: `A new or reassigned inquiry is waiting for you in the SR&C staff portal (inquiry #${job.inquiry_id}).${link}\n\nPlease sign in to review it.` };
 }
 // Sends at most one email. A transaction "claims" the next due email
 // (FOR UPDATE SKIP LOCKED), so when AWS runs several servers each email is

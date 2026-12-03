@@ -1,6 +1,6 @@
 /* ==========================================================
-   SRCA site styles: "Option C" (facts-first) direction.
-   - Colors and fonts follow the SRCA Brand Guide (Brand Kit, Dec 2026).
+   SR&C site styles: "Option C" (facts-first) direction.
+   - Colors and fonts follow the SR&C Brand Guide (Brand Kit, Dec 2026).
    - Fonts: Source Serif 4 Bold (headings) + Inter Regular/Semibold (body),
      three small WOFF2 files (~57 KB total), Latin characters only.
    - Mobile first: everything stacks with flex-wrap.
@@ -23,7 +23,7 @@
 }
 
 :root {
-    /* Colors from the SRCA Brand Guide (4-Colors/srca-colors.txt) */
+    /* Colors from the SR&C Brand Guide (4-Colors/srca-colors.txt) */
     --navy: #15294B;          /* headings, logo, header bars, dark bands */
     --navy-deep: #0E1D36;
     --on-navy: #F5F1E7;       /* cream text on navy (12.8:1) */
@@ -419,3 +419,20 @@ tbody tr { border-top: 1px solid var(--rule); }
 .leadership-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 48px; margin: 16px 0; }
 .leadership-grid h3 { font-size: 1.1rem; margin: 0 0 6px; }
 .leadership-grid p { margin: 0; color: var(--muted); }
+
+/* Home: hero over the lagoon photo. The navy overlay keeps text contrast above
+   WCAG AA (white on at least 70% navy); the photo shows through on the right. */
+.hero-photo { position: relative; isolation: isolate; overflow: hidden; background: var(--navy); }
+.hero-bg { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; }
+.hero-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(14 29 54 / 88%) 0%, rgb(14 29 54 / 72%) 50%, rgb(14 29 54 / 35%) 100%); }
+.hero-photo h1 { color: #fff; }
+.hero-photo .lead, .hero-photo .checks { color: var(--on-navy); }
+.hero-photo .checks li::before { color: var(--gold); }
+.hero-photo .panel { box-shadow: 0 10px 30px rgb(0 0 0 / 25%); }
+.hero-credit { position: absolute; right: 16px; bottom: 8px; margin: 0; font-size: 0.75rem; color: rgb(245 241 231 / 85%); text-shadow: 0 1px 2px rgb(0 0 0 / 60%); }
+.hero-credit a { color: inherit; }
+@media (max-width: 860px) {
+    /* Stacked on phones: darker overlay everywhere since text sits over the whole photo. */
+    .hero-photo::before { background: rgb(14 29 54 / 80%); }
+    .hero-credit { position: static; padding: 12px 20px 0; text-align: right; }
+}

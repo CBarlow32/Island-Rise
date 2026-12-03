@@ -2,7 +2,7 @@
 /* Staff portal styles (admin site, sign-in and account setup pages). */
 /* The first lines are compact: the brand font, colour variables, and the */
 /* page layout (sidebar, panels, tables, forms, buttons, badges). */
-/* Colours match the SRCA brand guide used on the public site. */
+/* Colours match the SR&C brand guide used on the public site. */
 /* ===================================================================== */
 @font-face{font-family:Inter;src:url('/site/fonts/inter-regular.woff2')}@font-face{font-family:Inter;src:url('/site/fonts/inter-semibold.woff2');font-weight:600}@font-face{font-family:Serif;src:url('/site/fonts/source-serif-4-bold.woff2');font-weight:700}
 /* Brand colours and the base layout. */

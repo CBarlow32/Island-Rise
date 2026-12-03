@@ -109,7 +109,7 @@ async function collectStories(db, start, end) {
 }
 
 // ---- 2. Words: AI draft, or a plain template if the AI is unavailable -------
-const SYSTEM_PROMPT = `You write short donor newsletter drafts for Solomon Rise & Care Association (SRCA), a small non-profit in the Solomon Islands. SRCA works in three pillars: education (school fees, uniforms, mentoring), clean water and shelter (WASH stations, home repairs, food support for widows and single mothers) and job creation (SRCA-run small businesses). A staff member edits and approves every draft; nothing you write is sent automatically.
+const SYSTEM_PROMPT = `You write short donor newsletter drafts for Solomon Rise & Care Association (SR&C), a small non-profit in the Solomon Islands. SR&C works in three pillars: education (school fees, uniforms, mentoring), clean water and shelter (WASH stations, home repairs, food support for widows and single mothers) and job creation (SR&C-run small businesses). A staff member edits and approves every draft; nothing you write is sent automatically.
 
 Rules:
 - You are given a numbered list of figures (F1, F2, ...). Whenever you mention one, write its token exactly, for example {{F1}}. The app replaces the token with the real number and a link to the field reports it came from.
@@ -166,7 +166,7 @@ async function draftWithAI(figures, stories, start, end, options = {}) {
 // The fallback draft used when the AI is unavailable: a thank-you, every figure
 // on its own line, and the story titles. Staff then edit it as usual.
 function templateBody(figures, stories) {
-    const parts = ["Thank you for supporting families in the Solomon Islands. Here is what SRCA's field teams reported during this period."];
+    const parts = ["Thank you for supporting families in the Solomon Islands. Here is what SR&C's field teams reported during this period."];
     parts.push(figures.map((f, i) => `${f.label}: {{F${i + 1}}}`).join("\n"));
     if (stories.length) parts.push(`Stories from this period: ${stories.map(s => `"${s.title}"`).join(", ")}.`);
     parts.push("(Template draft: the AI writing service was unavailable. Edit freely before approving.)");

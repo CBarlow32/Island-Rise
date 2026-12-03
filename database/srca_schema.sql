@@ -1,5 +1,5 @@
 -- =====================================================================
--- SRCA (Solomon Rise & Care Association) - INTEX Fall 2026
+-- SR&C (Solomon Rise & Care Association) - INTEX Fall 2026
 -- PostgreSQL create + seed script (starter, 3NF, surrogate keys)
 --
 -- Full build: psql -d srca -f database/srca_schema.sql  (from the project root)
@@ -20,8 +20,8 @@
 --    consent hides every photo/story that depends on it.
 --  * Projects belong to a PROGRAM (WASH stations, school fees, ...). The
 --    program says what its numbers mean ("WASH stations built", "children
---    kept in school"), so SRCA can add a new program without code changes.
---  * Photos can come from a field entry OR from SRCA's photo library;
+--    kept in school"), so SR&C can add a new program without code changes.
+--  * Photos can come from a field entry OR from SR&C's photo library;
 --    photos with no people need no consent.
 -- =====================================================================
 
@@ -39,7 +39,7 @@ CREATE TABLE role (
     role_name   VARCHAR(20) NOT NULL UNIQUE          -- admin, editor, viewer, field
 );
 
--- SRCA's three pillars. slug is the short name used in web addresses.
+-- SR&C's three pillars. slug is the short name used in web addresses.
 CREATE TABLE pillar (
     pillar_id   SMALLSERIAL PRIMARY KEY,
     pillar_name VARCHAR(50) NOT NULL UNIQUE,
@@ -291,7 +291,7 @@ CREATE TABLE ai_eval_label (
 );
 
 -- ---------------------------------------------------------------------
--- 4. Programs: projects and SRCA-owned businesses
+-- 4. Programs: projects and SR&C-owned businesses
 -- ---------------------------------------------------------------------
 -- Projects (e.g. "WASH stations - Malaita"), each with a program and province.
 CREATE TABLE project (
@@ -307,7 +307,7 @@ CREATE TABLE project (
     is_public    BOOLEAN NOT NULL DEFAULT TRUE
 );
 
--- SRCA-run businesses, their stage and monthly cost (for "self-sustaining").
+-- SR&C-run businesses, their stage and monthly cost (for "self-sustaining").
 CREATE TABLE business (
     business_id      SERIAL PRIMARY KEY,
     pillar_id        SMALLINT     NOT NULL REFERENCES pillar(pillar_id),  -- job creation
@@ -415,16 +415,16 @@ CREATE TABLE consent (
     CHECK (NOT is_minor OR NULLIF(trim(guardian_name), '') IS NOT NULL)   -- children need a guardian
 );
 
--- Photos from field entries or SRCA's library, with alt text and how many
+-- Photos from field entries or SR&C's library, with alt text and how many
 -- people and children they show.
 CREATE TABLE photo (
     photo_id      SERIAL PRIMARY KEY,
-    entry_id      INT          REFERENCES field_entry(entry_id) ON DELETE CASCADE, -- NULL = SRCA photo library
+    entry_id      INT          REFERENCES field_entry(entry_id) ON DELETE CASCADE, -- NULL = SR&C photo library
     project_id    INT          REFERENCES project(project_id),     -- for library photos
     business_id   INT          REFERENCES business(business_id),   -- for library photos
     client_uuid   UUID         NOT NULL UNIQUE DEFAULT gen_random_uuid(), -- resumable upload, no duplicates
     storage_key   VARCHAR(255) NOT NULL UNIQUE,         -- S3 key of the compressed image
-    original_file VARCHAR(150),                         -- file name SRCA sent, if any
+    original_file VARCHAR(150),                         -- file name SR&C sent, if any
     caption       VARCHAR(200),
     shows_people   BOOLEAN     NOT NULL DEFAULT TRUE,   -- FALSE = no consent needed
     shows_children BOOLEAN     NOT NULL DEFAULT FALSE,  -- TRUE = guardian consent needed
@@ -511,7 +511,7 @@ CREATE TABLE org_profile (
     employee_count_as_of DATE
 );
 
--- SRCA's core values for the About page.
+-- SR&C's core values for the About page.
 CREATE TABLE core_value (
     value_id    SMALLSERIAL PRIMARY KEY,
     value_name  VARCHAR(60)  NOT NULL UNIQUE,
@@ -555,7 +555,7 @@ CREATE TABLE team_application (
     submitted_at   TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
--- The scoring rubric (criteria and maximum points), editable by SRCA.
+-- The scoring rubric (criteria and maximum points), editable by SR&C.
 CREATE TABLE rubric_criterion (
     criterion_id   SMALLSERIAL PRIMARY KEY,
     criterion_name VARCHAR(80) NOT NULL UNIQUE,
@@ -718,7 +718,7 @@ JOIN pillar pl       ON pl.pillar_id = COALESCE(pr.pillar_id, b.pillar_id)
 WHERE fe.review_status = 'approved';
 
 -- Photos safe to show publicly:
---   from an approved entry (or SRCA's library), AND
+--   from an approved entry (or SR&C's library), AND
 --   either no people in it, or consent recorded for it with none withdrawn
 CREATE VIEW v_public_photos AS
 SELECT ph.*
@@ -787,11 +787,11 @@ LEFT JOIN LATERAL (
 
 -- =====================================================================
 -- SEED DATA
--- REAL (from SRCA): headline numbers (client deck, Nov 2026); vision,
+-- REAL (from SR&C): headline numbers (client deck, Nov 2026); vision,
 --   mission, values, programs, legal status, address, phones, funding and
 --   oversight (Company Profile PDF); founders' bio; 41 photos (converted to
 --   WebP, location data removed); businesses; current partners.
--- SAMPLE (SRCA has no stored data yet, confirmed in #intex 11/30): staff
+-- SAMPLE (SR&C has no stored data yet, confirmed in #intex 11/30): staff
 --   logins, province split of the numbers, business revenue, all inquiries
 --   and inquirers, consent records, notes, stories, photo captions.
 --   Every sample email uses example.com/.org/.example (domains that cannot
@@ -849,7 +849,7 @@ INSERT INTO org_profile (org_name, tagline, vision, mission, legal_registration,
   'CT 134 of 2026, Charitable Trust Act (Solomon Islands)',
   'Primarily members of The Church of Jesus Christ of Latter-day Saints in the Solomon Islands; assistance extends to others in the wider community when directed by Church leadership.',
   'Needs are assessed through local Church leaders, Relief Society sisters and ministering assignments. Decisions are guided by a committee in consultation with donors and partners. Active Church members are employed on projects, providing both livelihood and service.',
-  'Funded primarily by the Lindley Family (USA), supplemented by other donors and potential Church grants. Cash-based accounting with monthly reports to donors and authorities; all expenditures reviewed and approved.',
+  'Funded primarily by Orchard Charities, supplemented by other donors and potential Church grants. Cash-based accounting with monthly reports to donors and authorities; all expenditures reviewed and approved.',
   'Unit F, ACE Compound, Kukum Highway, Honiara, Solomon Islands',
   'PO Box 739, Honiara, Solomon Islands',
   '+677 715 0132', '+677 756 6868', 'solomonriseassociation@gmail.com',
@@ -868,8 +868,8 @@ INSERT INTO organization (organization_id, org_name, website, is_partner, partne
  (1, 'Orchard Charities', NULL, TRUE, 'Funding partner.'),
  (2, 'BYU-Pathway Worldwide', NULL, TRUE, 'Education partner helping members reach higher education.'),
  (3, 'World Vision Solomon Islands', NULL, FALSE, NULL),
- (4, 'The Lindley Family', NULL, TRUE, 'Founding donors whose charitable vision and generosity have been the foundation of SRCA''s work.'),
- (5, 'The Church of Jesus Christ of Latter-day Saints', NULL, TRUE, 'Spiritual guidance and direction; SRCA is an authorized provider of Church P-13 education funds.'),
+ (4, 'The Lindley Family', NULL, TRUE, 'Founding donors whose charitable vision and generosity have been the foundation of SR&C''s work.'),
+ (5, 'The Church of Jesus Christ of Latter-day Saints', NULL, TRUE, 'Spiritual guidance and direction; SR&C is an authorized provider of Church P-13 education funds.'),
  (6, 'Hearthstone Family Foundation', NULL, FALSE, NULL),
  (7, 'Pacific Futures Fund', NULL, FALSE, NULL),
  (8, 'BYU Ballard Center for Social Impact', NULL, FALSE, NULL),
@@ -898,18 +898,18 @@ INSERT INTO project (project_id, pillar_id, program_id, province_id, project_nam
  (7, 1,2,5,'School fees - Western','Tuition from nursery to Form 7 (partly Church P-13 funds), uniforms, books and supplies', -8.098000,156.837000,'2025-01-20'),
  (8, 2,3,1,'Food support - Honiara','Monthly food support for widows and single mothers', -9.428000,159.949000,'2025-04-01'),
  (9, 2,3,3,'Food support - Malaita','Monthly food support for widows and single mothers', -8.762000,160.710000,'2025-06-01'),
- (10,3,4,1,'Microloan program (2025-2026)','Original microloan model; most first-time borrowers struggled, so SRCA moved to "a job first, then a business"', -9.435000,159.960000,'2025-01-10'),
+ (10,3,4,1,'Microloan program (2025-2026)','Original microloan model; most first-time borrowers struggled, so SR&C moved to "a job first, then a business"', -9.435000,159.960000,'2025-01-10'),
  (11,2,5,2,'Home repairs - Guadalcanal','Structural repairs and reinforcement against natural disasters for widows, the elderly and single parents', -9.450000,159.990000,'2025-09-01'),
  (12,2,6,1,'Emergency and disaster relief','Aid during emergencies and disasters; local Church leaders identify urgent needs', -9.433000,159.965000,'2025-02-01'),
  (13,3,7,1,'Small business classes','Classes for members preparing to work in, and later run, small businesses', -9.431000,159.981000,'2026-07-01');
 
 INSERT INTO business (business_id, pillar_id, province_id, business_name, description, start_date, status, monthly_cost_sbd, latitude, longitude) VALUES
- (1,3,1,'Cafe and shave ice shop','Pilot 1 (6 months), led by the SRCA women''s team. Choosing a location outside the hotels: Pematina Plaza or the port.', NULL,'proposed', NULL, -9.430200,159.951400),
+ (1,3,1,'Cafe and shave ice shop','Pilot 1 (6 months), led by the SR&C women''s team. Choosing a location outside the hotels: Pematina Plaza or the port.', NULL,'proposed', NULL, -9.430200,159.951400),
  (2,3,2,'Farming and gardens','Pilot 2 (6 months): chickens, pigs and crops for local markets. Poultry demand is high.', '2026-09-01','pilot', 12000, -9.465000,160.050000),
  (3,3,4,'HER Project (Makira)','Possible pilot with World Vision: women make and sell reusable sanitary pads, with menstrual-health education for girls.', NULL,'proposed', NULL, -10.450000,161.915000);
 
 -- ---------- Field entries ----------
--- APPROVED totals reproduce SRCA's published numbers:
+-- APPROVED totals reproduce SR&C's published numbers:
 --   WASH stations 48+31+16+10 = 105, people 205+140+70+40 = 455 (450+)
 --   students 520+281+176 = 977 | widows & single mothers 38+27 = 65
 --   microloans 347+258 = 605 (600+)
@@ -966,7 +966,7 @@ INSERT INTO consent (consent_id, person_name, is_minor, guardian_name, given_at,
 
 INSERT INTO story (entry_id, consent_id, title, body, status, published_by, published_at) VALUES
  (1, 1,'Clean water at home','Mary no longer walks an hour each day for water. With a tank and washing sink beside her home, her children spend that time in school.','published',2, '2026-11-20 10:00-07'),
- (13,2,'Back in school','After SRCA covered his fees, Peter returned to Form 5 and now tutors younger children in his ward.','draft',NULL,NULL);
+ (13,2,'Back in school','After SR&C covered his fees, Peter returned to Form 5 and now tutors younger children in his ward.','draft',NULL,NULL);
 -- ---------- CRM: contacts (one per email) ----------
 INSERT INTO contact (contact_id, organization_id, first_name, last_name, email, phone, org_role, country, state_region, newsletter_opt_in, status_id, owner_staff_id) VALUES
  (1,NULL,'Karen','Whitaker','karen.whitaker@example.com','801-555-0142',NULL,'United States','Utah',TRUE,3,2),
@@ -1147,7 +1147,7 @@ INSERT INTO ai_eval_label (inquiry_id, expected_type_id, expected_pillar_id, exp
  (32,6,1,'medium',FALSE),
  (33,1,3,'medium',FALSE);
 
--- ---------- Photos SRCA shared (photo library, no field entry) ----------
+-- ---------- Photos SR&C shared (photo library, no field entry) ----------
 -- Upload /photos/full/* to S3 under photos/full/ and /photos/thumb/* under photos/thumb/.
 -- Only photos with no people show publicly until consent is recorded; 15 show children.
 INSERT INTO photo (photo_id, entry_id, project_id, business_id, storage_key, original_file, caption, width_px, size_bytes, alt_text, shows_people, shows_children) VALUES
@@ -1169,8 +1169,8 @@ INSERT INTO photo (photo_id, entry_id, project_id, business_id, storage_key, ori
   'A classroom full of young students in green uniforms sitting at long tables',TRUE,TRUE),
  (9,NULL,5,NULL,'photos/full/photo-09.webp','Education - 2.JPG','Students welcoming visitors',1200,136722,
   'A large group of students in green uniforms gathered with visiting adults outside a school',TRUE,TRUE),
- (10,NULL,NULL,NULL,'photos/full/photo-10.webp','Field Officers.JPG','SRCA field officers',900,69708,
-  'Two SRCA field officers in blue uniform shirts smiling on a veranda',TRUE,FALSE),
+ (10,NULL,NULL,NULL,'photos/full/photo-10.webp','Field Officers.JPG','SR&C field officers',900,69708,
+  'Two SR&C field officers in blue uniform shirts smiling on a veranda',TRUE,FALSE),
  (11,NULL,11,NULL,'photos/full/photo-11.webp','Home Construction.JPG','A new home under construction',900,164874,
   'Timber frame of a new raised house among banana trees',FALSE,FALSE),
  (12,NULL,11,NULL,'photos/full/photo-12.webp','Home Repair - After.JPG','Home repair: after',960,70924,
@@ -1202,7 +1202,7 @@ INSERT INTO photo (photo_id, entry_id, project_id, business_id, storage_key, ori
  (25,NULL,1,NULL,'photos/full/photo-25.webp','New Bathroom.HEIC','A new bathroom',900,92920,
   'Inside a new bathroom with a toilet, a shower head and a louvered window',FALSE,FALSE),
  (26,NULL,NULL,NULL,'photos/full/photo-26.webp','Office Team.HEIC','The Honiara office team',1200,144886,
-  'About fifteen SRCA staff members posing together in an office',TRUE,FALSE),
+  'About fifteen SR&C staff members posing together in an office',TRUE,FALSE),
  (27,NULL,13,NULL,'photos/full/photo-27.webp','Small business classes.JPG','Small business class',1200,90020,
   'Women seated around a table during a small business class',TRUE,FALSE),
  (28,NULL,1,NULL,'photos/full/photo-28.webp','WASH Station.JPG','A completed WASH station',900,141164,
@@ -1237,7 +1237,7 @@ INSERT INTO photo (photo_id, entry_id, project_id, business_id, storage_key, ori
 -- ---------- Board and leadership (Founders Bio) ----------
 INSERT INTO leader (full_name, title, bio, photo_id, sort_order) VALUES
  ('Corey Lindley','Co-founder',
-  'Corey and Janis Lindley founded and continue to fund SRCA to address the humanitarian needs they observed while living in the Solomon Islands on an 18-month mission for The Church of Jesus Christ of Latter-day Saints. Corey built his career scaling billion-dollar wellness businesses, serving as CFO of Nu Skin Enterprises and as CFO and CEO of doTERRA International.',
+  'Corey and Janis Lindley founded and continue to fund SR&C to address the humanitarian needs they observed while living in the Solomon Islands on an 18-month mission for The Church of Jesus Christ of Latter-day Saints. Corey built his career scaling billion-dollar wellness businesses, serving as CFO of Nu Skin Enterprises and as CFO and CEO of doTERRA International.',
   4, 1),
  ('Janis Lindley','Co-founder',
   'Janis previously founded and supports several charities, including Bridle Up Hope Mapleton, an equine therapy non-profit that pairs time with horses with the principles of The 7 Habits to create life-changing experiences for girls and women. Corey and Janis have 8 children and 31 grandchildren.',
@@ -1260,8 +1260,8 @@ INSERT INTO contact_status_history (contact_id, status_id, changed_by, changed_a
 
 -- What the AI suggested vs. what staff chose (accuracy logging)
 INSERT INTO ai_triage (inquiry_id, suggested_type_id, suggested_pillar_id, suggested_owner_id, suggested_value, spam_score, draft_reply, model_name, was_overridden, overridden_by, created_at) VALUES
- (28,3,3,2,'medium',0.02,'Hi Olivia,' || chr(10) || chr(10) || 'Thank you for thinking of SRCA for your AIS chapter''s winter service project. An inventory tracker for our farming pilot is the kind of practical help that could make a real difference to the team running it. A staff member will follow up with you about what the farm needs and how student projects work with us, including our university project board.' || chr(10) || chr(10) || 'Warm regards,' || chr(10) || 'The SRCA team','claude-haiku', TRUE, 1, now() - interval '1 day'),
- (2, 1,2,1,'medium',0.01,'Hi David,' || chr(10) || chr(10) || 'Thank you for your interest in funding clean water for families in the Solomon Islands. A WASH station gives a family a water tank, toilet, shower and washing sink at home. A staff member will follow up with you about the current cost of a full station and how we report back to donors once a station is built.' || chr(10) || chr(10) || 'Warm regards,' || chr(10) || 'The SRCA team','claude-haiku', FALSE, NULL, '2026-11-04 09:00-07');
+ (28,3,3,2,'medium',0.02,'Hi Olivia,' || chr(10) || chr(10) || 'Thank you for thinking of SR&C for your AIS chapter''s winter service project. An inventory tracker for our farming pilot is the kind of practical help that could make a real difference to the team running it. A staff member will follow up with you about what the farm needs and how student projects work with us, including our university project board.' || chr(10) || chr(10) || 'Warm regards,' || chr(10) || 'The SR&C team','claude-haiku', TRUE, 1, now() - interval '1 day'),
+ (2, 1,2,1,'medium',0.01,'Hi David,' || chr(10) || chr(10) || 'Thank you for your interest in funding clean water for families in the Solomon Islands. A WASH station gives a family a water tank, toilet, shower and washing sink at home. A staff member will follow up with you about the current cost of a full station and how we report back to donors once a station is built.' || chr(10) || chr(10) || 'Warm regards,' || chr(10) || 'The SR&C team','claude-haiku', FALSE, NULL, '2026-11-04 09:00-07');
 
 -- ---------- Site pages (drafts -> published, with version history) ----------
 INSERT INTO page (slug, title) VALUES ('home','Home'),('about','About'),('accountability','Accountability'),
@@ -1279,7 +1279,7 @@ INSERT INTO university_problem (pillar_id, title, description, budget_usd) VALUE
  (1,'Offline lesson library','Low-data study materials for Form 1-7 students.', 2000);
 
 INSERT INTO rubric_criterion (criterion_name, max_points) VALUES
- ('Fit with SRCA needs',10),('Feasibility',10),('Team capability',5),('Sustainability after handoff',5);
+ ('Fit with SR&C needs',10),('Feasibility',10),('Team capability',5),('Sustainability after handoff',5);
 
 INSERT INTO team_application (problem_id, contact_id, team_name, proposal, status) VALUES
  (1,27,'BYU AIS Service Team','Build a forecast in a shared spreadsheet the farm team can update.','scoring');
@@ -1297,14 +1297,14 @@ INSERT INTO audit_log (staff_id, action, table_name, record_id, details, created
  (1,'export','contact',NULL,'{"format":"csv","rows":32}','2026-11-20 14:00-07');
 
 -- ---------- Accountability documents ----------
--- Company Profile is SRCA's real PDF (upload it to S3). The other two are
--- placeholders kept unpublished until SRCA provides the real files.
+-- Company Profile is SR&C's real PDF (upload it to S3). The other two are
+-- placeholders kept unpublished until SR&C provides the real files.
 INSERT INTO document (doc_type, title, doc_year, storage_key, size_bytes, is_published, uploaded_by, uploaded_at) VALUES
  ('governance','Company Profile',2026,'documents/srca-company-profile.pdf', 292574, TRUE, 1, '2026-12-01 10:00-07'),
  ('annual_report','Annual Report',2025,'documents/2025-annual-report.pdf', 77027, TRUE, 1, '2026-11-02 10:00-07'),       -- SAMPLE PDF (invented figures)
  ('financial','Budget summary',2026,'documents/2026-budget-summary.pdf', 76683, TRUE, 2, '2026-11-25 16:20-07');           -- SAMPLE PDF (invented figures)
 
--- SAMPLE spending figures for the demo (SBD). Replace with SRCA's real totals before launch.
+-- SAMPLE spending figures for the demo (SBD). Replace with SR&C's real totals before launch.
 INSERT INTO spending (fiscal_year, category, pillar_id, amount_sbd, as_of_date, is_published, entered_by, entered_at) VALUES
  (2025,'program',     1, 182000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
  (2025,'program',     2, 214000.00, '2025-12-31', TRUE, 1, '2026-01-15 10:00-07'),
@@ -1320,7 +1320,7 @@ INSERT INTO spending (fiscal_year, category, pillar_id, amount_sbd, as_of_date, 
 INSERT INTO donor_update (title, period_start, period_end, draft_body, model_name, status, created_by, created_at) VALUES
  ('October-November 2026 update','2026-10-01','2026-11-30',
   -- {{fig:N}} = donor_update_figure N; the admin page shows its value linked to its source entries
-  'Thank you for standing with families in the Solomon Islands. This year SRCA kept {{fig:1}} children and youth in school, and our crews have now built {{fig:2}} WASH stations at members'' homes.' || chr(10) || chr(10) ||
+  'Thank you for standing with families in the Solomon Islands. This year SR&C kept {{fig:1}} children and youth in school, and our crews have now built {{fig:2}} WASH stations at members'' homes.' || chr(10) || chr(10) ||
   'Our farming pilot sold its first batch of chickens at Honiara Central Market, earning {{fig:3}} in its first month.',
   'claude-haiku','draft',2,'2026-11-30 15:00-07');
 INSERT INTO donor_update_figure (donor_update_id, figure_label, figure_value) VALUES

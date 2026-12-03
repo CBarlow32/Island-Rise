@@ -12,7 +12,7 @@
 //     read-only, and only admins can export or manage staff ("adminOnly").
 //   * Every form post carries a CSRF token that must match the session.
 //   * Every change runs in a database transaction and writes a row to
-//     srca.audit_log, so SRCA can see who changed or exported what.
+//     srca.audit_log, so SR&C can see who changed or exported what.
 // =====================================================================
 const express = require("express");
 const rateLimit = require("express-rate-limit");
@@ -103,7 +103,7 @@ const validId = value => /^\d+$/.test(String(value)) && Number(value) > 0 && Num
 const audit = (trx, staff, action, table, id, details = {}) => trx("srca.audit_log").insert({ staff_id: staff.staff_id, action, table_name: table, record_id: id, details: JSON.stringify(details) });
 // ---- AI triage review helpers --------------------------------------------
 // Staff accept or change each AI suggestion. Every change is written to
-// srca.ai_triage_override (field, AI value, staff value, who, when) so SRCA can
+// srca.ai_triage_override (field, AI value, staff value, who, when) so SR&C can
 // measure how often the AI is right. Values are stored as readable names.
 const TRIAGE_VALUES = ["low", "medium", "high"];
 const SPAM_THRESHOLD = 0.5; // same rule as the AI accuracy test (docs/ai-accuracy-results.md)
@@ -684,7 +684,7 @@ router.post("/donor-updates/:id/body", writable, wrap(async (req, res) => {
     res.redirect(303, `/admin/donor-updates/${req.params.id}`);
 }));
 // Approve a draft (a person must approve anything AI-written before it is
-// sent outside SRCA).
+// sent outside SR&C).
 router.post("/donor-updates/:id/approve", writable, wrap(async (req, res) => {
     if (!validId(req.params.id)) return res.sendStatus(400);
     const data = await donorUpdates.loadDonorUpdate(db, req.params.id);

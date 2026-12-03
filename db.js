@@ -14,7 +14,7 @@ const knex = require("knex");
 const fs = require("fs");
 const path = require("path");
 
-// Shared PostgreSQL connection for the SRCA application
+// Shared PostgreSQL connection for the SR&C application
 const db = knex({
     // Connection details come from environment variables so the same code runs
     // on a laptop (.env) and on AWS (Beanstalk properties from Secrets Manager).

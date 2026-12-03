@@ -86,7 +86,7 @@ function mediaUrl(storageKey, photoId) {
 // ---------------------------------------------------------------------
 // Pillar identity, imagery, and labels for the verified metrics.
 // Fixed text and the lead photo for each of the three pillars. These photos
-// are SRCA's own landscape and project shots stored in the repo, so every
+// are SR&C's own landscape and project shots stored in the repo, so every
 // pillar page has a picture even before S3 is set up.
 const PILLAR_COPY = {
     "education": {
@@ -105,7 +105,7 @@ const PILLAR_COPY = {
         title: "Job creation",
         photo: "/site/img/photos/local-crew.webp",
         photoAlt: "A local building crew in work shirts beside a newly built washroom and water tank",
-        resultLabel: "approved reports from SRCA businesses"
+        resultLabel: "approved reports from SR&C businesses"
     }
 };
 
@@ -321,7 +321,7 @@ router.get("/", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // About
 // ---------------------------------------------------------------------
-// Who SRCA is, vision, founders, history, leadership and legal status, and the
+// Who SR&C is, vision, founders, history, leadership and legal status, and the
 // current partners (organizations marked as partners in the CRM).
 // Leadership and legal status come from srca.org_profile, the same record the
 // Accountability page's Governance section uses, so they are kept in one place.
@@ -415,7 +415,7 @@ router.get("/impact-report/:file", page(async (req, res) => {
     const pdf = await impactReport.renderReport(data, { demo: SHOW_DEMO_NOTICE });
     res.set({
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="SRCA-Impact-Report-${year}.pdf"`,
+        "Content-Disposition": `inline; filename="SRandC-Impact-Report-${year}.pdf"`,
         "Content-Length": pdf.length,
         "Cache-Control": "public, max-age=300"   // 5 minutes: newly approved entries show up soon
     });
@@ -770,7 +770,7 @@ async function converterData(usdInput) {
 }
 
 // Choices for the inquiry form's dropdowns and checkboxes, from the lookup
-// tables, so SRCA can add a pillar or support type without code changes.
+// tables, so SR&C can add a pillar or support type without code changes.
 async function formOptions() {
     const [types, ranges, pillarRows, supports] = await Promise.all([
         db("srca.inquiry_type").select("inquiry_type_id", "type_name").orderBy("inquiry_type_id"),
@@ -918,7 +918,7 @@ router.get("/contact", page(async (req, res) => {
 // Both numbers can be changed in the environment without touching code
 // (e.g. raise them for a live demo where many people share one network).
 // The per-IP count is kept in memory on each server, which is fine at
-// SRCA's size; it resets when the app restarts.
+// SR&C's size; it resets when the app restarts.
 // ---------------------------------------------------------------------
 const FORM_LIMIT_PER_IP = Number(process.env.FORM_LIMIT_PER_IP) || 5;        // per 15 minutes
 const FORM_LIMIT_PER_EMAIL = Number(process.env.FORM_LIMIT_PER_EMAIL) || 3;  // per 24 hours

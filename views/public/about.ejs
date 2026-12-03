@@ -1,12 +1,12 @@
 <%_ /* About page (brief: history, board and leadership, legal status, current */ _%>
-<%_ /* partners). Reads top to bottom as one story: who SRCA is -> vision and */ _%>
+<%_ /* partners). Reads top to bottom as one story: who SR&C is -> vision and */ _%>
 <%_ /* values -> who we serve -> the founders -> history -> leadership and legal */ _%>
 <%_ /* status -> partners. Each topic appears in one place only. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
 
-    <%_ /* Hero: who SRCA is, with quick facts. "Employed" comes from approved */ _%>
+    <%_ /* Hero: who SR&C is, with quick facts. "Employed" comes from approved */ _%>
     <%_ /* business reports, so it updates by itself. The founders have their own */ _%>
     <%_ /* section below. */ _%>
     <section class="hero">
@@ -20,7 +20,7 @@
                 <div><dt>Founded</dt><dd data-copy-field="year_founded"><%= pageCopy.year_founded %></dd></div>
                 <div><dt>Type</dt><dd data-copy-field="registered_type"><%= pageCopy.registered_type %></dd></div>
                 <div><dt>Main funder so far</dt><dd data-copy-field="main_funder"><%= pageCopy.main_funder %></dd></div>
-                <div><dt>Employed in SRCA businesses</dt><dd><%= Number(employees || 0).toLocaleString("en-US") %></dd></div>
+                <div><dt>Employed in SR&amp;C businesses</dt><dd><%= Number(employees || 0).toLocaleString("en-US") %></dd></div>
             </dl>
         </div>
     </section>
@@ -47,7 +47,7 @@
         </div>
     </section>
 
-    <%_ /* Who SRCA serves, with two photos (alt text describes each one). */ _%>
+    <%_ /* Who SR&C serves, with two photos (alt text describes each one). */ _%>
     <section class="section tint">
         <div class="container split center">
             <div class="side">
@@ -63,7 +63,7 @@
     </section>
 
     <%_ /* Everything about the founders in one place: their story, photo and */ _%>
-    <%_ /* biographies, why they fund SRCA, and life outside SRCA. */ _%>
+    <%_ /* biographies, why they fund SR&C, and life outside SR&C. */ _%>
     <section class="section">
         <div class="container">
             <h2 data-copy-field="the_founders"><%= pageCopy.the_founders %></h2>
@@ -134,7 +134,7 @@
     <section class="section-sm tint">
         <div class="container">
             <h2 style="font-size: 1.4rem" data-copy-field="working_alongside"><%= pageCopy.working_alongside %></h2>
-            <%_ /* Plain cards (name + what they do with SRCA), styled so they don't */ _%>
+            <%_ /* Plain cards (name + what they do with SR&C), styled so they don't */ _%>
             <%_ /* look like buttons. The name links only when a website is on file. */ _%>
             <ul class="partner-cards">
                 <% partners.forEach((p) => { %>

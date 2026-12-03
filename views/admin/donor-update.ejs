@@ -53,7 +53,7 @@ const isDraft = update.status === 'draft';
     <div class="panel" id="send">
       <h2>Send to subscribers</h2>
       <% if (update.status === 'approved') { %>
-        <p>Emails this update to everyone who ticked <em>“Send me occasional updates”</em> on the website: <strong><%= subscriberCount %> subscriber<%= subscriberCount === 1 ? '' : 's' %></strong> right now. Each person gets it once, with their name, an unsubscribe link and SRCA’s mailing address.</p>
+        <p>Emails this update to everyone who ticked <em>“Send me occasional updates”</em> on the website: <strong><%= subscriberCount %> subscriber<%= subscriberCount === 1 ? '' : 's' %></strong> right now. Each person gets it once, with their name, an unsubscribe link and SR&amp;C’s mailing address.</p>
         <% if (!emailEnabled) { %><p class="small">Email delivery is turned off on this server, so the emails will wait in Email activity until it’s enabled.</p><% } %>
         <% if (!baseUrlOk) { %><div class="notice">PUBLIC_BASE_URL isn’t set, so unsubscribe links can’t be made. Emails will be queued but won’t go out until it’s set.</div><% } %>
         <% if (canWrite && subscriberCount) { %>

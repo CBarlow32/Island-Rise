@@ -43,7 +43,7 @@ async function main() {
     const encrypted = encryptSecret(secret);
     if (mode !== "--reuse-key") {
         console.log("Enter this setup key in your authenticator app (keep it private):", secret);
-        console.log("Authenticator URI:", otp.generateURI({ issuer: "SRCA Staff", label: email, secret }));
+        console.log("Authenticator URI:", otp.generateURI({ issuer: "SR&C Staff", label: email, secret }));
     } else {
         console.log("Use the existing Google Authenticator entry associated with that key.");
     }

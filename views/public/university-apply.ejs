@@ -38,7 +38,7 @@
                 </dl>
                 <% if (rubric.length) { %>
                 <h2 class="apply-subhead">How applications are scored</h2>
-                <p class="muted small">SRCA reviewers score each application out of <%= rubricTotal %> points.</p>
+                <p class="muted small">SR&amp;C reviewers score each application out of <%= rubricTotal %> points.</p>
                 <table class="rubric-table">
                     <caption class="sr-only">Scoring rubric</caption>
                     <thead><tr><th scope="col">Criterion</th><th scope="col">Points</th></tr></thead>
@@ -104,7 +104,7 @@
                     <legend><h2 class="apply-subhead">Your proposal</h2></legend>
                     <div class="field">
                         <label for="f-approach">How would your team approach this problem?</label>
-                        <p class="muted small" id="h-approach">What you would build or study, and how SRCA staff would use it after you finish.</p>
+                        <p class="muted small" id="h-approach">What you would build or study, and how SR&amp;C staff would use it after you finish.</p>
                         <textarea id="f-approach" name="approach" rows="6" maxlength="4000" required aria-describedby="h-approach<%= err.approach ? ' e-approach' : '' %>"<%- err.approach ? ' aria-invalid="true"' : '' %>><%= v.approach || '' %></textarea>
                         <%- error("approach") %>
                     </div>
@@ -177,10 +177,10 @@
                     </div>
                 </fieldset>
 
-                <%_ /* Consent to be contacted is required, as on every SRCA form. */ _%>
+                <%_ /* Consent to be contacted is required, as on every SR&C form. */ _%>
                 <div class="field">
-                    <label class="choice"><input type="checkbox" name="newsletter_opt_in" value="yes"<% if (v.newsletter_opt_in) { %> checked<% } %>> Send me occasional updates about SRCA's work</label>
-                    <label class="choice" id="f-consent_to_contact"><input type="checkbox" name="consent_to_contact" value="yes" required<% if (v.consent_to_contact) { %> checked<% } %><%- invalid("consent_to_contact") %>> SRCA may contact me about this application</label>
+                    <label class="choice"><input type="checkbox" name="newsletter_opt_in" value="yes"<% if (v.newsletter_opt_in) { %> checked<% } %>> Send me occasional updates about SR&amp;C's work</label>
+                    <label class="choice" id="f-consent_to_contact"><input type="checkbox" name="consent_to_contact" value="yes" required<% if (v.consent_to_contact) { %> checked<% } %><%- invalid("consent_to_contact") %>> SR&amp;C may contact me about this application</label>
                     <%- error("consent_to_contact") %>
                     <p class="muted small">We use your details only to review this application and reply to you. See our <a href="/privacy">privacy policy</a>.</p>
                 </div>

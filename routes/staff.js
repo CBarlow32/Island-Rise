@@ -140,7 +140,7 @@ function createStaffRouter({ db }) {
     }));
 
     // Change someone's role. Nobody can change their own role, and the last
-    // active admin can't be demoted, so SRCA can never lock itself out.
+    // active admin can't be demoted, so SR&C can never lock itself out.
     router.post("/:id/role", wrap(async (req, res) => {
         if (!validId(req.params.id)) return res.status(404).send("Not found.");
         const roleName = String(req.body.role || "");
@@ -158,7 +158,7 @@ function createStaffRouter({ db }) {
             return "ok";
         });
         if (outcome === "missing") return res.status(404).send("Not found.");
-        if (outcome === "last-admin") return renderList(req, res, { status: 409, error: "SRCA needs at least one active administrator. Make someone else an admin first." });
+        if (outcome === "last-admin") return renderList(req, res, { status: 409, error: "SR&C needs at least one active administrator. Make someone else an admin first." });
         res.redirect(303, "/admin/staff?done=role");
     }));
 
@@ -180,7 +180,7 @@ function createStaffRouter({ db }) {
             return "ok";
         });
         if (outcome === "missing") return res.status(404).send("Not found.");
-        if (outcome === "last-admin") return renderList(req, res, { status: 409, error: "SRCA needs at least one active administrator. Make someone else an admin first." });
+        if (outcome === "last-admin") return renderList(req, res, { status: 409, error: "SR&C needs at least one active administrator. Make someone else an admin first." });
         res.redirect(303, `/admin/staff?done=${activate ? "activated" : "deactivated"}`);
     }));
 
@@ -221,7 +221,7 @@ function createSetupRouter({ db }) {
     // authenticator app.
     const show = (res, invite, secret, error, status = 200) => res.status(status).render("admin/setup", {
         invite, error, done: false, secret: grouped(secret),
-        uri: otp.generateURI({ issuer: "SRCA Staff", label: invite.email, secret })
+        uri: otp.generateURI({ issuer: "SR&C Staff", label: invite.email, secret })
     });
 
     // Check the token's format before touching the database.
