@@ -186,6 +186,45 @@ Tests need a PostgreSQL user that can create schemas; they run in a throwaway sc
 
 HTTPS only (HSTS), MFA for every staff account, four roles (`admin`, `editor`, `viewer`, `field`) checked on every request, CSV export admins-only, audit log of changes and exports (**Admin → Audit log**), consent checked before any photo or story is served, children need guardian consent, no beneficiary personal data sent to the AI. The inquiry rate limiter is per server; add a shared store before running more than one instance.
 
+## Handoff status (December 2026)
+
+### What's done
+Public site (all pages), admin site with CRM, site management, stories and consent, field entry review, donor updates and staff accounts, offline field app, AI triage and donor update drafts, email through Amazon SES, deployment on AWS with HTTPS, MFA, roles and audit log. Automated RDS backups are on; a restore was tested on _date_ by Jack Walburger.
+
+### Known issues and not yet built
+| Item | Impact | Next step |
+|---|---|---|
+| Accountability PDFs (Company Profile, Budget summary, Annual Report) and brand-kit logo files may still say "SRCA" inside | Old name visible to donors who open them | Re-export from the source files with "SR&C" and re-upload |
+| CSV export always includes all contacts, ignoring the page filters | Admins filter the spreadsheet themselves | Apply the Contacts filters to the export query |
+| No self-service password reset or MFA recovery codes | A staff member who loses their phone needs an admin to send a new setup link | Acceptable for a small team; add recovery codes if staff grows |
+| Contacts and organizations can't be deleted in the portal | Removal needs database access | SR&C to decide a data-retention policy first |
+| Rate limits are kept per server | Fine with one server | Add a shared store before scaling to 2+ instances |
+| Email bounces and replies aren't fed back into the CRM | Staff watch the SES dashboard and reply inbox | Connect SES bounce notifications later |
+| One admin test sometimes fails and passes on rerun | None for users (test timing) | Investigate when someone next works on the tests |
+
+### Monthly running costs
+| Service | Estimate | Notes |
+|---|---|---|
+| Elastic Beanstalk (EC2 instance) | _Jack_ | One instance at minimum capacity |
+| Application Load Balancer | _Jack_ | |
+| RDS PostgreSQL + backups | _Jack_ | |
+| NAT gateway / data transfer | _Jack_ | |
+| S3 (photos) | _Jack_ | Photos are ≤ 300 KB each |
+| Amazon SES | ≈ $0.10 per 1,000 emails | Pay-as-you-go; don't buy an SES plan |
+| Anthropic API (AI) | < $1 | See [docs/ai.md](docs/ai.md) |
+| Domain | _Jack_ | Yearly renewal |
+| **Total** | **_Jack_** | Set an AWS Budget alert above this |
+
+### Handing over ownership
+- [ ] SR&C has its own **admin** login with MFA (create it in **Admin → Staff accounts**)
+- [ ] AWS account transferred to SR&C (or SR&C added as owner), with billing on SR&C's card
+- [ ] Domain and DNS transferred to SR&C
+- [ ] Anthropic account and API key moved to SR&C, with billing on SR&C's card
+- [ ] GitHub repository transferred to an SR&C account or organization
+- [ ] `MFA_ENCRYPTION_KEY` and all Secrets Manager values confirmed accessible to SR&C
+- [ ] Student admin accounts deactivated after the handover
+- [ ] Contacts table in [RUNBOOK.md](RUNBOOK.md) updated with SR&C's people
+
 ## More docs
 
 - [RUNBOOK.md](RUNBOOK.md) — what to do when something breaks
