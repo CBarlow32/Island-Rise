@@ -5,6 +5,8 @@
         <div>
             <p><strong>Solomon Rise &amp; Care Association</strong> · CT 134 of 2026, Charitable Trust Act</p>
             <p>Unit F, ACE Compound, Kukum Highway, Honiara · +677 715 0132 · <a href="mailto:solomonriseassociation@gmail.com">solomonriseassociation@gmail.com</a></p>
+            <%_ /* While the site runs on sample data (PUBLIC_DEMO_NOTICE=false hides this). */ _%>
+            <% if (typeof showDemoNotice !== "undefined" && showDemoNotice) { %><p class="footer-demo">Demo for BYU INTEX: the figures on this site are sample data, not real SR&amp;C results.</p><% } %>
         </div>
         <nav class="footer-nav" aria-label="Footer">
             <a href="/university-projects">University projects</a>
