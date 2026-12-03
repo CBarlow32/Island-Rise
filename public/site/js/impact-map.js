@@ -16,17 +16,13 @@
     const filterBox = document.querySelector("[data-impact-filters]");
     if (!container || !status || !placesBox || !detail) return;
 
-    // Replace a photo that fails to load with a short "Photo not available" note.
-    function watchPhoto(image) {
-        const showFallback = () => {
-            const message = document.createElement("p");
-            message.className = "impact-photo-unavailable";
-            message.textContent = "Photo not available.";
-            image.replaceWith(message);
-        };
-        image.addEventListener("error", showFallback, { once: true });
-        if (image.complete && image.currentSrc && !image.naturalWidth) showFallback();
-    }
+// Remove photos that fail to load without displaying a placeholder.
+function watchPhoto(image) {
+    const hidePhoto = () => image.remove();
+
+    image.addEventListener("error", hidePhoto, { once: true });
+    if (image.complete && image.currentSrc && !image.naturalWidth) hidePhoto();
+}
     document.querySelectorAll("[data-impact-area] .impact-card img").forEach(watchPhoto);
 
     // Every area, read from the full list (the server's data, so the map and list always match).
