@@ -32,6 +32,53 @@ BEGIN
 END
 $$;
 
+-- Allow the database administrator to manage objects as srca_owner.
+GRANT srca_owner TO CURRENT_USER;
+
+-- Transfer ownership of the application schema.
+ALTER SCHEMA srca OWNER TO srca_owner;
+
+-- Transfer existing tables, views and sequences to the maintenance role.
+-- Associated indexes and owned sequences follow their tables.
+DO $$
+DECLARE
+    obj RECORD;
+BEGIN
+    FOR obj IN
+        SELECT tablename
+        FROM pg_tables
+        WHERE schemaname = 'srca'
+    LOOP
+        EXECUTE format(
+            'ALTER TABLE srca.%I OWNER TO srca_owner',
+            obj.tablename
+        );
+    END LOOP;
+
+    FOR obj IN
+        SELECT viewname
+        FROM pg_views
+        WHERE schemaname = 'srca'
+    LOOP
+        EXECUTE format(
+            'ALTER VIEW srca.%I OWNER TO srca_owner',
+            obj.viewname
+        );
+    END LOOP;
+
+    FOR obj IN
+        SELECT sequencename
+        FROM pg_sequences
+        WHERE schemaname = 'srca'
+    LOOP
+        EXECUTE format(
+            'ALTER SEQUENCE srca.%I OWNER TO srca_owner',
+            obj.sequencename
+        );
+    END LOOP;
+END
+$$;
+
 -- Restrict access to the production database.
 REVOKE ALL ON DATABASE srca FROM PUBLIC;
 
