@@ -321,16 +321,19 @@ router.get("/", page(async (req, res) => {
 // ---------------------------------------------------------------------
 // About
 // ---------------------------------------------------------------------
-// History, founders, vision and the list of current partners
-// (organizations marked as partners in the CRM).
+// Who SRCA is, vision, founders, history, leadership and legal status, and the
+// current partners (organizations marked as partners in the CRM).
+// Leadership and legal status come from srca.org_profile, the same record the
+// Accountability page's Governance section uses, so they are kept in one place.
 router.get("/about", page(async (req, res) => {
-    const [partners, businesses] = await Promise.all([
-        safe(db("srca.organization").where({ is_partner: true }).select("org_name", "website").orderBy("org_name"), []),
-        businessProgress()
+    const [partners, businesses, profile] = await Promise.all([
+        safe(db("srca.organization").where({ is_partner: true }).select("org_name", "website", "partner_blurb").orderBy("org_name"), []),
+        businessProgress(),
+        safe(db("srca.org_profile").first("legal_registration", "decision_making"), null)
     ]);
     const employees = businesses.reduce((sum, b) => sum + (b.employees || 0), 0);
 
-    await renderPage(req, res, "about", { title: "About", partners, employees });
+    await renderPage(req, res, "about", { title: "About", partners, employees, profile });
 }));
 
 // ---------------------------------------------------------------------
@@ -645,25 +648,27 @@ router.get("/impact", page(async (req, res) => {
     const result = await safe(
         db.raw(`
             SELECT 'project' AS kind, p.project_id AS id, p.project_name AS name, p.description,
-                   prog.program_name AS type, pl.pillar_name AS pillar, pr.province_name AS area,
-                   COUNT(fe.entry_id)::int AS visits, MAX(fe.entry_date) AS last_visit
+                   prog.program_name AS type, pl.pillar_name AS pillar, pl.slug AS pillar_slug, pr.province_name AS area,
+                   COUNT(fe.entry_id)::int AS visits, MAX(fe.entry_date) AS last_visit,
+                   SUM(fe.people_served)::int AS people
             FROM srca.project p
             JOIN srca.program prog ON prog.program_id = p.program_id
             JOIN srca.pillar pl    ON pl.pillar_id = p.pillar_id
             JOIN srca.province pr  ON pr.province_id = p.province_id
             JOIN srca.field_entry fe ON fe.project_id = p.project_id AND fe.review_status = 'approved'
             WHERE p.is_public
-            GROUP BY p.project_id, prog.program_name, pl.pillar_name, pr.province_name
+            GROUP BY p.project_id, prog.program_name, pl.pillar_name, pl.slug, pr.province_name
             UNION ALL
             SELECT 'business', b.business_id, b.business_name, b.description,
-                   'Business', pl.pillar_name, pr.province_name,
-                   COUNT(fe.entry_id)::int, MAX(fe.entry_date)
+                   'Business', pl.pillar_name, pl.slug, pr.province_name,
+                   COUNT(fe.entry_id)::int, MAX(fe.entry_date),
+                   NULL::int
             FROM srca.business b
             JOIN srca.pillar pl   ON pl.pillar_id = b.pillar_id
             JOIN srca.province pr ON pr.province_id = b.province_id
             JOIN srca.field_entry fe ON fe.business_id = b.business_id AND fe.review_status = 'approved'
             WHERE b.status <> 'closed'
-            GROUP BY b.business_id, pl.pillar_name, pr.province_name
+            GROUP BY b.business_id, pl.pillar_name, pl.slug, pr.province_name
             ORDER BY area, name
         `),
         { rows: [] }
@@ -691,7 +696,10 @@ router.get("/impact", page(async (req, res) => {
     });
 
     // Group into areas, in the shape impact.ejs expects:
-    // { name, coordinates: [lat, lng] | null, programs: [{ type, pillar, name, description, visits, lastVisit, photo }] }
+    // { name, coordinates: [lat, lng] | null, programs: [{ type, pillar, pillarSlug, name, description,
+    //   visits, lastVisit, people, href, photo }] }
+    // people = people served from approved project entries (businesses report jobs instead).
+    // href = the business profile, or the pillar page for a project.
     const profileIds = result.rows.filter(r => r.kind === "business").map(r => r.id);
     const profiles = await safe(liveRecords(db, "businesses", profileIds), new Map());
     const byArea = new Map();
@@ -703,10 +711,13 @@ router.get("/impact", page(async (req, res) => {
         byArea.get(r.area).programs.push({
             type: r.type,
             pillar: r.pillar,
+            pillarSlug: r.pillar_slug,
             name: profile?.name ?? r.name,
             description: profile?.description ?? r.description,
             visits: Number(r.visits) || 0,
             lastVisit: r.last_visit,
+            people: r.people == null ? null : Number(r.people),
+            href: r.kind === "business" ? "/businesses/" + r.id : "/our-work/" + r.pillar_slug,
             photo: photoFor[r.kind + ":" + r.id] || null
         });
     });

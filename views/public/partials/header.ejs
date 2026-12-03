@@ -44,16 +44,21 @@
 <p class="topbar">Every number on this site comes from approved field reports<% if (siteAsOf) { %> · Updated <%= siteAsOf %><% } %></p>
 
 <%
-    // Main menu links. aria-current marks the page you're on, for screen readers
-    // and for the underline style.
-    const navItems = [
+    // Main menu. "About us" opens a small menu with the three pages about SRCA;
+    // the rest are plain links. aria-current marks the page you're on, for screen
+    // readers and for the underline style.
+    const aboutItems = [
+        { href: "/about", label: "Who we are" },
         { href: "/our-work", label: "Our work" },
+        { href: "/businesses", label: "Our businesses" }
+    ];
+    const navItems = [
         { href: "/impact", label: "Impact map" },
-        { href: "/businesses", label: "Businesses" },
         { href: "/accountability", label: "Accountability" },
-        { href: "/about", label: "About" }
+        { href: "/contact", label: "Contact" }
     ];
     const isCurrent = (href) => currentPath === href || currentPath.startsWith(href + "/");
+    const inAbout = aboutItems.some(item => isCurrent(item.href));
 %>
 <%_ /* Site header: logo (links home) and the main menu, with Get involved as */ _%>
 <%_ /* the stand-out button. */ _%>
@@ -63,6 +68,17 @@
             <img src="/site/img/brand/srca-logo.svg" alt="Solomon Rise &amp; Care Association home" width="235" height="56">
         </a>
         <nav class="main-nav" aria-label="Main">
+            <%_ /* A native <details> menu: opens with a click, a tap, Enter or Space and */ _%>
+            <%_ /* works without JavaScript. public/site/js/nav.js adds Escape and */ _%>
+            <%_ /* closes it when you click elsewhere. */ _%>
+            <details class="nav-menu" data-nav-menu>
+                <summary<% if (inAbout) { %> class="is-current"<% } %>>About us <span class="nav-caret" aria-hidden="true"></span></summary>
+                <ul class="nav-sub">
+                    <% aboutItems.forEach((item) => { %>
+                    <li><a href="<%= item.href %>"<% if (isCurrent(item.href)) { %> aria-current="page"<% } %>><%= item.label %></a></li>
+                    <% }) %>
+                </ul>
+            </details>
             <% navItems.forEach((item) => { %>
             <a href="<%= item.href %>"<% if (isCurrent(item.href)) { %> aria-current="page"<% } %>><%= item.label %></a>
             <% }) %>

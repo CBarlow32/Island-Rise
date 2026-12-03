@@ -2,7 +2,7 @@
 <%_ /* it is published. */ _%>
 <%- include('partials/head') %>
 <a class="back" href="/admin/site/<%= item.kind %>/<%= item.id %>">← Return to editor</a>
-<section class="page-heading"><div><p class="eyebrow">STAFF PREVIEW</p><h1><%= item.title %></h1><p>Version <%= version.version_number %> · <%= version.status %></p></div></section>
+<section class="page-heading"><div><h1><%= item.title %></h1><p>Version <%= version.version_number %> · <%= version.status %></p></div></section>
 <article class="panel">
     <% if (item.imagePath) { %><img class="media-image" src="<%= item.imagePath %>" alt="<%= content.alt_text %>"><% } %>
     <% if (item.kind === 'photos') { %><h2><%= content.caption || content.alt_text %></h2><p><%= content.alt_text %></p><p>People shown (including children) · <%= content.people_count === '' ? 'Count pending' : content.people_count %><br>Children shown · <%= content.children_count === '' ? 'Count pending' : content.children_count %></p><% } %>

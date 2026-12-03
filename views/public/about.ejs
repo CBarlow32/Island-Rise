@@ -1,11 +1,14 @@
 <%_ /* About page (brief: history, board and leadership, legal status, current */ _%>
-<%_ /* partners). Leadership details are also on Accountability -> Governance. */ _%>
+<%_ /* partners). Reads top to bottom as one story: who SRCA is -> vision and */ _%>
+<%_ /* values -> who we serve -> the founders -> history -> leadership and legal */ _%>
+<%_ /* status -> partners. Each topic appears in one place only. */ _%>
 <%- include("partials/header") %>
 
 <main id="main">
 
-    <%_ /* Hero: who started SRCA, with quick facts. "Employed" comes from approved */ _%>
-    <%_ /* business reports, so it updates by itself. */ _%>
+    <%_ /* Hero: who SRCA is, with quick facts. "Employed" comes from approved */ _%>
+    <%_ /* business reports, so it updates by itself. The founders have their own */ _%>
+    <%_ /* section below. */ _%>
     <section class="hero">
         <div class="container split">
             <div class="grow">
@@ -15,10 +18,9 @@
             </div>
             <dl class="side facts">
                 <div><dt>Founded</dt><dd data-copy-field="year_founded"><%= pageCopy.year_founded %></dd></div>
-                <div><dt>Founders</dt><dd data-copy-field="corey_janis_lindley"><%= pageCopy.corey_janis_lindley %></dd></div>
-                <div><dt>Funded by</dt><dd data-copy-field="mainly_the_lindley_family"><%= pageCopy.mainly_the_lindley_family %></dd></div>
+                <div><dt>Type</dt><dd data-copy-field="registered_type"><%= pageCopy.registered_type %></dd></div>
+                <div><dt>Main funder so far</dt><dd data-copy-field="main_funder"><%= pageCopy.main_funder %></dd></div>
                 <div><dt>Employed in SRCA businesses</dt><dd><%= Number(employees || 0).toLocaleString("en-US") %></dd></div>
-                <div><dt>Type</dt><dd data-copy-field="non_profit_charitable_association"><%= pageCopy.non_profit_charitable_association %></dd></div>
             </dl>
         </div>
     </section>
@@ -60,10 +62,12 @@
         </div>
     </section>
 
-    <%_ /* The founders, with their photo and short biographies. */ _%>
+    <%_ /* Everything about the founders in one place: their story, photo and */ _%>
+    <%_ /* biographies, why they fund SRCA, and life outside SRCA. */ _%>
     <section class="section">
         <div class="container">
             <h2 data-copy-field="the_founders"><%= pageCopy.the_founders %></h2>
+            <p class="lead founders-story" data-copy-field="founders_story"><%= pageCopy.founders_story %></p>
             <article class="card outline founders">
                 <figure class="founders-photo">
                     <img src="/site/img/photos/founders.webp" alt="Corey and Janis Lindley standing with a local community member beside a new water tank and washing sink" width="800" height="1000" loading="lazy" decoding="async">
@@ -85,6 +89,12 @@
                             <li data-copy-field="founder_bridle_up_hope_mapleton"><%= pageCopy.founder_bridle_up_hope_mapleton %></li>
                         </ul>
                     </div>
+                    <div class="founder-more">
+                        <h3 data-copy-field="why_they_fund_it"><%= pageCopy.why_they_fund_it %></h3>
+                        <p data-copy-field="corey_and_janis_love_the"><%= pageCopy.corey_and_janis_love_the %></p>
+                        <h3 data-copy-field="outside_of_srca"><%= pageCopy.outside_of_srca %></h3>
+                        <p data-copy-field="the_lindleys_have_8_children"><%= pageCopy.the_lindleys_have_8_children %></p>
+                    </div>
                 </div>
             </article>
         </div>
@@ -104,14 +114,34 @@
         </div>
     </section>
 
+    <%_ /* Leadership and legal status (brief requirement). From srca.org_profile, */ _%>
+    <%_ /* shared with Accountability -> Governance, which has the full details. */ _%>
+    <% if (profile && (profile.decision_making || profile.legal_registration)) { %>
+    <section class="section-sm">
+        <div class="container">
+            <h2 data-copy-field="leadership_heading"><%= pageCopy.leadership_heading %></h2>
+            <div class="leadership-grid">
+                <% if (profile.decision_making) { %><div><h3>How decisions are made</h3><p><%= profile.decision_making %></p></div><% } %>
+                <% if (profile.legal_registration) { %><div><h3>Legal status</h3><p>Non-profit charitable trust, registered in the Solomon Islands: <%= profile.legal_registration %>. Office in Honiara.</p></div><% } %>
+            </div>
+            <p><a href="/accountability#governance">See governance, leadership and documents <span aria-hidden="true">→</span></a></p>
+        </div>
+    </section>
+    <% } %>
+
     <%# Partners: organizations marked is_partner in the database %>
     <% if (partners.length) { %>
     <section class="section-sm tint">
         <div class="container">
             <h2 style="font-size: 1.4rem" data-copy-field="working_alongside"><%= pageCopy.working_alongside %></h2>
-            <ul class="partner-list">
+            <%_ /* Plain cards (name + what they do with SRCA), styled so they don't */ _%>
+            <%_ /* look like buttons. The name links only when a website is on file. */ _%>
+            <ul class="partner-cards">
                 <% partners.forEach((p) => { %>
-                <li><%= p.org_name %></li>
+                <li>
+                    <h3><% if (/^https?:\/\//i.test(p.website || "")) { %><a href="<%= p.website %>"><%= p.org_name %></a><% } else { %><%= p.org_name %><% } %></h3>
+                    <% if (p.partner_blurb) { %><p><%= p.partner_blurb %></p><% } %>
+                </li>
                 <% }) %>
             </ul>
         </div>
@@ -122,8 +152,7 @@
     <section class="section-sm dark">
         <div class="container split center">
             <div class="grow">
-                <h2 data-copy-field="why_they_fund_it"><%= pageCopy.why_they_fund_it %></h2>
-                <p style="margin: 0" data-copy-field="corey_and_janis_love_the"><%= pageCopy.corey_and_janis_love_the %></p>
+                <h2 style="margin: 0" data-copy-field="closing_heading"><%= pageCopy.closing_heading %></h2>
             </div>
             <div class="side actions">
                 <a class="btn btn-gold" href="/accountability">See where the money goes</a>
@@ -132,12 +161,6 @@
         </div>
     </section>
 
-    <section class="section-sm">
-        <div class="container split center" style="gap: 24px 48px">
-            <p class="side" style="margin: 0; font-size: 1.19rem; color: var(--green); font-weight: 700" data-copy-field="outside_of_srca"><%= pageCopy.outside_of_srca %></p>
-            <p class="grow muted" style="margin: 0" data-copy-field="the_lindleys_have_8_children"><%= pageCopy.the_lindleys_have_8_children %></p>
-        </div>
-    </section>
 
 </main>
 

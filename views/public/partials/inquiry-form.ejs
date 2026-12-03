@@ -134,11 +134,13 @@
         </div>
     </div>
 
-    <%_ /* Giving range only shows for donors and funders (data-show-for). */ _%>
+    <%_ /* Giving amount only shows for donors and funders (data-show-for), so the */ _%>
+    <%_ /* label doesn't need to say who it's for. Nothing is pre-selected. */ _%>
     <div class="field" data-show-for="donor funder">
-        <label for="f-giving_range_id">Giving range <span class="optional">(donors and funders, optional)</span></label>
-        <select id="f-giving_range_id" name="giving_range_id">
-            <option value="">Prefer not to say</option>
+        <label for="f-giving_range_id">Roughly how much are you thinking of giving? <span class="optional">(optional)</span></label>
+        <p class="field-hint" id="h-giving_range_id">In US dollars. This just helps us connect you with the right person.</p>
+        <select id="f-giving_range_id" name="giving_range_id" aria-describedby="h-giving_range_id">
+            <option value="">Choose an amount</option>
             <% options.ranges.forEach((r) => { %>
             <option value="<%= r.giving_range_id %>"<% if (String(v.giving_range_id) === String(r.giving_range_id)) { %> selected<% } %>><%= r.range_label %></option>
             <% }) %>

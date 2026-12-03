@@ -257,7 +257,6 @@ tbody tr { border-top: 1px solid var(--rule); }
 .impact-map { width: 100%; height: clamp(320px, 52vw, 520px); background: #dce8ef; border: 1px solid #9aa8c0; border-radius: var(--radius); }
 .impact-pin-wrapper { background: transparent; border: 0; }
 .impact-pin { display: grid; place-items: center; width: 40px; height: 40px; border: 3px solid #fff; border-radius: 50%; background: #15294b; color: #fff; font: 700 16px/1 system-ui, sans-serif; box-shadow: 0 1px 5px #0009; }
-.impact-pin-group { width: 72px; border-radius: 24px; font-size: 13px; }
 .impact-popup-list { padding-left: 20px; margin: 10px 0 0; }
 .impact-popup-list li + li { margin-top: 8px; }
 .impact-popup-area { margin-top: 12px; }
@@ -344,3 +343,79 @@ tbody tr { border-top: 1px solid var(--rule); }
 
 .result-commentary p { white-space: pre-line; color: inherit; }
 .stats-asof { margin: 0 auto; padding-bottom: 16px; color: var(--muted); font-size: 0.875rem; }
+
+/* ---- Impact map explorer: numbered places beside the map ---------------- */
+.impact-explorer [hidden], .impact-area[hidden], .impact-card[hidden], .impact-filters[hidden] { display: none !important; }
+.impact-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+.impact-filter { font: inherit; font-size: 0.9375rem; font-weight: 600; min-height: 44px; padding: 8px 16px; border: 1px solid #9aa8c0; border-radius: 999px; background: #fff; color: var(--navy); cursor: pointer; }
+.impact-filter:hover { border-color: var(--navy); }
+.impact-filter[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.impact-filter:focus-visible, .impact-back:focus-visible, .impact-places a:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.impact-explorer { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 24px; align-items: start; margin-top: 8px; }
+.impact-side { border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; max-height: clamp(320px, 52vw, 520px); overflow-y: auto; }
+.impact-side-title { margin: 0; padding: 16px 18px 8px; font-weight: 700; color: var(--navy); }
+.impact-places { list-style: none; margin: 0; padding: 0 8px 8px; }
+.impact-places a { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 10px; color: var(--ink); text-decoration: none; }
+.impact-places a:hover { background: var(--cream); }
+.impact-places strong { display: block; color: var(--navy); }
+.impact-places small { color: var(--muted); font-size: 0.875rem; }
+.impact-num { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--navy); color: #fff; font: 700 14px/1 var(--font); vertical-align: middle; }
+.impact-side [data-impact-empty] { padding: 0 18px 16px; }
+.impact-detail { padding: 16px 18px 18px; }
+.impact-detail h3 { display: flex; gap: 10px; align-items: center; margin: 10px 0 2px; font-size: 1.25rem; }
+.impact-detail h3:focus { outline: none; }
+.impact-detail .impact-card { margin-top: 14px; }
+.impact-detail .impact-card-content { padding: 14px; }
+.impact-detail .impact-card-content h4 { font-size: 1.05rem; margin-bottom: 8px; }
+.impact-back { font: inherit; font-weight: 600; min-height: 44px; padding: 0; border: 0; background: none; color: var(--green-dark); cursor: pointer; }
+.impact-back:hover { text-decoration: underline; }
+.impact-pin.is-active { background: var(--gold); color: var(--navy); transform: scale(1.15); }
+.impact-pin-group { width: 100%; box-sizing: border-box; border-radius: 24px; font-size: 14px; }
+.impact-area h3 { display: flex; gap: 10px; align-items: center; }
+.impact-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 12px 0 14px; font-size: 0.875rem; }
+.impact-facts dt { color: var(--muted); }
+.impact-facts dd { margin: 0; font-weight: 600; color: var(--navy); }
+.impact-more { font-weight: 600; color: var(--green-dark); }
+@media (max-width: 860px) {
+    .impact-explorer { grid-template-columns: 1fr; }
+    .impact-map-wrap { order: -1; }
+    .impact-side { max-height: none; }
+}
+
+/* Short help text under a form label (e.g. the giving amount question). */
+.field-hint { margin: 0; color: var(--muted); font-size: 0.875rem; }
+
+/* About: partner cards (replaced rounded name "pills" that looked like buttons). */
+.partner-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 32px; }
+.partner-cards li { padding: 16px 0; border-top: 3px solid var(--gold); }
+.partner-cards h3 { margin: 0 0 6px; font-size: 1.1rem; color: var(--navy); }
+.partner-cards p { margin: 0; color: var(--muted); font-size: 0.9375rem; }
+
+/* Header "About us" menu (native <details>; see public/site/js/nav.js). */
+.nav-menu { position: relative; }
+.nav-menu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--ink); }
+.nav-menu summary::-webkit-details-marker { display: none; }
+.nav-menu summary:hover { color: var(--green-dark); }
+.nav-menu summary:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+.nav-menu summary.is-current { color: var(--navy); font-weight: 700; text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.nav-caret { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .15s; }
+.nav-menu[open] .nav-caret { transform: translateY(1px) rotate(-135deg); }
+.nav-sub { position: absolute; top: calc(100% + 6px); left: -12px; z-index: 1000; min-width: 200px; margin: 0; padding: 8px; list-style: none; background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 8px 24px rgb(21 41 75 / 14%); }
+.nav-sub a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 6px; }
+.nav-sub a:hover { background: var(--cream); }
+.nav-sub a[aria-current="page"] { text-underline-offset: 4px; }
+@media (max-width: 600px) {
+    /* On a phone the menu opens in place, pushing the links below it down. */
+    .nav-menu[open] { flex-basis: 100%; }
+    .nav-sub { position: static; box-shadow: none; margin-top: 4px; }
+}
+
+/* About: founders story, "why they fund it" inside the founders card, leadership. */
+.founders-story { max-width: 70ch; margin-bottom: 24px; }
+.founder-more { border-top: 1px solid var(--rule); padding-top: 20px; }
+.founder-more h3 { font-size: 1.1rem; margin: 0 0 6px; }
+.founder-more p { margin: 0 0 16px; color: var(--muted); }
+.founder-more p:last-child { margin-bottom: 0; }
+.leadership-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 48px; margin: 16px 0; }
+.leadership-grid h3 { font-size: 1.1rem; margin: 0 0 6px; }
+.leadership-grid p { margin: 0; color: var(--muted); }

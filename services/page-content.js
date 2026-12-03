@@ -9,7 +9,7 @@ const sections = require("../data/page-sections.json");
 // escaped text in the existing templates, never as HTML or EJS.
 const definitions = {
     home: { path: "/", title: "Home", headline: "School fees, clean water, and a first real job.", intro: "We work with communities across the Solomon Islands. You can see exactly what your support has done, down to the village." },
-    about: { path: "/about", title: "About", headline: "Who started SRCA, and who pays for it.", intro: "Corey and Janis Lindley founded Solomon Rise & Care Association with the support of local Solomon Islander citizens, after living in the Solomon Islands on an 18-month mission for the Church of Jesus Christ of Latter-day Saints. They continue to fund it." },
+    about: { path: "/about", title: "About", headline: "Uplifting families in the Solomon Islands.", intro: "Solomon Rise & Care Association is a non-profit charitable trust based in Honiara. We help families through education, clean water and shelter, and local jobs." },
     accountability: { path: "/accountability", title: "Accountability", headline: "Where the money comes from, and where it goes.", intro: "We review and approve every expense, keep cash-based accounts, and report to donors and authorities every month." },
     "our-work": { path: "/our-work", title: "Our work", headline: "Three kinds of help, one goal: families who can stand on their own.", intro: "Pick an area to see its projects, results from approved field reports, and stories shared with permission." },
     "our-work/education": { path: "/our-work/education", title: "Education", headline: "Education", intro: "School fees from nursery through Form 7, uniforms, books, and mentoring." },

@@ -8,8 +8,8 @@ const canWrite = staff.role_name !== 'viewer';
 const isDraft = update.status === 'draft';
 %>
 <a class="back" href="/admin/donor-updates">← All donor updates</a>
-<section class="page-heading"><div><p class="eyebrow">DONOR UPDATE · <%= update.status.toUpperCase() %></p><h1><%= update.title %></h1>
-  <p>Period <%= date(update.period_start) %> – <%= date(update.period_end) %> · drafted by <%= update.creator_first %> <%= update.creator_last %> on <%= date(update.created_at) %> · <%= update.model_name ? 'written by ' + update.model_name : 'template draft (AI unavailable)' %><% if (update.approved_at) { %> · approved by <%= update.approver_first %> <%= update.approver_last %> on <%= date(update.approved_at) %><% } %></p></div></section>
+<section class="page-heading"><div><h1><%= update.title %></h1>
+  <p><%= update.status.charAt(0).toUpperCase() + update.status.slice(1) %> · Period <%= date(update.period_start) %> – <%= date(update.period_end) %> · drafted by <%= update.creator_first %> <%= update.creator_last %> on <%= date(update.created_at) %> · <%= update.model_name ? 'written by ' + update.model_name : 'template draft (AI unavailable)' %><% if (update.approved_at) { %> · approved by <%= update.approver_first %> <%= update.approver_last %> on <%= date(update.approved_at) %><% } %></p></div></section>
 
 <%_ /* Warnings that must be fixed before approving. */ _%>
 <% if (flash) { %><div class="notice" role="status"><%= flash %></div><% } %>
@@ -21,7 +21,7 @@ const isDraft = update.status === 'draft';
 <section class="detail-layout">
   <div>
     <div class="panel">
-      <p class="eyebrow">PREVIEW</p><h2><%= isDraft ? 'Draft' : 'Update' %></h2>
+      <h2><%= isDraft ? 'Draft' : 'Update' %></h2>
       <p class="small">Every highlighted number links to the approved field entries it was calculated from.</p>
       <%_ /* The preview HTML is built and escaped in services/donor-update.js. */ _%>
       <div class="draft-preview"><%- html %></div>
@@ -29,7 +29,7 @@ const isDraft = update.status === 'draft';
 
     <% if (isDraft && canWrite) { %>
     <div class="panel">
-      <p class="eyebrow">EDIT</p><h2>Edit wording</h2>
+      <h2>Edit wording</h2>
       <p class="small">Figures appear as tokens like <code>{{fig:<%= figures.length ? figures[0].figure_id : 1 %>}}</code>. Move or delete them freely, but don't type numbers yourself: a token keeps the link to its entries. Available tokens are listed under each figure on the right.</p>
       <form method="post" action="/admin/donor-updates/<%= update.donor_update_id %>/body" class="form-stack">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -39,7 +39,7 @@ const isDraft = update.status === 'draft';
       </form>
     </div>
     <div class="panel">
-      <p class="eyebrow">APPROVE</p><h2>Ready to go out?</h2>
+      <h2>Ready to go out?</h2>
       <p>Approving records you as the person who checked this update. It doesn't send anything.</p>
       <div class="actions review-actions">
         <form method="post" action="/admin/donor-updates/<%= update.donor_update_id %>/approve"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="button" type="submit" <%= stale.length || missing.length ? 'disabled' : '' %>>Approve update</button></form>
@@ -51,7 +51,7 @@ const isDraft = update.status === 'draft';
     <%_ /* After approval: send to subscribers and show delivery counts. */ _%>
     <% if (!isDraft) { %>
     <div class="panel" id="send">
-      <p class="eyebrow">SUBSCRIBERS</p><h2>Send to subscribers</h2>
+      <h2>Send to subscribers</h2>
       <% if (update.status === 'approved') { %>
         <p>Emails this update to everyone who ticked <em>“Send me occasional updates”</em> on the website: <strong><%= subscriberCount %> subscriber<%= subscriberCount === 1 ? '' : 's' %></strong> right now. Each person gets it once, with their name, an unsubscribe link and SRCA’s mailing address.</p>
         <% if (!emailEnabled) { %><p class="small">Email delivery is turned off on this server, so the emails will wait in Email activity until it’s enabled.</p><% } %>
@@ -72,7 +72,7 @@ const isDraft = update.status === 'draft';
       <% } %>
     </div>
     <div class="panel">
-      <p class="eyebrow">COPY</p><h2>Text of the update</h2>
+      <h2>Text of the update</h2>
       <label for="final_text">Plain text with figures filled in</label>
       <textarea id="final_text" rows="12" readonly><%= text %></textarea>
     </div>
@@ -81,7 +81,7 @@ const isDraft = update.status === 'draft';
 
   <%_ /* Every figure with the approved entries it was calculated from. */ _%>
   <aside class="panel soft">
-    <p class="eyebrow">SOURCES</p><h2>Figures</h2>
+    <h2>Figures</h2>
     <p class="small">Calculated by the app from approved entries in the period, not by the AI.</p>
     <% figures.forEach(f => { %>
     <div class="figure-source" id="figure-<%= f.figure_id %>">

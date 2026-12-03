@@ -5,14 +5,14 @@ const STATUS_LABELS = { draft: 'Draft', approved: 'Approved', sent: 'Sent' };
 const canWrite = staff.role_name !== 'viewer';
 const iso = d => d ? new Date(d).toISOString().slice(0, 10) : '';
 %>
-<section class="page-heading"><div><p class="eyebrow">AI-ASSISTED · HUMAN APPROVED</p><h1>Donor updates</h1><p>Draft a newsletter from approved field entries. The app calculates every figure and links it to the entries it came from; the AI only writes the wording. Nothing is sent from here.</p></div></section>
+<section class="page-heading"><div><h1>Donor updates</h1><p>Draft a newsletter from approved field entries. The app calculates every figure and links it to the entries it came from; the AI only writes the wording. Nothing is sent from here.</p></div></section>
 
 <% if (flash) { %><div class="notice" role="status"><%= flash %></div><% } %>
 <% if (typeof error !== 'undefined' && error) { %><div class="notice error" role="alert"><%= error %></div><% } %>
 
 <section class="two-col">
   <div class="panel">
-    <p class="eyebrow">DRAFTS AND APPROVED UPDATES</p><h2>All updates</h2>
+    <h2>All updates</h2>
     <% if (!updates.length) { %><div class="empty">No donor updates yet.</div><% } else { %>
     <div class="table-wrap"><table><thead><tr><th>Update</th><th>Period</th><th>Status</th><th>Created</th></tr></thead><tbody>
       <% updates.forEach(u => { %><tr>
@@ -26,7 +26,7 @@ const iso = d => d ? new Date(d).toISOString().slice(0, 10) : '';
   </div>
 
   <div class="panel soft">
-    <p class="eyebrow">NEW DRAFT</p><h2>Draft an update</h2>
+    <h2>Draft an update</h2>
     <% if (canWrite) { %>
     <form method="post" action="/admin/donor-updates" class="form-stack">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
